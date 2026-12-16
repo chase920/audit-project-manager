@@ -205,8 +205,23 @@ pub fn delete_link(project: &Path, link_id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{anomalies,asset_import,daily_logs,deliverables,project_store,sql_scripts};
+    use crate::{anomalies,asset_import,audit_tasks,daily_logs,deliverables,project_store,sql_scripts};
     use std::fs;
+
+    #[test]
+    fn audit_tasks_participate_in_unified_evidence_relationships() {
+        let temp=tempfile::tempdir().unwrap();let root=temp.path().join("task-links");
+        project_store::create_project(&root,"任务统一关系测试").unwrap();
+        let task=audit_tasks::save_task(&root,None,"AUD-LINK-01","核查异常数据","数据质量","负责人","normal",None,None,"","").unwrap();
+        let entities=list_entities(&root).unwrap();
+        assert!(entities.iter().any(|e|e.entity_type=="audit_task"&&e.id==task.id));
+        let asset_path=temp.path().join("proof.txt");std::fs::write(&asset_path,"证据").unwrap();
+        let asset=asset_import::import_asset(&root,&asset_path,"specialized",None).unwrap();
+        let link=create_link(&root,"audit_task",&task.id,"asset",&asset.id,"evidence").unwrap();
+        assert_eq!(link.source_label,"审计任务");
+        assert_eq!(link.target_label,"项目资料");
+        assert!(list_links(&root).unwrap().iter().any(|item|item.id==link.id));
+    }
 
     #[test]
     fn links_six_entity_types_and_resolves_titles() {
