@@ -40,6 +40,9 @@ pub struct IntegrityReport {
     pub database_status: String,
     pub missing_asset_count: i64,
     pub missing_deliverable_count: i64,
+    pub missing_asset_snapshot_count: i64,
+    pub missing_deliverable_snapshot_count: i64,
+    pub missing_sql_artifact_count: i64,
     pub asset_hash_mismatch_count: i64,
     pub deliverable_hash_mismatch_count: i64,
     pub asset_snapshot_hash_mismatch_count: i64,
@@ -146,9 +149,19 @@ pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<
 }
 
 fn count_missing_files(db: &Connection, root: &Path, table: &str) -> Result<i64, String> {
+    if table == "deliverable_versions" {
+        let exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            params![table], |row| row.get(0)
+        ).map_err(|e| format!("检查成果版本表是否存在失败：{e}"))?;
+        if !exists { return Ok(0); }
+    }
     let sql = match table {
         "assets" => "SELECT relative_path FROM assets",
         "deliverables" => "SELECT relative_path FROM deliverables WHERE relative_path IS NOT NULL",
+        "asset_versions" => "SELECT snapshot_path FROM asset_versions",
+        "deliverable_versions" => "SELECT snapshot_path FROM deliverable_versions",
+        "sql_run_artifacts" => "SELECT relative_path FROM sql_run_artifacts",
         _ => return Err("不支持的文件目录".into()),
     };
     let mut stmt = db.prepare(sql).map_err(|e| format!("准备文件完整性检查失败：{e}"))?;
@@ -249,6 +262,9 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
         .map_err(|e| format!("数据库完整性检查失败：{e}"))?;
     let missing_asset_count = count_missing_files(&db, &root, "assets")?;
     let missing_deliverable_count = count_missing_files(&db, &root, "deliverables")?;
+    let missing_asset_snapshot_count = count_missing_files(&db, &root, "asset_versions")?;
+    let missing_deliverable_snapshot_count = count_missing_files(&db, &root, "deliverable_versions")?;
+    let missing_sql_artifact_count = count_missing_files(&db, &root, "sql_run_artifacts")?;
     let asset_hash_mismatch_count = count_hash_mismatches(&db, &root, "assets")?;
     let deliverable_hash_mismatch_count = count_hash_mismatches(&db, &root, "deliverables")?;
     let asset_snapshot_hash_mismatch_count = count_hash_mismatches(&db, &root, "asset_versions")?;
@@ -276,6 +292,9 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
     if database_status != "ok" { issues.push(format!("SQLite 数据库检查结果：{database_status}")); }
     if missing_asset_count > 0 { issues.push(format!("有 {missing_asset_count} 个项目资料文件缺失或路径异常")); }
     if missing_deliverable_count > 0 { issues.push(format!("有 {missing_deliverable_count} 个项目成果文件缺失或路径异常")); }
+    if missing_asset_snapshot_count > 0 { issues.push(format!("有 {missing_asset_snapshot_count} 个资料历史快照缺失或路径异常")); }
+    if missing_deliverable_snapshot_count > 0 { issues.push(format!("有 {missing_deliverable_snapshot_count} 个成果历史快照缺失或路径异常")); }
+    if missing_sql_artifact_count > 0 { issues.push(format!("有 {missing_sql_artifact_count} 个 SQL 运行结果附件缺失或路径异常")); }
     if asset_hash_mismatch_count > 0 { issues.push(format!("有 {asset_hash_mismatch_count} 个项目资料文件的 SHA-256 与归档记录不一致")); }
     if deliverable_hash_mismatch_count > 0 { issues.push(format!("有 {deliverable_hash_mismatch_count} 个项目成果文件的 SHA-256 与最新版本记录不一致")); }
     if asset_snapshot_hash_mismatch_count > 0 { issues.push(format!("有 {asset_snapshot_hash_mismatch_count} 个资料历史快照的 SHA-256 校验失败")); }
@@ -286,6 +305,7 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
     if orphan_link_count > 0 { issues.push(format!("有 {orphan_link_count} 条证据关联指向不存在的记录")); }
     Ok(IntegrityReport {
         database_status, missing_asset_count, missing_deliverable_count,
+        missing_asset_snapshot_count, missing_deliverable_snapshot_count, missing_sql_artifact_count,
         asset_hash_mismatch_count, deliverable_hash_mismatch_count,
         asset_snapshot_hash_mismatch_count, deliverable_snapshot_hash_mismatch_count,
         sql_script_hash_mismatch_count, sql_artifact_hash_mismatch_count,
