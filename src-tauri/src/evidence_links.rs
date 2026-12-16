@@ -224,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn links_six_entity_types_and_resolves_titles() {
+    fn links_seven_entity_types_and_resolves_titles() {
         let temp=tempfile::tempdir().unwrap();
         let root=temp.path().join("project");
         project_store::create_project(&root,"证据关系管理测试").unwrap();
