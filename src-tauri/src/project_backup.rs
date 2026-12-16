@@ -166,6 +166,7 @@ pub fn create_backup(project_path: &Path, destination_parent: &Path) -> Result<B
     let destination = parent.join(format!("审计项目备份-{:x}", now_ms()));
     if destination.exists() { return Err("备份目标已存在，请稍后重试".into()); }
     let temporary = temporary_sibling(&destination, "tmp")?;
+    fs::create_dir(&temporary).map_err(|e| format!("无法独占创建备份临时目录：{e}"))?;
 
     let result = (|| {
         copy_tree(&root, &temporary, false)?;
@@ -214,11 +215,15 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
     }
 
     let mut expected = BTreeSet::new();
+    let mut expected_casefolded = BTreeSet::new();
     let mut total_bytes = 0_u64;
     for item in &manifest.files {
         let relative = safe_relative_path(&item.path)?;
         if !expected.insert(item.path.clone()) {
             return Err(format!("备份清单存在重复文件：{}", item.path));
+        }
+        if !expected_casefolded.insert(item.path.to_lowercase()) {
+            return Err(format!("备份文件名在大小写不敏感的文件系统上冲突：{}", item.path));
         }
         let file = backup.join(relative);
         let (size, hash) = hash_file(&file)?;
@@ -242,6 +247,7 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
     let destination = parent.join(format!("恢复的审计项目-{:x}", now_ms()));
     if destination.exists() { return Err("恢复目标已存在，请稍后重试".into()); }
     let temporary = temporary_sibling(&destination, "restore-tmp")?;
+    fs::create_dir(&temporary).map_err(|e| format!("无法独占创建恢复临时目录：{e}"))?;
     let result = (|| {
         copy_tree(&backup, &temporary, true)?;
         let db = Connection::open_with_flags(
