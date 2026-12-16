@@ -119,7 +119,7 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
         r.get::<_,String>(9)?,
     ])).map_err(|e| format!("查询证据清单失败：{e}"))?;
     let records = rows.collect::<Result<Vec<_>,_>>().map_err(|e| format!("读取证据清单失败：{e}"))?;
-    let mut csv = String::from("证据类型,记录ID,名称,项目相对路径,SHA-256,文件大小字节,关联类型,关联记录类型,关联记录ID,关联记录标题\r\n");
+    let mut csv = String::from("\u{FEFF}证据类型,记录ID,名称,项目相对路径,SHA-256,文件大小字节,关联类型,关联记录类型,关联记录ID,关联记录标题\r\n");
     for record in &records {
         csv.push_str(&record.iter().map(|v|csv_cell(v)).collect::<Vec<_>>().join(","));
         csv.push_str("\r\n");
