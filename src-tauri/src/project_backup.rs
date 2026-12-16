@@ -58,6 +58,14 @@ fn checkpoint_database(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_project_snapshot(root: &Path) -> Result<(), String> {
+    let report = crate::project_insights::integrity(root)?;
+    if !report.issues.is_empty() {
+        return Err(format!("项目完整性检查未通过，拒绝生成或恢复备份：{}", report.issues.join("；")));
+    }
+    Ok(())
+}
+
 fn hash_file(path: &Path) -> Result<(u64, String), String> {
     let mut file = fs::File::open(path).map_err(|e| format!("无法读取备份文件 {}：{e}", path.display()))?;
     let mut hasher = Sha256::new();
@@ -170,6 +178,7 @@ pub fn create_backup(project_path: &Path, destination_parent: &Path) -> Result<B
 
     let result = (|| {
         copy_tree(&root, &temporary, false)?;
+        validate_project_snapshot(&temporary)?;
         let mut files = Vec::new();
         collect_files(&temporary, &temporary, &mut files)?;
         files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -258,6 +267,7 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
             .map_err(|e| format!("恢复后的数据库完整性检查失败：{e}"))?
             .eq("ok").then_some(()).ok_or("恢复后的项目数据库完整性检查未通过")?;
         drop(db);
+        validate_project_snapshot(&temporary)?;
         fs::rename(&temporary, &destination).map_err(|e| format!("无法提交恢复目录：{e}"))?;
         Ok(BackupResult { path: destination.to_string_lossy().into_owned(), file_count: manifest.files.len(), total_bytes })
     })();
@@ -309,6 +319,21 @@ mod tests {
         assert_eq!(audit_tasks::list_evidence(&restored_root,&restored_tasks[0].id).unwrap().len(),1);
         assert!(restored_root.join(".audit/project.db").is_file());
         assert!(!restored_root.join(MANIFEST_NAME).exists());
+    }
+
+    #[test]
+    fn refuses_to_backup_a_project_with_tampered_evidence() {
+        let temp=tempfile::tempdir().unwrap();
+        let project=temp.path().join("project");
+        let backup_parent=temp.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+        project_store::create_project(&project,"篡改证据拒绝備份").unwrap();
+        let source=temp.path().join("evidence.txt");fs::write(&source,"原始内容").unwrap();
+        let asset=crate::asset_import::import_asset(&project,&source,"specialized",None).unwrap();
+        fs::write(project.join(&asset.relative_path),"被篡改内容").unwrap();
+        let error=create_backup(&project,&backup_parent).unwrap_err();
+        assert!(error.contains("完整性检查未通过"));
+        assert_eq!(fs::read_dir(&backup_parent).unwrap().count(),0);
     }
 
     #[test]
