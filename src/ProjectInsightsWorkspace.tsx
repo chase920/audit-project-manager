@@ -34,6 +34,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
   const requestSequence = useRef(0);
+  const searchSequence = useRef(0);
 
   async function refreshStats() {
     const sequence = ++requestSequence.current;
@@ -58,6 +59,9 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     setActivity([]);
     setIntegrity(null);
     setResults([]);
+    setSearchError("");
+    setSearching(false);
+    searchSequence.current += 1;
     invoke<Stats>("get_project_stats", { projectPath })
       .then(value => { if (!cancelled) setStats(value); })
       .catch(e => { if (!cancelled) setError(String(e)); })
@@ -71,15 +75,19 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   async function runSearch(event: React.FormEvent) {
     event.preventDefault();
     if (query.trim().length < 2 || searching) return;
+    const sequence = ++searchSequence.current;
     setSearching(true);
     setSearchError("");
     try {
-      setResults(await invoke<SearchResult[]>("search_project", { projectPath, query: query.trim(), entityType: entityType === "all" ? null : entityType }));
+      const value = await invoke<SearchResult[]>("search_project", { projectPath, query: query.trim(), entityType: entityType === "all" ? null : entityType });
+      if (sequence === searchSequence.current) setResults(value);
     } catch (e) {
-      setSearchError(String(e));
-      setResults([]);
+      if (sequence === searchSequence.current) {
+        setSearchError(String(e));
+        setResults([]);
+      }
     } finally {
-      setSearching(false);
+      if (sequence === searchSequence.current) setSearching(false);
     }
   }
 
