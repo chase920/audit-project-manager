@@ -17,6 +17,7 @@ pub struct DeliverableVersion{
 fn id(prefix:&str)->String{let n=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();format!("{prefix}-{n:x}")}
 fn safe_name(value:&str)->String{let s:String=value.chars().filter(|c|!c.is_control()&&!matches!(c,'/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|')).collect();let s=s.trim().trim_matches('.');let v:String=s.chars().take(120).collect();if v.is_empty(){"成果文件".into()}else{v}}
 fn hash(bytes:&[u8])->String{format!("{:x}",Sha256::digest(bytes))}
+fn valid_id(value:&str)->bool{!value.is_empty()&&value.len()<=128&&value.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_')}
 fn rollback_destination(destination:&Path,backup:Option<&Path>){
  if let Some(path)=backup{let _=std::fs::copy(path,destination);}else{let _=std::fs::remove_file(destination);}
 }
@@ -59,6 +60,7 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  let digest=hash(&bytes);let size=bytes.len() as i64;
  let (root,db)=open_db(project)?;
  let item_id=id_value.filter(|v|!v.trim().is_empty()).map(str::to_string).unwrap_or_else(||id("del"));
+ if !valid_id(&item_id){return Err("成果记录标识格式无效".into())}
  let exists:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM deliverables WHERE id=?1)",params![item_id],|r|r.get(0))
   .map_err(|e|format!("查询成果记录失败：{e}"))?;
  let version:i64=db.query_row("SELECT COALESCE(MAX(version_number),0)+1 FROM deliverable_versions WHERE deliverable_id=?1",params![item_id],|r|r.get(0))
@@ -128,6 +130,7 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  list(project)?.into_iter().find(|v|v.id==item_id).ok_or_else(||"成果已保存但读取记录失败".into())
 }
 pub fn restore(project:&Path,deliverable_id:&str,version_id:&str)->Result<Deliverable,String>{
+ if !valid_id(deliverable_id)||!valid_id(version_id){return Err("成果或版本标识格式无效".into())}
  let (root,db)=open_db(project)?;
  let (title,status,description):(String,String,String)=db.query_row("SELECT title,status,description FROM deliverables WHERE id=?1",params![deliverable_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))
   .map_err(|e|format!("读取成果信息失败：{e}"))?;
@@ -201,6 +204,15 @@ mod tests{
   let version=versions(&root,&saved.id).unwrap().remove(0);
   std::fs::write(root.join(&version.snapshot_path),b"tampered").unwrap();
   assert!(restore(&root,&saved.id,&version.id).unwrap_err().contains("SHA-256"));
+ }
+
+ #[test]
+ fn rejects_invalid_record_identifiers(){
+  let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
+  project_store::create_project(&root,"成果标识校验测试").unwrap();
+  let source=temp.path().join("report.docx");std::fs::write(&source,b"report").unwrap();
+  assert!(save(&root,Some("../escape"),"报告","draft","",&source,None).is_err());
+  assert!(restore(&root,"../escape","version-1").is_err());
  }
 
  #[test]
