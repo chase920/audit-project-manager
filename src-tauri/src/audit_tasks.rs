@@ -125,6 +125,8 @@ fn validate_fields(title: &str, priority: &str, start: Option<&str>, end: Option
     Ok(())
 }
 
+pub fn ensure_schema(project: &Path) -> Result<(), String> { let _ = open_db(project)?; Ok(()) }
+
 pub fn list_tasks(project: &Path, status: Option<&str>, query: Option<&str>) -> Result<Vec<AuditTask>, String> {
     if let Some(value) = status { if !matches!(value,"planned"|"in_progress"|"blocked"|"completed"|"cancelled") { return Err("任务状态筛选条件无效".into()); } }
     if query.map(|v|v.chars().count()>120).unwrap_or(false) { return Err("任务搜索内容不能超过120个字符".into()); }
