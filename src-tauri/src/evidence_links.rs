@@ -53,6 +53,8 @@ fn label(value: &str) -> &'static str {
 }
 
 fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
+    // Apply the deliverable v2 migration before recording the evidence-link v3 migration.
+    let _ = crate::deliverables::list(project)?;
     if !project.is_absolute() { return Err("项目路径必须是绝对路径".into()); }
     let root = project.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
     let path = root.join(".audit").join("project.db");
