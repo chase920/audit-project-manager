@@ -10,6 +10,7 @@ mod sql_validation;
 mod deliverables;
 mod project_insights;
 mod project_reports;
+mod evidence_links;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -25,7 +26,7 @@ pub fn run() {
             list_sql_run_amendments, export_sql_bundle,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
-            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register
+            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -245,4 +246,24 @@ fn export_project_summary(project_path: String, output_path: String) -> Result<S
 #[tauri::command]
 fn export_evidence_register(project_path: String, output_path: String) -> Result<String, String> {
     project_reports::export_evidence_register(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
+}
+
+#[tauri::command]
+fn list_evidence_entities(project_path: String) -> Result<Vec<evidence_links::EvidenceEntity>, String> {
+    evidence_links::list_entities(std::path::Path::new(&project_path))
+}
+
+#[tauri::command]
+fn list_evidence_links(project_path: String) -> Result<Vec<evidence_links::EvidenceLink>, String> {
+    evidence_links::list_links(std::path::Path::new(&project_path))
+}
+
+#[tauri::command]
+fn create_evidence_link(project_path: String, source_type: String, source_id: String, target_type: String, target_id: String, relation: String) -> Result<evidence_links::EvidenceLink, String> {
+    evidence_links::create_link(std::path::Path::new(&project_path), &source_type, &source_id, &target_type, &target_id, &relation)
+}
+
+#[tauri::command]
+fn delete_evidence_link(project_path: String, link_id: String) -> Result<(), String> {
+    evidence_links::delete_link(std::path::Path::new(&project_path), &link_id)
 }
