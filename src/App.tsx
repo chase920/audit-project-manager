@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X } from "lucide-react";
+import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, FilePlus, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X } from "lucide-react";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; path?: string };
-type CreatedProject = { id: string; name: string; path: string; database_path: string };
+type CreatedProject = { id: string; name: string; path: string; database_path: string };\ntype AssetItem = { id: string; name: string; relative_path: string; sha256: string; size_bytes: number; version_number: number };
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("apm-theme") as Theme) || "light");
@@ -21,7 +21,7 @@ export default function App() {
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("apm-theme", theme); }, [theme]);
   useEffect(() => { localStorage.setItem("apm-projects", JSON.stringify(projects)); }, [projects]);
-  useEffect(() => { if (activeId) localStorage.setItem("apm-active-project", activeId); else localStorage.removeItem("apm-active-project"); }, [activeId]);
+  useEffect(() => { if (activeId) localStorage.setItem("apm-active-project", activeId); else localStorage.removeItem("apm-active-project"); }, [activeId]);\n  useEffect(() => {\n    if (!active?.path) { setAssets([]); return; }\n    invoke<AssetItem[]>("list_assets", { projectPath: active.path }).then(setAssets).catch((error) => window.alert(`读取资料列表失败：${String(error)}`));\n  }, [active?.id, active?.path]);
 
   async function chooseProjectPath() {
     const selected = await open({ directory: true, multiple: false, title: "选择项目存放文件夹" });
@@ -38,6 +38,26 @@ export default function App() {
       setActiveId(project.id);
     } catch (error) {
       window.alert(`打开项目失败：${String(error)}`);
+    }
+  }
+
+  async function importEvidence(category: "public" | "specialized") {
+    if (!active?.path || assetBusy) return;
+    try {
+      const selected = await open({ multiple: false, title: "选择要导入的审计资料" });
+      if (typeof selected !== "string") return;
+      setAssetBusy(true);
+      const imported = await invoke<AssetItem>("import_asset", {
+        projectPath: active.path,
+        sourcePath: selected,
+        category,
+        changeNote: "首次导入",
+      });
+      setAssets((items) => [imported, ...items.filter((item) => item.id !== imported.id)]);
+    } catch (error) {
+      window.alert(`资料导入失败：${String(error)}`);
+    } finally {
+      setAssetBusy(false);
     }
   }
 
@@ -76,7 +96,7 @@ export default function App() {
       <header className="topbar"><div className="breadcrumb">工作空间 <span>/</span> <b>{active?.name || "总览"}</b></div><div className="top-actions"><label className="search-box"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索项目与资料…" /><kbd><Command size={10} /> K</kbd></label><div className="theme-switch" aria-label="切换主题">{(["light", "dark", "graphite"] as Theme[]).map((t) => <button key={t} title={`${t} theme`} className={theme === t ? "theme-active" : ""} onClick={() => setTheme(t)}>{t === "light" ? <Sun size={15} /> : t === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</button>)}</div><button className="avatar" title="审计工作区">审</button></div></header>
       <div className="content">
         <div className="welcome-row"><div><div className="eyebrow">AUDIT PROJECTS · 个人工作台</div><h1>{active ? active.name : "让审计工作，有序可循。"}</h1><p>{active ? "项目工作空间已选中。后续将在这里组织资料、检查记录与证据链。" : "集中管理项目资料、检查过程与审计证据，建立清晰、可追溯的工作脉络。"}</p></div><div className="welcome-actions"><button className="outline-button" onClick={openExistingProject}><FolderOpen size={16} />打开项目</button><button className="primary-button" onClick={() => { setCreateError(""); setShowCreate(true); }}><Plus size={17} />新建项目</button></div></div>
-        {active ? <section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间已创建 · {active.updated}</p></div><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section> : <>
+        {active ? <><section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间已打开 · {active.updated}</p></div><div className="asset-actions"><button className="subtle-button" disabled={assetBusy} onClick={() => importEvidence("public")}><FilePlus size={14} />{assetBusy ? "处理中…" : "导入公共资料"}</button><button className="subtle-button" disabled={assetBusy} onClick={() => importEvidence("specialized")}><FilePlus size={14} />导入专门资料</button><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></div></section><section className="asset-section"><div className="section-heading"><h2>项目资料</h2><span>{assets.length} 个文件 · 自动保存 SHA-256 和首版快照</span></div>{assets.length === 0 ? <div className="asset-empty">尚未导入资料。可将公共资料和专门调阅资料分别归档。</div> : <div className="asset-list">{assets.map((asset) => <div className="asset-row" key={asset.id}><div className="asset-file-icon"><Archive size={16} /></div><div className="asset-file-main"><strong>{asset.name}</strong><small>{asset.relative_path}</small></div><div className="asset-file-meta"><b>V{asset.version_number}</b><small>{(asset.size_bytes / 1024).toFixed(1)} KB</small></div></div>)}</div>}</section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>已创建的审计项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>资料文件</span><strong>—</strong><small>等待接入资料管理</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待跟进疑点</span><strong>—</strong><small>等待接入异常数据管理</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>检查日志</span><strong>—</strong><small>等待接入每日检查记录</small></article></div>
           <div className="section-heading recent-heading"><h2>最近项目</h2><button className="text-button" onClick={() => setShowCreate(true)}>创建第一个项目 <ArrowDownToLine size={14} /></button></div>
