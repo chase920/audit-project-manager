@@ -4,6 +4,7 @@ mod asset_import;
 mod asset_versions;
 mod daily_logs;
 mod sql_scripts;
+mod sql_export;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -15,7 +16,8 @@ pub fn run() {
             save_daily_log, link_asset_to_log, list_log_assets, list_asset_logs,
             unlink_asset_from_log, save_sql_script, list_sql_scripts,
             list_sql_script_versions, record_sql_external_run, list_sql_run_records,
-            add_sql_run_artifact, list_sql_run_artifacts, amend_sql_run
+            add_sql_run_artifact, list_sql_run_artifacts, amend_sql_run,
+            list_sql_run_amendments, export_sql_bundle
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -153,4 +155,13 @@ fn list_sql_run_artifacts(project_path: String, run_id: String) -> Result<Vec<sq
 #[tauri::command]
 fn amend_sql_run(project_path: String, run_id: String, amendment: String, reason: String) -> Result<(), String> {
     sql_scripts::amend_run(std::path::Path::new(&project_path), &run_id, &amendment, &reason)
+}
+
+#[tauri::command]
+fn list_sql_run_amendments(project_path: String, run_id: String) -> Result<Vec<sql_export::SqlRunAmendment>, String> {
+    sql_export::list_amendments(std::path::Path::new(&project_path), &run_id)
+}
+#[tauri::command]
+fn export_sql_bundle(project_path: String, output_path: String) -> Result<String, String> {
+    sql_export::export_bundle(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
 }
