@@ -17,6 +17,9 @@ pub struct DeliverableVersion{
 fn id(prefix:&str)->String{let n=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();format!("{prefix}-{n:x}")}
 fn safe_name(value:&str)->String{let s:String=value.chars().filter(|c|!c.is_control()&&!matches!(c,'/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|')).collect();let s=s.trim().trim_matches('.');let v:String=s.chars().take(120).collect();if v.is_empty(){"成果文件".into()}else{v}}
 fn hash(bytes:&[u8])->String{format!("{:x}",Sha256::digest(bytes))}
+fn rollback_destination(destination:&Path,backup:Option<&Path>){
+ if let Some(path)=backup{let _=std::fs::copy(path,destination);}else{let _=std::fs::remove_file(destination);}
+}
 fn open_db(project:&Path)->Result<(PathBuf,Connection),String>{
  if !project.is_absolute(){return Err("项目路径必须是绝对路径".into())}
  let root=project.canonicalize().map_err(|e|format!("无法访问项目目录：{e}"))?;
@@ -82,16 +85,23 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
   if !canonical_file.starts_with(&root)||!canonical_file.is_file(){return Err("现有成果文件路径不安全".into())}
  }
  std::fs::create_dir_all(snapshot.parent().ok_or("成果快照路径无效")?).map_err(|e|format!("创建成果版本目录失败：{e}"))?;
+ let transaction_dir=root.join(".audit").join("transactions");
+ std::fs::create_dir_all(&transaction_dir).map_err(|e|format!("创建成果事务目录失败：{e}"))?;
+ let backup=if destination.is_file(){
+  let path=transaction_dir.join(format!("{}-v{}.backup",item_id,version));
+  std::fs::copy(&destination,&path).map_err(|e|format!("备份当前成果文件失败：{e}"))?;
+  Some(path)
+ }else{None};
  let temp=destination.with_file_name(format!(".{}.{}.tmp",item_id,version));
  std::fs::write(&temp,&bytes).map_err(|e|format!("写入成果临时文件失败：{e}"))?;
  if let Err(e)=std::fs::write(&snapshot,&bytes){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);return Err(format!("保存成果版本快照失败：{e}"))}
- if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);if exists{if let Some(old)=previous.as_ref(){let _=std::fs::copy(root.join(old),&destination);}}else{let _=std::fs::remove_file(&destination);}return Err(format!("更新项目成果文件失败：{e}"))}
+ if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);rollback_destination(&destination,backup.as_deref());if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}return Err(format!("更新项目成果文件失败：{e}"))}
  let _=std::fs::remove_file(&temp);
  let tx=match db.unchecked_transaction(){
   Ok(tx)=>tx,
   Err(e)=>{
-   if exists{if let Some(old)=previous.as_ref(){let _=std::fs::copy(root.join(old),&destination);}}
-   else{let _=std::fs::remove_file(&destination);}
+   rollback_destination(&destination,backup.as_deref());
+   if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
    let _=std::fs::remove_file(&snapshot);
    return Err(format!("启动成果保存事务失败：{e}"));
   }
@@ -104,9 +114,11 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  })();
  if let Err(e)=result{
   let _=std::fs::remove_file(&snapshot);
-  if exists{if let Some(old)=previous{let _=std::fs::copy(root.join(old),&destination);}}else{let _=std::fs::remove_file(&destination);}
+  rollback_destination(&destination,backup.as_deref());
+  if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
   return Err(e)
  }
+ if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
  list(project)?.into_iter().find(|v|v.id==item_id).ok_or_else(||"成果已保存但读取记录失败".into())
 }
 pub fn restore(project:&Path,deliverable_id:&str,version_id:&str)->Result<Deliverable,String>{
