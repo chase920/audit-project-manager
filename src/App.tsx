@@ -28,6 +28,19 @@ export default function App() {
     if (typeof selected === "string") setProjectPath(selected);
   }
 
+  async function openExistingProject() {
+    try {
+      const selected = await open({ directory: true, multiple: false, title: "选择已有审计项目文件夹" });
+      if (typeof selected !== "string") return;
+      const opened = await invoke<CreatedProject>("open_project", { projectPath: selected });
+      const project = { id: opened.id, name: opened.name, path: opened.path, updated: new Date().toLocaleDateString("zh-CN") };
+      setProjects((items) => [project, ...items.filter((item) => item.id !== project.id)]);
+      setActiveId(project.id);
+    } catch (error) {
+      window.alert(`打开项目失败：${String(error)}`);
+    }
+  }
+
   async function createProject(event: React.FormEvent) {
     event.preventDefault();
     const name = projectName.trim();
@@ -62,7 +75,7 @@ export default function App() {
     <main className="main-area">
       <header className="topbar"><div className="breadcrumb">工作空间 <span>/</span> <b>{active?.name || "总览"}</b></div><div className="top-actions"><label className="search-box"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索项目与资料…" /><kbd><Command size={10} /> K</kbd></label><div className="theme-switch" aria-label="切换主题">{(["light", "dark", "graphite"] as Theme[]).map((t) => <button key={t} title={`${t} theme`} className={theme === t ? "theme-active" : ""} onClick={() => setTheme(t)}>{t === "light" ? <Sun size={15} /> : t === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</button>)}</div><button className="avatar" title="审计工作区">审</button></div></header>
       <div className="content">
-        <div className="welcome-row"><div><div className="eyebrow">AUDIT PROJECTS · 个人工作台</div><h1>{active ? active.name : "让审计工作，有序可循。"}</h1><p>{active ? "项目工作空间已选中。后续将在这里组织资料、检查记录与证据链。" : "集中管理项目资料、检查过程与审计证据，建立清晰、可追溯的工作脉络。"}</p></div><button className="primary-button" onClick={() => { setCreateError(""); setShowCreate(true); }}><Plus size={17} />新建项目</button></div>
+        <div className="welcome-row"><div><div className="eyebrow">AUDIT PROJECTS · 个人工作台</div><h1>{active ? active.name : "让审计工作，有序可循。"}</h1><p>{active ? "项目工作空间已选中。后续将在这里组织资料、检查记录与证据链。" : "集中管理项目资料、检查过程与审计证据，建立清晰、可追溯的工作脉络。"}</p></div><div className="welcome-actions"><button className="outline-button" onClick={openExistingProject}><FolderOpen size={16} />打开项目</button><button className="primary-button" onClick={() => { setCreateError(""); setShowCreate(true); }}><Plus size={17} />新建项目</button></div></div>
         {active ? <section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间已创建 · {active.updated}</p></div><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>已创建的审计项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>资料文件</span><strong>—</strong><small>等待接入资料管理</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待跟进疑点</span><strong>—</strong><small>等待接入异常数据管理</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>检查日志</span><strong>—</strong><small>等待接入每日检查记录</small></article></div>
