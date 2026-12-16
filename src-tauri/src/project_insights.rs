@@ -339,6 +339,14 @@ mod tests {
         let results = search(&root, "历史审计报告", None).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].snippet, "");
+        // Integrity inspection must remain read-only and tolerate a v1 project without v2 tables.
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.deliverable_snapshot_hash_mismatch_count, 0);
+        let version_table_exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliverable_versions')",
+            [], |row| row.get(0)
+        ).unwrap();
+        assert!(!version_table_exists);
     }
 
     #[test]
