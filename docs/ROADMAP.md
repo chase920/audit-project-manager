@@ -52,7 +52,8 @@
 - [x] Task-to-evidence attachment links with referential integrity and removal controls
 - [x] Include audit tasks in unified evidence relationships, project statistics, activity timeline, search, and Markdown summary export
 - [x] Project-wide task counters independent of list filters: total/status, overdue, next-seven-day deadlines, unassigned owners, and tasks without evidence
-- [x] Task status changes require a reason and append immutable event history; evidence link/unlink actions are included in the same history\n- [x] Enforce append-only task event history at the SQLite layer and verify legacy v3 projects upgrade to schema v5
+- [x] Task status changes require a reason and append immutable event history; evidence link/unlink actions are included in the same history
+- [x] One-click UTF-8 CSV export of the audit task register with spreadsheet formula-injection mitigation\n- [x] Enforce append-only task event history at the SQLite layer and verify legacy v3 projects upgrade to schema v5
 - [ ] File map visualization
 
 ## Milestone 5 — Project visibility and integrity
@@ -66,7 +67,8 @@
 - [x] CSV formula-injection mitigation and protected export destinations
 - [x] Unified evidence relationship manager across assets, logs, anomalies, SQL scripts/runs, and deliverables
 - [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs
-- [x] Schema v4 migration for audit task planning and event history, including upgrade from existing v3 projects\n- [x] Schema v5 migration enforcing append-only task event history with SQLite update/delete guards
+- [x] Schema v4 migration for audit task planning and event history, including upgrade from existing v3 projects
+- [x] Schema v5 migration enforcing append-only task event history with SQLite update/delete guards
 - [x] Integrity checks for dangling relationships across all six entity types
 - [ ] Search result deep links and advanced filters
 - [ ] Exportable integrity report and project progress summary
