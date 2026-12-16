@@ -34,6 +34,10 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build frontend
         run: npm run build
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      - name: Run Rust Clippy hygiene checks
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
       - name: Check Rust application
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Run Rust tests
