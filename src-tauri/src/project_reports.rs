@@ -111,6 +111,7 @@ pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
 }
 
 pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String, String> {
+    crate::audit_tasks::ensure_schema(project)?;
     let _ = crate::deliverables::list(project)?;
     let (root, db) = open_db(project)?;
     validate_output(&root, output, "csv")?;
@@ -133,11 +134,17 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
                    WHEN l.target_type='sql_run' THEN (SELECT s.title || ' · ' || COALESCE(r.outcome,'未记录') FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id WHERE r.id=l.target_id)
                    WHEN l.source_type='deliverable' THEN (SELECT title FROM deliverables WHERE id=l.source_id)
                    WHEN l.target_type='deliverable' THEN (SELECT title FROM deliverables WHERE id=l.target_id)
+                   WHEN l.source_type='audit_task' THEN (SELECT code || ' · ' || title FROM audit_tasks WHERE id=l.source_id)
+                   WHEN l.target_type='audit_task' THEN (SELECT code || ' · ' || title FROM audit_tasks WHERE id=l.target_id)
                    ELSE ''
                  END,'')
           FROM assets a LEFT JOIN links l
             ON (l.source_type='asset' AND l.source_id=a.id)
             OR (l.target_type='asset' AND l.target_id=a.id)
+          UNION ALL
+          SELECT '项目资料',a.id,a.name,a.relative_path,COALESCE(a.sha256,''),a.size_bytes,
+                 '任务证据','audit_task',t.id,t.code || ' · ' || t.title
+          FROM audit_task_evidence e JOIN assets a ON a.id=e.asset_id JOIN audit_tasks t ON t.id=e.task_id
           UNION ALL
           SELECT 'SQL运行结果附件',ar.id,ar.file_name,ar.relative_path,ar.sha256,ar.size_bytes,
                  '运行结果附件','sql_run',r.id,s.title || ' / ' || r.summary
@@ -252,6 +259,23 @@ mod tests {
         assert!(csv.contains(&asset.sha256));
     }
 
+
+    #[test]
+    fn evidence_register_includes_task_asset_relationships() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("task-evidence-export");
+        project_store::create_project(&root,"任务证据清单导出").unwrap();
+        let source=temp.path().join("底稿.txt");fs::write(&source,"审计证据").unwrap();
+        let asset=asset_import::import_asset(&root,&source,"specialized",None).unwrap();
+        let task=crate::audit_tasks::save_task(&root,None,"AUD-EV-01","核对资产数据","数据质量","负责人","high",None,None,"","").unwrap();
+        crate::audit_tasks::link_evidence(&root,&task.id,&asset.id).unwrap();
+        let output=temp.path().join("register.csv");
+        export_evidence_register(&root,&output).unwrap();
+        let csv=fs::read_to_string(output).unwrap();
+        assert!(csv.contains("任务证据"));
+        assert!(csv.contains("AUD-EV-01"));
+        assert!(csv.contains("核对资产数据"));
+    }
 
     #[test]
     fn markdown_export_escapes_untrusted_inline_content() {
