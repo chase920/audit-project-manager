@@ -107,7 +107,7 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
           FROM deliverables d
           LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id
             AND v.version_number=(SELECT MAX(x.version_number) FROM deliverable_versions x WHERE x.deliverable_id=d.id)
-        ) ORDER BY evidence_type,title"
+        ) ORDER BY evidence_type,name"
     ).map_err(|e| format!("准备证据清单失败：{e}"))?;
     let rows = stmt.query_map([], |r| Ok(vec![
         r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,
