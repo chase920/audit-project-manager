@@ -288,6 +288,19 @@ mod tests {
     }
 
     #[test]
+    fn integrity_detects_orphaned_sql_and_deliverable_relationships() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "跨模块关系完整性测试").unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        db.execute("INSERT INTO links(id,source_type,source_id,target_type,target_id,relation) VALUES ('l-1','sql_script','missing-script','asset','missing-asset','evidence')", []).unwrap();
+        db.execute("INSERT INTO links(id,source_type,source_id,target_type,target_id,relation) VALUES ('l-2','sql_run','missing-run','deliverable','missing-deliverable','references')", []).unwrap();
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.orphan_link_count, 2);
+        assert!(report.issues.iter().any(|issue| issue.contains("2 条证据关联")));
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
         assert!(search(Path::new("/not/a/project"), "x", None).is_err());
         assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
