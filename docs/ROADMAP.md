@@ -53,7 +53,11 @@
 - [x] Project dashboard with counts for assets, logs, anomalies, SQL scripts/runs, and deliverables
 - [x] Unified cross-module search with bounded results and input validation
 - [x] Read-only integrity scan for SQLite, missing files, and orphan evidence links
-- [x] Recent activity timeline across five project entity types
+- [x] Recent activity timeline across six project entity types, including external SQL run records
+- [x] Typed filters for six-category unified search
+- [x] Markdown project summary export with integrity findings and recent activity
+- [x] CSV evidence register export for assets, SQL run attachments, and deliverable versions
+- [x] CSV formula-injection mitigation and protected export destinations
 - [ ] Search result deep links and advanced filters
 - [ ] Exportable integrity report and project progress summary
 
