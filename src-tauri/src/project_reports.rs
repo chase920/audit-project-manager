@@ -100,7 +100,7 @@ pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
     report.push_str("\n## 疑点状态分布\n\n| 状态代码 | 数量 |\n|---|---:|\n");
     for (status,count) in statuses { report.push_str(&format!("| {} | {} |\n", markdown_inline(&status), count)); }
     report.push_str(&format!("\n## 项目完整性检查\n\n- SQLite 检查：{}\n- 缺失资料文件：{}\n- 缺失成果文件：{}\n- 悬空证据关联：{}\n",
-        integrity.database_status,integrity.missing_asset_count,integrity.missing_deliverable_count,integrity.orphan_link_count));
+        markdown_inline(&integrity.database_status),integrity.missing_asset_count,integrity.missing_deliverable_count,integrity.orphan_link_count));
     if integrity.issues.is_empty() { report.push_str("- 检查结论：未发现当前检查范围内的异常。\n"); }
     else { report.push_str("\n检查发现：\n"); for issue in integrity.issues { report.push_str(&format!("- {}\n", markdown_inline(&issue))); } }
     report.push_str("\n## 最近项目活动\n\n| 类型 | 事项 | 更新时间 |\n|---|---|---|\n");
