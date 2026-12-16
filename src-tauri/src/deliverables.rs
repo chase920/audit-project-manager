@@ -18,8 +18,28 @@ fn id(prefix:&str)->String{let n=SystemTime::now().duration_since(UNIX_EPOCH).un
 fn safe_name(value:&str)->String{let s:String=value.chars().filter(|c|!c.is_control()&&!matches!(c,'/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|')).collect();let s=s.trim().trim_matches('.');let v:String=s.chars().take(120).collect();if v.is_empty(){"成果文件".into()}else{v}}
 fn hash(bytes:&[u8])->String{format!("{:x}",Sha256::digest(bytes))}
 fn valid_id(value:&str)->bool{!value.is_empty()&&value.len()<=128&&value.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_')}
-fn rollback_destination(destination:&Path,backup:Option<&Path>){
- if let Some(path)=backup{let _=std::fs::copy(path,destination);}else{let _=std::fs::remove_file(destination);}
+fn rollback_destination(destination:&Path,backup:Option<&Path>)->Result<(),String>{
+ if let Some(path)=backup{
+  std::fs::copy(path,destination).map(|_|()).map_err(|e|format!("恢复原成果文件失败：{e}"))
+ }else{
+  match std::fs::remove_file(destination){
+   Ok(())=>Ok(()),
+   Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),
+   Err(e)=>Err(format!("清理失败的新成果文件失败：{e}")),
+  }
+ }
+}
+fn rollback_failure(destination:&Path,backup:Option<&Path>,cause:&str)->String{
+ match rollback_destination(destination,backup){
+  Ok(())=>{
+   if let Some(path)=backup{let _=std::fs::remove_file(path);}
+   cause.to_string()
+  }
+  Err(rollback_error)=>{
+   let backup_note=backup.map(|p|format!("；原文件备份保留于 {}",p.display())).unwrap_or_default();
+   format!("{cause}；{rollback_error}{backup_note}")
+  }
+ } 
 }
 fn open_db(project:&Path)->Result<(PathBuf,Connection),String>{
  if !project.is_absolute(){return Err("项目路径必须是绝对路径".into())}
@@ -103,15 +123,14 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
   if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
   return Err(format!("保存成果版本快照失败：{e}"))
  }
- if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);rollback_destination(&destination,backup.as_deref());if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}return Err(format!("更新项目成果文件失败：{e}"))}
+ if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);let cause=format!("更新项目成果文件失败：{e}");return Err(rollback_failure(&destination,backup.as_deref(),&cause))}
  let _=std::fs::remove_file(&temp);
  let tx=match db.unchecked_transaction(){
   Ok(tx)=>tx,
   Err(e)=>{
-   rollback_destination(&destination,backup.as_deref());
-   if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
    let _=std::fs::remove_file(&snapshot);
-   return Err(format!("启动成果保存事务失败：{e}"));
+   let cause=format!("启动成果保存事务失败：{e}");
+   return Err(rollback_failure(&destination,backup.as_deref(),&cause));
   }
  };
  let result=(||->Result<(),String>{
@@ -122,9 +141,7 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  })();
  if let Err(e)=result{
   let _=std::fs::remove_file(&snapshot);
-  rollback_destination(&destination,backup.as_deref());
-  if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
-  return Err(e)
+  return Err(rollback_failure(&destination,backup.as_deref(),&e))
  }
  if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
  list(project)?.into_iter().find(|v|v.id==item_id).ok_or_else(||"成果已保存但读取记录失败".into())
@@ -153,6 +170,21 @@ pub fn restore(project:&Path,deliverable_id:&str,version_id:&str)->Result<Delive
 mod tests{
  use super::*;
  use crate::project_store;
+ #[test]
+ fn rollback_restores_previous_file_and_removes_new_destination(){
+  let temp=tempfile::tempdir().unwrap();
+  let destination=temp.path().join("deliverable.docx");
+  let backup=temp.path().join("backup.bin");
+  std::fs::write(&destination,b"partially replaced").unwrap();
+  std::fs::write(&backup,b"original evidence").unwrap();
+  rollback_destination(&destination,Some(&backup)).unwrap();
+  assert_eq!(std::fs::read(&destination).unwrap(),b"original evidence");
+
+  let new_file=temp.path().join("new-output.docx");
+  std::fs::write(&new_file,b"partial").unwrap();
+  rollback_destination(&new_file,None).unwrap();
+  assert!(!new_file.exists());
+ }
  #[test]
  fn versions_and_restore_are_immutable(){
   let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
