@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_or_unlisted_backup_files() {
+    fn rejects_unlisted_backup_files() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
         let backup_parent = temp.path().join("backups");
@@ -342,6 +342,36 @@ mod tests {
         let error = restore_backup(Path::new(&backup.path), &restore_parent).unwrap_err();
         assert!(error.contains("文件与清单不一致"));
         assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn rejects_missing_files_before_restore() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "缺失文件测试").unwrap();
+        fs::write(project.join("底稿.txt"), "内容").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        fs::remove_file(Path::new(&backup.path).join("底稿.txt")).unwrap();
+        let error = restore_backup(Path::new(&backup.path), &restore_parent).unwrap_err();
+        assert!(error.contains("无法读取备份文件"));
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn rejects_reserved_manifest_name_in_source_project() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+        project_store::create_project(&project, "清单文件名冲突测试").unwrap();
+        fs::write(project.join(MANIFEST_NAME), "user file").unwrap();
+        let error = create_backup(&project, &backup_parent).unwrap_err();
+        assert!(error.contains("保留文件名"));
     }
 
     #[test]
