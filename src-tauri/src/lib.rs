@@ -13,6 +13,7 @@ mod project_reports;
 mod evidence_links;
 mod project_backup;
 mod audit_tasks;
+mod document_preview;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -29,7 +30,7 @@ pub fn run() {
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
             get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
-            create_project_backup, restore_project_backup,
+            create_project_backup, restore_project_backup, read_project_pdf,
             list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
         ])
@@ -279,6 +280,14 @@ fn create_evidence_link(project_path: String, source_type: String, source_id: St
 #[tauri::command]
 fn delete_evidence_link(project_path: String, link_id: String) -> Result<(), String> {
     evidence_links::delete_link(std::path::Path::new(&project_path), &link_id)
+}
+
+#[tauri::command]
+fn read_project_pdf(project_path: String, relative_path: String) -> Result<tauri::ipc::Response, String> {
+    document_preview::read_pdf(
+        std::path::Path::new(&project_path),
+        &relative_path,
+    )
 }
 
 #[tauri::command]
