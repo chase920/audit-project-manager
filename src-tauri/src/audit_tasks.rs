@@ -70,12 +70,12 @@ fn valid_date(value: &str) -> bool {
 }
 
 fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
-    // Ensure legacy v2/v3 migrations run before adding task-management schema v4.
-    crate::evidence_links::ensure_legacy_schema(project)?;
     if !project.is_absolute() { return Err("项目路径必须是绝对路径".into()); }
     let root = project.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
     let db_path = root.join(".audit/project.db");
     if !db_path.is_file() { return Err("该目录不是有效的审计项目".into()); }
+    // Validate the selected project before applying legacy migrations or schema v4.
+    crate::evidence_links::ensure_legacy_schema(&root)?;
     let db = Connection::open(db_path).map_err(|e| format!("无法打开项目数据库：{e}"))?;
     db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
     let version: i64 = db.query_row("SELECT COALESCE(MAX(version),0) FROM schema_migrations", [], |r| r.get(0))
