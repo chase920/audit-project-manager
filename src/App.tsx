@@ -7,7 +7,8 @@ type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; path?: string };
 type CreatedProject = { id: string; name: string; path: string; database_path: string };
 type AssetItem = { id: string; name: string; relative_path: string; sha256: string; size_bytes: number; version_number: number };
-type AssetVersion = { id: string; asset_id: string; version_number: number; sha256: string; snapshot_path: string; size_bytes: number; change_note: string | null; created_at: string };\ntype DailyLog = { id: string; log_date: string; title: string; content: string; created_at: string; updated_at: string };
+type AssetVersion = { id: string; asset_id: string; version_number: number; sha256: string; snapshot_path: string; size_bytes: number; change_note: string | null; created_at: string };
+type DailyLog = { id: string; log_date: string; title: string; content: string; created_at: string; updated_at: string };
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("apm-theme") as Theme) || "light");
@@ -23,7 +24,14 @@ export default function App() {
   const [assetBusy, setAssetBusy] = useState(false);
   const [expandedAssetId, setExpandedAssetId] = useState<string | null>(null);
   const [assetVersions, setAssetVersions] = useState<AssetVersion[]>([]);
-  const [versionsBusy, setVersionsBusy] = useState(false);\n  const [dailyLogs, setDailyLogs] = useState<DailyLog[]>([]);\n  const [logEditorOpen, setLogEditorOpen] = useState(false);\n  const [editingLogId, setEditingLogId] = useState<string | null>(null);\n  const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));\n  const [logTitle, setLogTitle] = useState("");\n  const [logContent, setLogContent] = useState("");\n  const [logBusy, setLogBusy] = useState(false);
+  const [versionsBusy, setVersionsBusy] = useState(false);
+  const [dailyLogs, setDailyLogs] = useState<DailyLog[]>([]);
+  const [logEditorOpen, setLogEditorOpen] = useState(false);
+  const [editingLogId, setEditingLogId] = useState<string | null>(null);
+  const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
+  const [logTitle, setLogTitle] = useState("");
+  const [logContent, setLogContent] = useState("");
+  const [logBusy, setLogBusy] = useState(false);
   const active = projects.find((p) => p.id === activeId);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("apm-theme", theme); }, [theme]);
