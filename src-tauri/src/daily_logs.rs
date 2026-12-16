@@ -122,9 +122,9 @@ pub fn link_asset_to_log(project_path: &Path, log_id: &str, asset_id: &str) -> R
     if !log_exists { return Err("找不到指定的检查日志".into()); }
     if !asset_exists { return Err("找不到指定的项目资料".into()); }
     db.execute(
-        "INSERT OR IGNORE INTO links(source_type, source_id, target_type, target_id, relation)
-         VALUES ('daily_log', ?1, 'asset', ?2, 'evidence')",
-        params![log_id, asset_id],
+        "INSERT OR IGNORE INTO links(id, source_type, source_id, target_type, target_id, relation)
+         VALUES (?1, 'daily_log', ?2, 'asset', ?3, 'evidence')",
+        params![format!("link-{}", new_id()), log_id, asset_id],
     ).map_err(|e| format!("关联检查日志与资料失败：{e}"))?;
     Ok(())
 }
