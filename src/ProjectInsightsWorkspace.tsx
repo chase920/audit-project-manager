@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { Activity, AlertTriangle, Archive, BookOpen, Braces, Database, FileSearch, FolderOpen, RefreshCw, Search, ShieldCheck, FileText, FileSpreadsheet } from "lucide-react";
+import { Activity, AlertTriangle, Archive, BookOpen, Braces, ClipboardList, Database, FileSearch, FolderOpen, RefreshCw, Search, ShieldCheck, FileText, FileSpreadsheet } from "lucide-react";
 
 type Stats = {
   asset_count: number; daily_log_count: number; open_anomaly_count: number;
   in_progress_anomaly_count: number; resolved_anomaly_count: number;
   sql_script_count: number; sql_run_count: number; deliverable_count: number;
+  audit_task_count: number; active_task_count: number; blocked_task_count: number; completed_task_count: number;
 };
 type SearchResult = { id: string; entity_type: string; entity_label: string; title: string; snippet: string; updated_at: string };
 type Activity = { id: string; entity_type: string; entity_label: string; title: string; updated_at: string };
@@ -22,6 +23,7 @@ type Integrity = {
 const emptyStats: Stats = {
   asset_count: 0, daily_log_count: 0, open_anomaly_count: 0, in_progress_anomaly_count: 0,
   resolved_anomaly_count: 0, sql_script_count: 0, sql_run_count: 0, deliverable_count: 0,
+  audit_task_count: 0, active_task_count: 0, blocked_task_count: 0, completed_task_count: 0,
 };
 
 export default function ProjectInsightsWorkspace({ projectPath }: { projectPath: string }) {
@@ -149,6 +151,10 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     { label: "SQL 脚本", value: stats.sql_script_count, icon: Braces },
     { label: "外部运行留痕", value: stats.sql_run_count, icon: Activity },
     { label: "项目成果", value: stats.deliverable_count, icon: Archive },
+    { label: "审计任务", value: stats.audit_task_count, icon: ClipboardList },
+    { label: "进行中任务", value: stats.active_task_count, icon: Activity },
+    { label: "受阻任务", value: stats.blocked_task_count, icon: AlertTriangle },
+    { label: "已完成任务", value: stats.completed_task_count, icon: ShieldCheck },
     { label: "已解决/关闭", value: stats.resolved_anomaly_count, icon: ShieldCheck },
   ];
 
