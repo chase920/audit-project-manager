@@ -307,7 +307,9 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
             OR (l.source_type='sql_run' AND NOT EXISTS(SELECT 1 FROM sql_run_records r WHERE r.id=l.source_id))
             OR (l.target_type='sql_run' AND NOT EXISTS(SELECT 1 FROM sql_run_records r WHERE r.id=l.target_id))
             OR (l.source_type='deliverable' AND NOT EXISTS(SELECT 1 FROM deliverables d WHERE d.id=l.source_id))
-            OR (l.target_type='deliverable' AND NOT EXISTS(SELECT 1 FROM deliverables d WHERE d.id=l.target_id))",
+            OR (l.target_type='deliverable' AND NOT EXISTS(SELECT 1 FROM deliverables d WHERE d.id=l.target_id))
+            OR (l.source_type='audit_task' AND NOT EXISTS(SELECT 1 FROM audit_tasks t WHERE t.id=l.source_id))
+            OR (l.target_type='audit_task' AND NOT EXISTS(SELECT 1 FROM audit_tasks t WHERE t.id=l.target_id))",
         [], |r| r.get(0)
     ).map_err(|e| format!("检查证据关联失败：{e}"))?;
     let mut issues = Vec::new();
@@ -646,6 +648,18 @@ mod tests {
         assert_eq!(stats.unassigned_task_count, 1);
         assert_eq!(stats.tasks_without_evidence_count, 3);
         assert!(overdue.id != upcoming.id);
+    }
+
+    #[test]
+    fn integrity_detects_orphaned_audit_task_relationships() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("task-orphan");
+        project_store::create_project(&root,"任务悬空关系检查").unwrap();
+        crate::audit_tasks::ensure_schema(&root).unwrap();
+        let db=Connection::open(root.join(".audit/project.db")).unwrap();
+        db.execute("INSERT INTO links(id,source_type,source_id,target_type,target_id,relation) VALUES ('task-orphan-link','audit_task','missing-task','asset','missing-asset','evidence')",[]).unwrap();
+        let report=integrity(&root).unwrap();
+        assert_eq!(report.orphan_link_count,2);
     }
 
     #[test]
