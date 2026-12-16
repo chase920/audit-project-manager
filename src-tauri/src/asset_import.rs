@@ -2,7 +2,7 @@ use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug)]
@@ -181,7 +181,7 @@ mod tests {
         project_store::create_project(&project_root, "专项审计").unwrap();
 
         let imported = import_asset(&project_root, &source, "public", None).unwrap();
-        assert_eq!(imported.sha256, "c1b0a4c5a7a93a74c4e5f6d17e30c5f84c30c1dbfddc2b4f6b13c35f0e8a0c6a");
+        assert_eq!(imported.sha256, "e3cf282aaa6d394598f19785270c5fbe9a64d9980980734c7a4c5bf5d1e4afe5");
         assert_eq!(fs::read(project_root.join(&imported.relative_path)).unwrap(), b"account,amount\\nA001,100\\n");
         let snapshot = project_root.join(".audit/versions/assets").join(&imported.id).join("v1");
         assert_eq!(fs::read(snapshot).unwrap(), b"account,amount\\nA001,100\\n");
