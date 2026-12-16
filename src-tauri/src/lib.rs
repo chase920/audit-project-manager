@@ -5,6 +5,7 @@ mod asset_versions;
 mod daily_logs;
 mod sql_scripts;
 mod sql_export;
+mod anomalies;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -17,7 +18,8 @@ pub fn run() {
             unlink_asset_from_log, save_sql_script, list_sql_scripts,
             list_sql_script_versions, record_sql_external_run, list_sql_run_records,
             add_sql_run_artifact, list_sql_run_artifacts, amend_sql_run,
-            list_sql_run_amendments, export_sql_bundle
+            list_sql_run_amendments, export_sql_bundle,
+            list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -164,4 +166,25 @@ fn list_sql_run_amendments(project_path: String, run_id: String) -> Result<Vec<s
 #[tauri::command]
 fn export_sql_bundle(project_path: String, output_path: String) -> Result<String, String> {
     sql_export::export_bundle(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
+}
+
+#[tauri::command]
+fn list_anomalies(project_path: String, query: Option<String>, status: Option<String>) -> Result<Vec<anomalies::Anomaly>, String> {
+    anomalies::list_anomalies(std::path::Path::new(&project_path), query.as_deref(), status.as_deref())
+}
+#[tauri::command]
+fn save_anomaly(project_path: String, id: Option<String>, title: String, category: Option<String>, status: String, description: String) -> Result<anomalies::Anomaly, String> {
+    anomalies::save_anomaly(std::path::Path::new(&project_path), id.as_deref(), &title, category.as_deref(), &status, &description)
+}
+#[tauri::command]
+fn link_anomaly_evidence(project_path: String, anomaly_id: String, asset_id: String) -> Result<(), String> {
+    anomalies::link_evidence(std::path::Path::new(&project_path), &anomaly_id, &asset_id)
+}
+#[tauri::command]
+fn list_anomaly_evidence(project_path: String, anomaly_id: String) -> Result<Vec<anomalies::AnomalyEvidence>, String> {
+    anomalies::list_evidence(std::path::Path::new(&project_path), &anomaly_id)
+}
+#[tauri::command]
+fn unlink_anomaly_evidence(project_path: String, anomaly_id: String, asset_id: String) -> Result<(), String> {
+    anomalies::unlink_evidence(std::path::Path::new(&project_path), &anomaly_id, &asset_id)
 }
