@@ -170,7 +170,13 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
             OR (l.source_type='daily_log' AND NOT EXISTS(SELECT 1 FROM daily_logs d WHERE d.id=l.source_id))
             OR (l.target_type='daily_log' AND NOT EXISTS(SELECT 1 FROM daily_logs d WHERE d.id=l.target_id))
             OR (l.source_type='anomaly' AND NOT EXISTS(SELECT 1 FROM anomalies a WHERE a.id=l.source_id))
-            OR (l.target_type='anomaly' AND NOT EXISTS(SELECT 1 FROM anomalies a WHERE a.id=l.target_id))",
+            OR (l.target_type='anomaly' AND NOT EXISTS(SELECT 1 FROM anomalies a WHERE a.id=l.target_id))
+            OR (l.source_type='sql_script' AND NOT EXISTS(SELECT 1 FROM sql_scripts s WHERE s.id=l.source_id))
+            OR (l.target_type='sql_script' AND NOT EXISTS(SELECT 1 FROM sql_scripts s WHERE s.id=l.target_id))
+            OR (l.source_type='sql_run' AND NOT EXISTS(SELECT 1 FROM sql_run_records r WHERE r.id=l.source_id))
+            OR (l.target_type='sql_run' AND NOT EXISTS(SELECT 1 FROM sql_run_records r WHERE r.id=l.target_id))
+            OR (l.source_type='deliverable' AND NOT EXISTS(SELECT 1 FROM deliverables d WHERE d.id=l.source_id))
+            OR (l.target_type='deliverable' AND NOT EXISTS(SELECT 1 FROM deliverables d WHERE d.id=l.target_id))",
         [], |r| r.get(0)
     ).map_err(|e| format!("检查证据关联失败：{e}"))?;
     let mut issues = Vec::new();
