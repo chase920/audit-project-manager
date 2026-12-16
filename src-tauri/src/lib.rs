@@ -7,7 +7,7 @@ mod asset_versions;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets, list_asset_versions])
+        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets, list_asset_versions, update_asset])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
@@ -107,4 +107,19 @@ fn search_assets(project_path: String, query: String) -> Result<Vec<asset_import
 fn list_asset_versions(project_path: String, asset_id: String) -> Result<Vec<asset_versions::AssetVersion>, String> {
     let project = std::path::PathBuf::from(project_path);
     asset_versions::list_asset_versions(&project, &asset_id)
+}
+
+#[tauri::command]
+fn update_asset(
+    project_path: String,
+    asset_id: String,
+    source_path: String,
+    change_note: Option<String>,
+) -> Result<asset_import::ImportedAsset, String> {
+    asset_versions::update_asset(
+        std::path::Path::new(&project_path),
+        &asset_id,
+        std::path::Path::new(&source_path),
+        change_note.as_deref(),
+    )
 }
