@@ -76,7 +76,6 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  let destination=root.join(relative_path);
  let snapshot_relative=format!(".audit/versions/deliverables/{}/v{}",item_id,version);
  let snapshot=root.join(&snapshot_relative);
- let previous:Option<String>=if exists{db.query_row("SELECT snapshot_path FROM deliverable_versions WHERE deliverable_id=?1 ORDER BY version_number DESC LIMIT 1",params![item_id],|r|r.get(0)).ok()}else{None};
  std::fs::create_dir_all(destination.parent().ok_or("成果文件路径无效")?).map_err(|e|format!("创建成果目录失败：{e}"))?;
  let canonical_parent=destination.parent().unwrap().canonicalize().map_err(|e|format!("校验成果目录失败：{e}"))?;
  if !canonical_parent.starts_with(&root){return Err("成果目录超出项目根目录，已拒绝写入".into())}
