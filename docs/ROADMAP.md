@@ -65,7 +65,8 @@
 - [x] CSV evidence register export for assets, SQL run attachments, and deliverable versions
 - [x] CSV formula-injection mitigation and protected export destinations
 - [x] Unified evidence relationship manager across assets, logs, anomalies, SQL scripts/runs, and deliverables
-- [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs\n- [x] Schema v4 migration for audit task planning and event history, including upgrade from existing v3 projects
+- [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs
+- [x] Schema v4 migration for audit task planning and event history, including upgrade from existing v3 projects
 - [x] Integrity checks for dangling relationships across all six entity types
 - [ ] Search result deep links and advanced filters
 - [ ] Exportable integrity report and project progress summary
