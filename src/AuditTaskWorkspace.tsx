@@ -37,7 +37,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
    detailSequence.current+=1;setSelected(null);setEvents([]);setEvidence([]);
   }
  },[tasks,selected]);
- const counts=useMemo(()=>({total:stats?.audit_task_count??tasks.length,active:stats?.active_task_count??0,blocked:stats?.blocked_task_count??0,done:stats?.completed_task_count??0,overdue:stats?.overdue_task_count??0,dueSoon:stats?.due_soon_task_count??0,unassigned:stats?.unassigned_task_count??0,withoutEvidence:stats?.tasks_without_evidence_count??0}),[stats,tasks.length]);
+ const counts=useMemo(()=>({total:stats?.audit_task_count??0,active:stats?.active_task_count??0,blocked:stats?.blocked_task_count??0,done:stats?.completed_task_count??0,overdue:stats?.overdue_task_count??0,dueSoon:stats?.due_soon_task_count??0,unassigned:stats?.unassigned_task_count??0,withoutEvidence:stats?.tasks_without_evidence_count??0}),[stats,tasks.length]);
  async function chooseTask(task:Task){
   const request=++detailSequence.current;
   setSelected(task.id);setEditing(false);setError("");setNotice("");setEvents([]);setEvidence([]);
