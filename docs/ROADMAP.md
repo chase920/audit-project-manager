@@ -28,7 +28,7 @@
 - [x] Safe destination path construction and filename sanitization for imported assets
 - [ ] Attachment path validation and import rollback stress tests
 - [ ] SHA-256 content-addressed version snapshot service
-- [ ] Full-text search indexing and query service
+- [x] Cross-module search service for assets, daily logs, anomalies, SQL scripts, and deliverables (LIKE-free literal matching; capped result set)
 
 ## Milestone 3 — Knowledge and SQL workflow
 - [ ] Markdown editor, wikilinks, and backlinks
@@ -44,11 +44,11 @@
 ## Milestone 4 — Audit evidence workflow
 - [ ] Anomaly register and categories
 - [ ] Deliverables and tags
-- [ ] Typed evidence relationships
+- [x] Initial evidence relationships for assets, daily logs, and anomalies\n- [ ] Extend typed relationships to SQL run records and deliverables
 - [ ] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
 - [ ] File map visualization
 
-## Milestone 5 — Windows feature completion and release readiness
+## Milestone 5 — Project visibility and integrity\n- [x] Project dashboard with counts for assets, logs, anomalies, SQL scripts/runs, and deliverables\n- [x] Unified cross-module search with bounded results and input validation\n- [x] Read-only integrity scan for SQLite, missing files, and orphan evidence links\n- [ ] Search result deep links and advanced filters\n- [ ] Exportable integrity report and project progress summary\n\n## Milestone 6 — Windows feature completion and release readiness
 - [ ] PDF / DOCX / XLSX preview
 - [ ] OFD and 7z compatibility evaluation on Windows
 - [ ] Backup / restore including SQL run history and attachments
