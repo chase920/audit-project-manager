@@ -89,6 +89,8 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
                  CASE WHEN l.source_type='asset' THEN l.target_type ELSE l.source_type END,
                  CASE WHEN l.source_type='asset' THEN l.target_id ELSE l.source_id END,
                  COALESCE(CASE
+                   WHEN l.source_type='asset' THEN (SELECT name FROM assets WHERE id=l.target_id)
+                   WHEN l.target_type='asset' THEN (SELECT name FROM assets WHERE id=l.source_id)
                    WHEN l.source_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.source_id)
                    WHEN l.target_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.target_id)
                    WHEN l.source_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.source_id)
