@@ -18,6 +18,8 @@ pub struct ProjectStats {
     pub active_task_count: i64,
     pub blocked_task_count: i64,
     pub completed_task_count: i64,
+    pub overdue_task_count: i64,
+    pub due_soon_task_count: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -88,6 +90,8 @@ pub fn stats(project: &Path) -> Result<ProjectStats, String> {
         active_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks WHERE status='in_progress'") })?,
         blocked_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks WHERE status='blocked'") })?,
         completed_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks WHERE status='completed'") })?,
+        overdue_task_count: count("SELECT COUNT(*) FROM audit_tasks WHERE planned_end IS NOT NULL AND date(planned_end)<date('now','localtime') AND status NOT IN ('completed','cancelled')")?,
+        due_soon_task_count: count("SELECT COUNT(*) FROM audit_tasks WHERE planned_end IS NOT NULL AND date(planned_end)>=date('now','localtime') AND date(planned_end)<=date('now','localtime','+7 day') AND status NOT IN ('completed','cancelled')")?,
     })
 }
 
