@@ -125,6 +125,6 @@ mod tests{
  fn rejects_invalid_status_and_missing_file(){
   let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
   project_store::create_project(&root,"成果校验测试").unwrap();
-  assert!(save(&root,None,"报告","unknown","","/no/such/file".as_ref(),None).is_err());
+  assert!(save(&root,None,"报告","unknown","",std::path::Path::new("/no/such/file"),None).is_err());
  }
 }
