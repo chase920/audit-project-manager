@@ -212,14 +212,14 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let project_root = temp.path().join("project");
         let source = temp.path().join("跨境业务.csv");
-        fs::write(&source, b"account,amount\\nA001,100\\n").unwrap();
+        fs::write(&source, b"account,amount\nA001,100\n").unwrap();
         project_store::create_project(&project_root, "专项审计").unwrap();
 
         let imported = import_asset(&project_root, &source, "public", None).unwrap();
         assert_eq!(imported.sha256, "e3cf282aaa6d394598f19785270c5fbe9a64d9980980734c7a4c5bf5d1e4afe5");
-        assert_eq!(fs::read(project_root.join(&imported.relative_path)).unwrap(), b"account,amount\\nA001,100\\n");
+        assert_eq!(fs::read(project_root.join(&imported.relative_path)).unwrap(), b"account,amount\nA001,100\n");
         let snapshot = project_root.join(".audit/versions/assets").join(&imported.id).join("v1");
-        assert_eq!(fs::read(snapshot).unwrap(), b"account,amount\\nA001,100\\n");
+        assert_eq!(fs::read(snapshot).unwrap(), b"account,amount\nA001,100\n");
 
         let db = Connection::open(project_root.join(".audit/project.db")).unwrap();
         let versions: i64 = db.query_row(
