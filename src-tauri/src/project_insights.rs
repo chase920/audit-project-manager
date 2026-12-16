@@ -161,12 +161,21 @@ mod tests {
         fs::write(&asset_file, "RWA evidence").unwrap();
         let asset = asset_import::import_asset(&root, &asset_file, "specialized", None).unwrap();
         daily_logs::save_daily_log(&root, None, "2026-12-16", "RWA 核查", "核对资本计量数据").unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        db.execute("INSERT INTO anomalies(id,title,category,status,description) VALUES ('a-1','RWA 口径差异','数据质量','open','资本计量数据差异')", []).unwrap();
+        db.execute("INSERT INTO sql_scripts(id,title,purpose) VALUES ('s-1','RWA 取数脚本','核对风险加权资产')", []).unwrap();
+        db.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES ('d-1','RWA 专项报告','draft','05_项目成果/rwa.docx','资本计量专项报告')", []).unwrap();
         let stats = stats(&root).unwrap();
         assert_eq!(stats.asset_count, 1);
         assert_eq!(stats.daily_log_count, 1);
+        assert_eq!(stats.open_anomaly_count, 1);
+        assert_eq!(stats.sql_script_count, 1);
+        assert_eq!(stats.deliverable_count, 1);
         let results = search(&root, "RWA").unwrap();
+        for kind in ["asset", "daily_log", "anomaly", "sql_script", "deliverable"] {
+            assert!(results.iter().any(|r| r.entity_type == kind), "missing search category: {kind}");
+        }
         assert!(results.iter().any(|r| r.entity_type == "asset" && r.id == asset.id));
-        assert!(results.iter().any(|r| r.entity_type == "daily_log"));
     }
 
     #[test]
