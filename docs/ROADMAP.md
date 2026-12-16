@@ -96,7 +96,7 @@
 
 ## Current validation note
 - Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- The latest Actions run before the Windows-runner workflow adjustment (49803262772, attempt 2) failed before any step started: runner_id=0 and an empty step list; the dependent Windows packaging job was skipped. This is a GitHub-hosted runner allocation/startup failure signal, not a Rust compiler or test result. Verification was moved to windows-latest so the next run can validate the primary target platform directly. No CI pass or Windows installer is claimed until the new workflow actually completes.
+- The latest Actions run checked for this milestone is 49807932572 on windows-latest. Its verification job ended with runner_id=0 and steps=[]; the dependent Windows installer job was skipped. This is a runner allocation/startup failure signal, not a compiler or test result. No Rust tests, frontend build, Windows installer, or Windows 10 runtime validation are claimed as passed.
 
 
 ## Project backup / restore
