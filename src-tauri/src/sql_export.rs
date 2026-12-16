@@ -1,7 +1,6 @@
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Serialize)]
 pub struct SqlRunAmendment {
