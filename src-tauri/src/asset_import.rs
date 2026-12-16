@@ -110,6 +110,11 @@ pub fn import_asset(
              VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6)",
             params![format!("ver-{id}-1"), id, sha256, snapshot_relative, size_bytes as i64, change_note.unwrap_or("首次导入")],
         ).map_err(|e| format!("无法登记资料版本：{e}"))?;
+        transaction.execute(
+            "INSERT INTO search_documents(id, entity_type, entity_id, title, body)
+             VALUES (?1, 'asset', ?2, ?3, ?4)",
+            params![format!("search-{id}"), id, original_name, format!("{relative_path} {category}")],
+        ).map_err(|e| format!("无法建立资料搜索索引：{e}"))?;
         transaction.commit().map_err(|e| format!("无法提交资料导入事务：{e}"))?;
         Ok(())
     })();
@@ -131,6 +136,43 @@ pub fn import_asset(
 }
 
 pub fn list_assets(project_path: &Path) -> Result<Vec<ImportedAsset>, String> {
+    let connection = open_project_database(project_path)?;
+    let mut statement = connection.prepare(
+        "SELECT a.id, a.name, a.relative_path, COALESCE(a.sha256, ''),
+                a.size_bytes, COALESCE(MAX(v.version_number), 1)
+         FROM assets a LEFT JOIN asset_versions v ON v.asset_id = a.id
+         GROUP BY a.id ORDER BY a.created_at DESC"
+    ).map_err(|e| format!("无法查询资料列表：{e}"))?;
+    let rows = statement.query_map([], map_asset)
+        .map_err(|e| format!("无法读取资料列表：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取资料记录失败：{e}"))
+}
+
+pub fn search_assets(project_path: &Path, query: &str) -> Result<Vec<ImportedAsset>, String> {
+    let needle = query.trim();
+    if needle.chars().count() < 3 {
+        return Ok(Vec::new());
+    }
+    let connection = open_project_database(project_path)?;
+    let match_expression = format!("\"{}\"", needle.replace('"', "\"\""));
+    let mut statement = connection.prepare(
+        "SELECT a.id, a.name, a.relative_path, COALESCE(a.sha256, ''),
+                a.size_bytes, COALESCE(MAX(v.version_number), 1)
+         FROM search_documents_fts f
+         JOIN search_documents d ON d.rowid = f.rowid
+         JOIN assets a ON a.id = d.entity_id
+         LEFT JOIN asset_versions v ON v.asset_id = a.id
+         WHERE search_documents_fts MATCH ?1 AND d.entity_type = 'asset'
+         GROUP BY a.id ORDER BY a.created_at DESC"
+    ).map_err(|e| format!("无法准备资料搜索：{e}"))?;
+    let rows = statement.query_map([match_expression], map_asset)
+        .map_err(|e| format!("资料搜索条件无效：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取搜索结果失败：{e}"))
+}
+
+fn open_project_database(project_path: &Path) -> Result<Connection, String> {
     if !project_path.is_absolute() {
         return Err("项目路径必须是绝对路径".into());
     }
@@ -140,29 +182,20 @@ pub fn list_assets(project_path: &Path) -> Result<Vec<ImportedAsset>, String> {
     if !database_path.is_file() {
         return Err("该目录不是有效的审计项目".into());
     }
-    let connection = Connection::open_with_flags(
-        &database_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ).map_err(|e| format!("无法读取项目数据库：{e}"))?;
-    let mut statement = connection.prepare(
-        "SELECT a.id, a.name, a.relative_path, COALESCE(a.sha256, ''),
-                a.size_bytes, COALESCE(MAX(v.version_number), 1)
-         FROM assets a LEFT JOIN asset_versions v ON v.asset_id = a.id
-         GROUP BY a.id ORDER BY a.created_at DESC"
-    ).map_err(|e| format!("无法查询资料列表：{e}"))?;
-    let rows = statement.query_map([], |row| {
-        let size: i64 = row.get(4)?;
-        Ok(ImportedAsset {
-            id: row.get(0)?,
-            name: row.get(1)?,
-            relative_path: row.get(2)?,
-            sha256: row.get(3)?,
-            size_bytes: size.max(0) as u64,
-            version_number: row.get(5)?,
-        })
-    }).map_err(|e| format!("无法读取资料列表：{e}"))?;
-    rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("读取资料记录失败：{e}"))
+    Connection::open_with_flags(&database_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("无法读取项目数据库：{e}"))
+}
+
+fn map_asset(row: &rusqlite::Row<'_>) -> rusqlite::Result<ImportedAsset> {
+    let size: i64 = row.get(4)?;
+    Ok(ImportedAsset {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        relative_path: row.get(2)?,
+        sha256: row.get(3)?,
+        size_bytes: size.max(0) as u64,
+        version_number: row.get(5)?,
+    })
 }
 
 fn copy_and_hash(source: &Path, destination: &Path) -> Result<(String, u64), String> {
@@ -233,6 +266,10 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, imported.id);
         assert_eq!(listed[0].sha256, imported.sha256);
+        let found = search_assets(&project_root, "跨境业务").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, imported.id);
+        assert!(search_assets(&project_root, "跨境").unwrap().is_empty());
     }
 
     #[test]
