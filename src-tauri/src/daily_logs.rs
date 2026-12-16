@@ -34,6 +34,33 @@ fn open_project_db(project_path: &Path) -> Result<Connection, String> {
     Ok(connection)
 }
 
+fn is_valid_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    if !bytes.iter().enumerate().all(|(i, byte)| {
+        i == 4 || i == 7 || byte.is_ascii_digit()
+    }) {
+        return false;
+    }
+    let year = value[0..4].parse::<u32>().ok();
+    let month = value[5..7].parse::<u32>().ok();
+    let day = value[8..10].parse::<u32>().ok();
+    let (Some(year), Some(month), Some(day)) = (year, month, day) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    day >= 1 && day <= days
+}
+
 fn new_id() -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     format!("log-{nanos:x}")
@@ -57,8 +84,8 @@ pub fn save_daily_log(
 ) -> Result<DailyLog, String> {
     let date = log_date.trim();
     let title = title.trim();
-    if date.len() != 10 || date.as_bytes().get(4) != Some(&b'-') || date.as_bytes().get(7) != Some(&b'-') {
-        return Err("检查日期格式应为 YYYY-MM-DD".into());
+    if !is_valid_date(date) {
+        return Err("检查日期无效，请使用真实存在的日期（YYYY-MM-DD）".into());
     }
     if title.is_empty() { return Err("检查日志标题不能为空".into()); }
     let db = open_project_db(project_path)?;
@@ -183,6 +210,20 @@ mod tests {
         assert_eq!(list_asset_logs(&root, &asset.id).unwrap().len(), 1);
         unlink_asset_from_log(&root, &log.id, &asset.id).unwrap();
         assert!(list_log_assets(&root, &log.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn validates_real_calendar_dates_and_leap_years() {
+        assert!(is_valid_date("2024-02-29"));
+        assert!(is_valid_date("2000-02-29"));
+        assert!(is_valid_date("2026-12-16"));
+        assert!(!is_valid_date("2025-02-29"));
+        assert!(!is_valid_date("1900-02-29"));
+        assert!(!is_valid_date("2026-04-31"));
+        assert!(!is_valid_date("2026-13-01"));
+        assert!(!is_valid_date("2026-00-10"));
+        assert!(!is_valid_date("2026-2-01"));
+        assert!(!is_valid_date("abcd-01-01"));
     }
 
     #[test]
