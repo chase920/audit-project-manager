@@ -153,6 +153,9 @@ pub fn create_backup(project_path: &Path, destination_parent: &Path) -> Result<B
     if !destination_parent.is_absolute() || !destination_parent.is_dir() {
         return Err("请选择一个已存在的备份目标文件夹".into());
     }
+    if root.join(MANIFEST_NAME).exists() {
+        return Err(format!("项目根目录已存在保留文件名 {MANIFEST_NAME}，请先改名后备份"));
+    }
     ensure_destination_outside(&root, destination_parent)?;
     checkpoint_database(&root)?;
 
@@ -338,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn restores_to_a_new_directory_without_overwriting_the_backup() {
+    fn restores_backup_to_a_separate_sibling_directory() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
         let backup_parent = temp.path().join("backups");
