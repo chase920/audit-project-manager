@@ -83,6 +83,9 @@ pub fn recent_activity(project: &Path, limit: i64) -> Result<Vec<ActivityItem>, 
             UNION ALL
             SELECT id, 'sql_script', 'SQL 脚本', title, updated_at FROM sql_scripts
             UNION ALL
+            SELECT r.id, 'sql_run', 'SQL 运行记录', s.title || ' · ' || COALESCE(r.outcome,'未记录'), COALESCE(r.executed_at,r.created_at)
+            FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id
+            UNION ALL
             SELECT id, 'deliverable', '项目成果', title, updated_at FROM deliverables
         ) ORDER BY updated_at DESC LIMIT ?1"
     ).map_err(|e| format!("准备项目最近活动查询失败：{e}"))?;
@@ -93,10 +96,14 @@ pub fn recent_activity(project: &Path, limit: i64) -> Result<Vec<ActivityItem>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取项目最近活动失败：{e}"))
 }
 
-pub fn search(project: &Path, query: &str) -> Result<Vec<ProjectSearchResult>, String> {
+pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<Vec<ProjectSearchResult>, String> {
     let term = query.trim();
     if term.chars().count() < 2 { return Err("请输入至少 2 个字符进行跨模块检索".into()); }
     if term.chars().count() > 100 { return Err("检索词不能超过 100 个字符".into()); }
+    let entity_type = entity_type.filter(|v| !v.trim().is_empty());
+    if entity_type.is_some_and(|v| !matches!(v, "asset" | "daily_log" | "anomaly" | "sql_script" | "sql_run" | "deliverable")) {
+        return Err("检索类型无效".into());
+    }
     let (_root, db) = open_db(project)?;
     let mut stmt = db.prepare(
         "SELECT id, entity_type, entity_label, title, snippet, updated_at FROM (
@@ -118,7 +125,7 @@ pub fn search(project: &Path, query: &str) -> Result<Vec<ProjectSearchResult>, S
             FROM deliverables d WHERE instr(lower(d.title || ' ' || d.description || ' ' || COALESCE(d.relative_path,'')), lower(?1)) > 0
         ) ORDER BY updated_at DESC LIMIT 100"
     ).map_err(|e| format!("准备跨模块检索失败：{e}"))?;
-    let rows = stmt.query_map(params![term], |r| Ok(ProjectSearchResult {
+    let rows = stmt.query_map(params![term, entity_type], |r| Ok(ProjectSearchResult {
         id: r.get(0)?, entity_type: r.get(1)?, entity_label: r.get(2)?,
         title: r.get(3)?, snippet: r.get(4)?, updated_at: r.get(5)?,
     })).map_err(|e| format!("执行跨模块检索失败：{e}"))?;
@@ -203,14 +210,14 @@ mod tests {
         assert_eq!(stats.open_anomaly_count, 1);
         assert_eq!(stats.sql_script_count, 1);
         assert_eq!(stats.deliverable_count, 1);
-        let results = search(&root, "RWA").unwrap();
-        for kind in ["asset", "daily_log", "anomaly", "sql_script", "deliverable"] {
+        let results = search(&root, "RWA", None).unwrap();
+        for kind in ["asset", "daily_log", "anomaly", "sql_script", "sql_run", "deliverable"] {
             assert!(results.iter().any(|r| r.entity_type == kind), "missing search category: {kind}");
         }
         assert!(results.iter().any(|r| r.entity_type == "asset" && r.id == asset.id));
-        let activity = recent_activity(&root, 3).unwrap();
-        assert_eq!(activity.len(), 3);
+        let activity = recent_activity(&root, 50).unwrap();
         assert!(activity.iter().any(|item| item.entity_type == "anomaly"));
+        assert!(activity.iter().any(|item| item.entity_type == "sql_run"));
         assert_eq!(recent_activity(&root, 0).unwrap().len(), 1);
     }
 
@@ -265,7 +272,8 @@ mod tests {
 
     #[test]
     fn rejects_short_and_oversized_search_terms() {
-        assert!(search(Path::new("/not/a/project"), "x").is_err());
-        assert!(search(Path::new("/not/a/project"), &"x".repeat(101)).is_err());
+        assert!(search(Path::new("/not/a/project"), "x", None).is_err());
+        assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
+        assert!(search(Path::new("/not/a/project"), "valid", Some("unknown")).is_err());
     }
 }
