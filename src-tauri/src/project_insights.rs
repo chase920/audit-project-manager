@@ -25,6 +25,15 @@ pub struct ProjectSearchResult {
 }
 
 #[derive(Debug, Serialize)]
+pub struct ActivityItem {
+    pub id: String,
+    pub entity_type: String,
+    pub entity_label: String,
+    pub title: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct IntegrityReport {
     pub database_status: String,
     pub missing_asset_count: i64,
@@ -59,6 +68,29 @@ pub fn stats(project: &Path) -> Result<ProjectStats, String> {
         sql_run_count: count("SELECT COUNT(*) FROM sql_run_records")?,
         deliverable_count: count("SELECT COUNT(*) FROM deliverables")?,
     })
+}
+
+pub fn recent_activity(project: &Path, limit: i64) -> Result<Vec<ActivityItem>, String> {
+    let (_root, db) = open_db(project)?;
+    let bounded_limit = limit.clamp(1, 50);
+    let mut stmt = db.prepare(
+        "SELECT id, entity_type, entity_label, title, updated_at FROM (
+            SELECT id, 'asset' AS entity_type, '项目资料' AS entity_label, name AS title, updated_at FROM assets
+            UNION ALL
+            SELECT id, 'daily_log', '检查日志', title, updated_at FROM daily_logs
+            UNION ALL
+            SELECT id, 'anomaly', '异常疑点', title, updated_at FROM anomalies
+            UNION ALL
+            SELECT id, 'sql_script', 'SQL 脚本', title, updated_at FROM sql_scripts
+            UNION ALL
+            SELECT id, 'deliverable', '项目成果', title, updated_at FROM deliverables
+        ) ORDER BY updated_at DESC LIMIT ?1"
+    ).map_err(|e| format!("准备项目最近活动查询失败：{e}"))?;
+    let rows = stmt.query_map(params![bounded_limit], |r| Ok(ActivityItem {
+        id: r.get(0)?, entity_type: r.get(1)?, entity_label: r.get(2)?,
+        title: r.get(3)?, updated_at: r.get(4)?,
+    })).map_err(|e| format!("查询项目最近活动失败：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取项目最近活动失败：{e}"))
 }
 
 pub fn search(project: &Path, query: &str) -> Result<Vec<ProjectSearchResult>, String> {
