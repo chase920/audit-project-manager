@@ -102,6 +102,7 @@ fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
                 linked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY(task_id,asset_id)
              );
+             CREATE UNIQUE INDEX IF NOT EXISTS idx_audit_tasks_code_nocase ON audit_tasks(code COLLATE NOCASE);
              CREATE INDEX IF NOT EXISTS idx_audit_tasks_status_end ON audit_tasks(status,planned_end);
              CREATE INDEX IF NOT EXISTS idx_audit_task_events_task ON audit_task_events(task_id,created_at DESC);
              CREATE INDEX IF NOT EXISTS idx_audit_task_evidence_asset ON audit_task_evidence(asset_id);
@@ -125,6 +126,8 @@ fn validate_fields(title: &str, priority: &str, start: Option<&str>, end: Option
 }
 
 pub fn list_tasks(project: &Path, status: Option<&str>, query: Option<&str>) -> Result<Vec<AuditTask>, String> {
+    if let Some(value) = status { if !matches!(value,"planned"|"in_progress"|"blocked"|"completed"|"cancelled") { return Err("任务状态筛选条件无效".into()); } }
+    if query.map(|v|v.chars().count()>120).unwrap_or(false) { return Err("任务搜索内容不能超过120个字符".into()); }
     let (_root, db) = open_db(project)?;
     let mut stmt = db.prepare(
         "SELECT t.id,t.code,t.title,t.category,t.owner,t.priority,t.status,t.planned_start,t.planned_end,
@@ -150,6 +153,8 @@ pub fn save_task(project: &Path, id: Option<&str>, code: &str, title: &str, cate
     validate_fields(title,priority,start,end)?;
     let code = code.trim();
     if code.is_empty() || code.len() > 40 { return Err("任务编号不能为空且不能超过40个字符".into()); }
+    if owner.chars().count()>100 || category.chars().count()>80 { return Err("负责人或任务类别长度超出限制".into()); }
+    if description.chars().count()>20000 || conclusion.chars().count()>20000 { return Err("工作内容或检查结论不能超过20000个字符".into()); }
     if !code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' ) { return Err("任务编号仅允许字母、数字、短横线和下划线".into()); }
     let (_root, db) = open_db(project)?;
     let task_id = id.filter(|v| !v.trim().is_empty()).map(str::to_string).unwrap_or_else(||new_id("task"));
@@ -273,6 +278,29 @@ mod tests {
         assert_eq!(list_evidence(&root,&task.id).unwrap().len(),1);
         unlink_evidence(&root,&task.id,&asset.id).unwrap();
         assert!(list_evidence(&root,&task.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn upgrades_existing_v3_project_and_keeps_previous_data() {
+        let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("legacy-v3");
+        project_store::create_project(&root,"旧项目升级测试").unwrap();
+        crate::evidence_links::list_links(&root).unwrap();
+        let before: i64=Connection::open(root.join(".audit/project.db")).unwrap()
+            .query_row("SELECT MAX(version) FROM schema_migrations",[],|r|r.get(0)).unwrap();
+        assert_eq!(before,3);
+        let task=save_task(&root,None,"AUD-007","升级后新任务","数据质量","测试负责人","normal",None,None,"","").unwrap();
+        assert_eq!(task.status,"planned");
+        let opened=crate::project_open::open_project(&root).unwrap();
+        assert_eq!(opened.name,"旧项目升级测试");
+    }
+
+    #[test]
+    fn task_codes_are_case_insensitively_unique_and_filters_are_validated() {
+        let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("unique-codes");
+        project_store::create_project(&root,"编号唯一性测试").unwrap();
+        save_task(&root,None,"AUD-008","任务一","分类","负责人","normal",None,None,"","").unwrap();
+        assert!(save_task(&root,None,"aud-008","任务二","分类","负责人","normal",None,None,"","").is_err());
+        assert!(list_tasks(&root,Some("unknown"),None).is_err());
     }
 
     #[test]
