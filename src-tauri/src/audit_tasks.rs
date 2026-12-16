@@ -260,17 +260,27 @@ pub fn list_events(project: &Path, id: &str) -> Result<Vec<TaskEvent>,String> {
 
 pub fn link_evidence(project: &Path, task_id: &str, asset_id: &str) -> Result<(),String> {
     let (_root,db)=open_db(project)?;
-    db.execute("INSERT OR IGNORE INTO audit_task_evidence(task_id,asset_id) VALUES (?1,?2)",params![task_id,asset_id])
+    let tx=db.unchecked_transaction().map_err(|e|format!("启动任务证据关联事务失败：{e}"))?;
+    let changed=tx.execute("INSERT OR IGNORE INTO audit_task_evidence(task_id,asset_id) VALUES (?1,?2)",params![task_id,asset_id])
         .map_err(|e|format!("关联任务证据失败：{e}"))?;
-    Ok(())
+    if changed>0 {
+        tx.execute("INSERT INTO audit_task_events(id,task_id,event_type,note) VALUES (?1,?2,'evidence_linked,?3)",
+            params![new_id("event"),task_id,format!("关联证据文件：{asset_id}")])
+            .map_err(|e|format!("记录证据关联历史失败：{e}"))?;
+    }
+    tx.commit().map_err(|e|format!("提交任务证据关联失败：{e}"))
 }
 
 pub fn unlink_evidence(project: &Path, task_id: &str, asset_id: &str) -> Result<(),String> {
     let (_root,db)=open_db(project)?;
-    let changed=db.execute("DELETE FROM audit_task_evidence WHERE task_id=?1 AND asset_id=?2",params![task_id,asset_id])
+    let tx=db.unchecked_transaction().map_err(|e|format!("启动解除证据关联事务失败：{e}"))?;
+    let changed=tx.execute("DELETE FROM audit_task_evidence WHERE task_id=?1 AND asset_id=?2",params![task_id,asset_id])
         .map_err(|e|format!("解除任务证据关联失败：{e}"))?;
     if changed==0 { return Err("找不到指定的任务证据关联".into()); }
-    Ok(())
+    tx.execute("INSERT INTO audit_task_events(id,task_id,event_type,note) VALUES (?1,?2,'evidence_unlinked',?3)",
+        params![new_id("event"),task_id,format!("解除证据文件关联：{asset_id}")])
+        .map_err(|e|format!("记录证据解除历史失败：{e}"))?;
+    tx.commit().map_err(|e|format!("提交证据解除关联失败：{e}"))
 }
 
 pub fn list_evidence(project: &Path, task_id: &str) -> Result<Vec<TaskEvidence>,String> {
@@ -382,8 +392,10 @@ mod tests {
         let task=save_task(&root,None,"AUD-004","核对证据","核查","赵六","normal",None,None,"","").unwrap();
         link_evidence(&root,&task.id,&asset.id).unwrap();
         assert_eq!(list_evidence(&root,&task.id).unwrap().len(),1);
+        assert_eq!(list_events(&root,&task.id).unwrap().len(),2);
         unlink_evidence(&root,&task.id,&asset.id).unwrap();
         assert!(list_evidence(&root,&task.id).unwrap().is_empty());
+        assert_eq!(list_events(&root,&task.id).unwrap().len(),3);
     }
 
     #[test]
