@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Activity, AlertTriangle, Archive, BookOpen, Braces, Database, FileSearch, FolderOpen, RefreshCw, Search, ShieldCheck } from "lucide-react";
 
@@ -29,20 +29,24 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   const [activity, setActivity] = useState<Activity[]>([]);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
+  const requestSequence = useRef(0);
 
   async function refreshStats() {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     setError("");
     try {
-      setStats(await invoke<Stats>("get_project_stats", { projectPath }));
+      const value = await invoke<Stats>("get_project_stats", { projectPath });
+      if (sequence === requestSequence.current) setStats(value);
     } catch (e) {
-      setError(String(e));
+      if (sequence === requestSequence.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }
 
   useEffect(() => {
+    const sequence = ++requestSequence.current;
     let cancelled = false;
     setLoading(true);
     setError("");
@@ -57,7 +61,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     invoke<Activity[]>("list_recent_activity", { projectPath, limit: 15 })
       .then(value => { if (!cancelled) setActivity(value); })
       .catch(e => { if (!cancelled) setError(String(e)); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; if (requestSequence.current === sequence) requestSequence.current += 1; };
   }, [projectPath]);
 
   async function runSearch(event: React.FormEvent) {
