@@ -23,6 +23,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   const [stats, setStats] = useState<Stats>(emptyStats);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+  const [entityType, setEntityType] = useState("all");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -73,7 +74,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     setSearching(true);
     setSearchError("");
     try {
-      setResults(await invoke<SearchResult[]>("search_project", { projectPath, query: query.trim() }));
+      setResults(await invoke<SearchResult[]>("search_project", { projectPath, query: query.trim(), entityType: entityType === "all" ? null : entityType }));
     } catch (e) {
       setSearchError(String(e));
       setResults([]);
@@ -155,8 +156,17 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
 
     <div className="insights-panels">
       <section className="insights-panel">
-        <div className="insights-panel-heading"><div><Search size={16} /><h3>跨模块统一检索</h3></div><span>资料 · 日志 · 疑点 · SQL · 成果</span></div>
+        <div className="insights-panel-heading"><div><Search size={16} /><h3>跨模块统一检索</h3></div><span>资料 · 日志 · 疑点 · SQL脚本/运行 · 成果</span></div>
         <form className="insights-search" onSubmit={runSearch}>
+          <select value={entityType} onChange={e => setEntityType(e.target.value)} aria-label="筛选检索类型">
+            <option value="all">全部类型</option>
+            <option value="asset">项目资料</option>
+            <option value="daily_log">检查日志</option>
+            <option value="anomaly">异常疑点</option>
+            <option value="sql_script">SQL 脚本</option>
+            <option value="sql_run">SQL 运行记录</option>
+            <option value="deliverable">项目成果</option>
+          </select>
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入关键词，例如：RWA、跨境、账户…" maxLength={100} />
           <button className="primary-button" type="submit" disabled={query.trim().length < 2 || searching}><Search size={14} />{searching ? "检索中…" : "检索"}</button>
         </form>
@@ -166,7 +176,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
             <div><span>{item.entity_label}</span><b>{item.title}</b><small>{item.snippet || "暂无摘要"}</small></div>
             <time>{item.updated_at}</time>
           </article>
-        )}</div> : <div className="insights-hint">{query.trim().length >= 2 && !searching && !searchError ? "没有找到匹配记录。" : "一次检索项目内五类业务数据，最多展示 100 条结果。"}</div>}
+        )}</div> : <div className="insights-hint">{query.trim().length >= 2 && !searching && !searchError ? "没有找到匹配记录。" : "一次检索项目内六类业务数据，可按类型筛选，最多展示 100 条结果。"}</div>}
       </section>
 
       <section className="insights-panel">
@@ -183,7 +193,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     </div>
 
     <section className="insights-panel insights-activity-panel">
-      <div className="insights-panel-heading"><div><Activity size={16} /><h3>最近项目活动</h3></div><span>按业务记录更新时间排序，最多展示 15 条</span></div>
+      <div className="insights-panel-heading"><div><Activity size={16} /><h3>最近项目活动</h3></div><span>覆盖六类业务记录，按更新时间排序，最多展示 15 条</span></div>
       {activity.length === 0 ? <div className="insights-hint">当前项目暂无活动记录。</div> : <div className="insights-activity-list">{activity.map(item =>
         <article className="insights-activity-item" key={item.entity_type + item.id}>
           <span>{item.entity_label}</span><b>{item.title}</b><time>{item.updated_at}</time>
