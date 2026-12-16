@@ -87,7 +87,7 @@ fn collect_files(root: &Path, current: &Path, output: &mut Vec<BackupFile>) -> R
             let relative = path.strip_prefix(root).map_err(|_| "备份文件路径越界")?;
             let relative_text = relative.to_str().ok_or("项目包含无法表示的文件名，无法生成跨平台备份")?;
             let (size_bytes, sha256) = hash_file(&path)?;
-            output.push(BackupFile { path: relative_text.replace('\\\\', "/"), size_bytes, sha256 });
+            output.push(BackupFile { path: relative_text.replace("\\\\", "/"), size_bytes, sha256 });
         } else {
             return Err(format!("项目包含不支持的特殊文件：{}", path.display()));
         }
@@ -191,6 +191,10 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
     }
     if !destination_parent.is_dir() {
         return Err("请选择一个已存在的恢复目标父文件夹".into());
+    }
+    let canonical_restore_parent = destination_parent.canonicalize().map_err(|e| format!("无法访问恢复目标父目录：{e}"))?;
+    if canonical_restore_parent.starts_with(&backup) {
+        return Err("恢复目标不能放在备份目录内部".into());
     }
     let manifest_path = backup.join(MANIFEST_NAME);
     let bytes = fs::read(&manifest_path).map_err(|e| format!("无法读取备份清单：{e}"))?;
@@ -299,7 +303,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_overwrite_existing_restore_destination() {
+    fn restores_to_a_new_directory_without_overwriting_the_backup() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
         let backup_parent = temp.path().join("backups");
