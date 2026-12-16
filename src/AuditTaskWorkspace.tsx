@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { ClipboardList, Plus, Save, History, Paperclip } from "lucide-react";
+
+type Task = { id:string; code:string; title:string; category:string; owner:string; priority:string; status:string; planned_start:string|null; planned_end:string|null; description:string; conclusion:string; created_at:string; updated_at:string; evidence_count:number };
+type Asset = { id:string; name:string; relative_path:string; sha256:string };
+type Event = { id:string; task_id:string; event_type:string; old_status:string|null; new_status:string|null; note:string; created_at:string };
+type Draft = { id:string|null; code:string; title:string; category:string; owner:string; priority:string; planned_start:string; planned_end:string; description:string; conclusion:string };
+const emptyDraft=():Draft=>({id:null,code:"",title:"",category:"综合核查",owner:"",priority:"normal",planned_start:"",planned_end:"",description:"",conclusion:""});
+const statusLabels:Record<string,string>={planned:"待开展",in_progress:"进行中",blocked:"受阻",completed:"已完成",cancelled:"已取消"};
+const priorityLabels:Record<string,string>={low:"低",normal:"普通",high:"高",urgent:"紧急"};
+
+export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
+ const [tasks,setTasks]=useState<Task[]>([]),[assets,setAssets]=useState<Asset[]>([]),[events,setEvents]=useState<Event[]>([]);
+ const [selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Draft>(emptyDraft()),[editing,setEditing]=useState(false);
+ const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const load=useCallback(async()=>{
+  if(!projectPath)return;
+  const result=await Promise.all([
+   invoke<Task[]>("list_audit_tasks",{projectPath,status:filter==="all"?null:filter,query:query.trim()||null}),
+   invoke<Asset[]>("list_assets",{projectPath})
+  ]);
+  setTasks(result[0]);setAssets(result[1]);
+ },[projectPath,filter,query]);
+ useEffect(()=>{load().catch(e=>setError(String(e)));},[load]);
+ const current=useMemo(()=>tasks.find(t=>t.id===selected)||null,[tasks,selected]);
+ const counts=useMemo(()=>({total:tasks.length,active:tasks.filter(t=>t.status==="in_progress").length,blocked:tasks.filter(t=>t.status==="blocked").length,done:tasks.filter(t=>t.status==="completed").length}),[tasks]);
+ async function chooseTask(task:Task){
+  setSelected(task.id);setEditing(false);setError("");setNotice("");
+  try{setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:task.id}));}catch(e){setError(String(e));}
+ }
+ function editTask(task?:Task){
+  setDraft(task?{id:task.id,code:task.code,title:task.title,category:task.category,owner:task.owner,priority:task.priority,planned_start:task.planned_start||"",planned_end:task.planned_end||"",description:task.description,conclusion:task.conclusion}:emptyDraft());
+  setEditing(true);setError("");setNotice("");
+ }
+ async function save(){
+  setBusy(true);setError("");setNotice("");
+  try{
+   const saved=await invoke<Task>("save_audit_task",{projectPath,id:draft.id,code:draft.code,title:draft.title,category:draft.category,owner:draft.owner,priority:draft.priority,plannedStart:draft.planned_start||null,plannedEnd:draft.planned_end||null,description:draft.description,conclusion:draft.conclusion});
+   setSelected(saved.id);setEditing(false);await load();setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:saved.id}));setNotice("任务已保存，变更已记录。");
+  }catch(e){setError(String(e));}finally{setBusy(false);}
+ }
+ async function setStatus(status:string){
+  if(!current)return;
+  const note=window.prompt("填写本次状态变更说明：",status==="completed"?"复核完成":"");
+  if(note===null)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   await invoke("change_audit_task_status",{projectPath,taskId:current.id,status,note});
+   await load();setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:current.id}));setNotice("状态已更新并记录历史。");
+  }catch(e){setError(String(e));}finally{setBusy(false);}
+ }
+ async function attachEvidence(){
+  if(!current)return;
+  const choice=window.prompt("输入要关联的资料序号：\n"+assets.map((a,i)=>(i+1)+". "+a.name).join("\n"));
+  if(!choice)return;
+  const asset=assets[Number(choice)-1];if(!asset){setError("资料序号无效。");return;}
+  try{await invoke("link_audit_task_evidence",{projectPath,taskId:current.id,assetId:asset.id});await load();setNotice("已关联证据："+asset.name);}
+  catch(e){setError(String(e));}
+ }
+ return <section className="asset-section">
+  <div className="section-heading"><h2><ClipboardList size={18} style={{verticalAlign:"-3px",marginRight:8}}/>审计计划与任务</h2><span>责任分工 · 时间安排 · 执行状态 · 证据闭环</span></div>
+  <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:8,marginBottom:14}}>
+   {[["任务总数",counts.total],["进行中",counts.active],["受阻",counts.blocked],["已完成",counts.done]].map(([label,value])=><div key={String(label)} style={{padding:10,border:"1px solid var(--border)",borderRadius:9}}><div style={{fontSize:11,color:"var(--muted)"}}>{label}</div><strong style={{fontSize:20}}>{value}</strong></div>)}
+  </div>
+  <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
+   <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索任务编号、名称或负责人" style={{flex:"1 1 220px",minWidth:0}}/>
+   <select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">全部状态</option>{Object.entries(statusLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+   <button className="subtle-button" onClick={()=>editTask()}><Plus size={15}/>新增任务</button>
+  </div>
+  {editing&&<div style={{border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:14}}>
+   <h3 style={{marginTop:0}}>{draft.id?"编辑审计任务":"新增审计任务"}</h3>
+   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10}}>
+    <label>任务编号<input value={draft.code} onChange={e=>setDraft({...draft,code:e.target.value})} placeholder="AUD-001"/></label>
+    <label>任务名称<input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})} placeholder="核查事项"/></label>
+    <label>任务类别<input value={draft.category} onChange={e=>setDraft({...draft,category:e.target.value})}/></label>
+    <label>责任人<input value={draft.owner} onChange={e=>setDraft({...draft,owner:e.target.value})}/></label>
+    <label>优先级<select value={draft.priority} onChange={e=>setDraft({...draft,priority:e.target.value})}>{Object.entries(priorityLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+    <label>计划开始<input type="date" value={draft.planned_start} onChange={e=>setDraft({...draft,planned_start:e.target.value})}/></label>
+    <label>计划完成<input type="date" value={draft.planned_end} onChange={e=>setDraft({...draft,planned_end:e.target.value})}/></label>
+   </div>
+   <label style={{display:"block",marginTop:10}}>工作内容<textarea value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})} rows={3}/></label>
+   <label style={{display:"block",marginTop:10}}>检查结论<textarea value={draft.conclusion} onChange={e=>setDraft({...draft,conclusion:e.target.value})} rows={3}/></label>
+   <div style={{display:"flex",gap:8,marginTop:12}}><button className="subtle-button" disabled={busy} onClick={save}><Save size={14}/>保存任务</button><button className="subtle-button" onClick={()=>setEditing(false)}>取消</button></div>
+  </div>}
+  <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(0,1fr)",gap:12}}>
+   <div style={{minWidth:0}}>
+    {tasks.length===0?<p style={{color:"var(--muted)",fontSize:13}}>暂无任务，可新增审计任务建立计划。</p>:tasks.map(task=><button key={task.id} onClick={()=>chooseTask(task)} style={{display:"block",width:"100%",textAlign:"left",padding:11,marginBottom:7,border:"1px solid var(--border)",borderRadius:9,background:selected===task.id?"var(--surface-hover)":"transparent",color:"inherit"}}>
+     <div style={{display:"flex",justifyContent:"space-between",gap:8}}><strong>{task.code} · {task.title}</strong><span style={{fontSize:11,color:"var(--muted)",whiteSpace:"nowrap"}}>{statusLabels[task.status]}</span></div>
+     <div style={{fontSize:11,color:"var(--muted)",marginTop:5}}>{task.owner||"未分配"} · {priorityLabels[task.priority]}优先级 · {task.planned_end||"未设期限"} · {task.evidence_count}项证据</div>
+    </button>)}
+   </div>
+   <div style={{minWidth:0,border:"1px solid var(--border)",borderRadius:10,padding:12}}>
+    {!current?<p style={{fontSize:12,color:"var(--muted)"}}>选择任务查看详情、变更状态及历史。</p>:<>
+     <div style={{display:"flex",justifyContent:"space-between",gap:8}}><div><strong>{current.code} · {current.title}</strong><div style={{fontSize:11,color:"var(--muted)",marginTop:4}}>{current.category} · {current.owner||"未分配"}</div></div><button className="subtle-button" onClick={()=>editTask(current)}>编辑</button></div>
+     <p style={{fontSize:12,whiteSpace:"pre-wrap"}}>{current.description||"未填写工作内容"}</p><div style={{fontSize:12,marginBottom:10}}>检查结论：{current.conclusion||"尚未形成"}</div>
+     <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{Object.entries(statusLabels).map(([v,l])=><button key={v} className="subtle-button" disabled={busy||current.status===v} onClick={()=>setStatus(v)}>{l}</button>)}<button className="subtle-button" onClick={attachEvidence}><Paperclip size={13}/>关联资料</button></div>
+     <div style={{marginTop:14,fontSize:12,fontWeight:600}}><History size={13} style={{verticalAlign:"-2px",marginRight:5}}/>任务变更历史</div>
+     {events.map(ev=><div key={ev.id} style={{padding:"7px 0",borderBottom:"1px solid var(--border)",fontSize:11}}><div>{ev.event_type==="status_changed"?(statusLabels[ev.old_status||""]||ev.old_status)+" → "+(statusLabels[ev.new_status||""]||ev.new_status):ev.event_type==="created"?"创建任务":"更新任务信息"}</div><div style={{color:"var(--muted)"}}>{ev.created_at} · {ev.note}</div></div>)}
+    </>}
+   </div>
+  </div>
+  {error&&<p role="alert" style={{color:"var(--danger,#b42318)",fontSize:12}}>{error}</p>}{notice&&<p role="status" style={{color:"var(--muted)",fontSize:12}}>{notice}</p>}
+ </section>;
+}
