@@ -75,8 +75,8 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  std::fs::create_dir_all(snapshot.parent().ok_or("成果快照路径无效")?).map_err(|e|format!("创建成果版本目录失败：{e}"))?;
  let temp=destination.with_file_name(format!(".{}.{}.tmp",item_id,version));
  std::fs::write(&temp,&bytes).map_err(|e|format!("写入成果临时文件失败：{e}"))?;
- if let Err(e)=std::fs::write(&snapshot,&bytes){let _=std::fs::remove_file(&temp);return Err(format!("保存成果版本快照失败：{e}"))}
- if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);return Err(format!("更新项目成果文件失败：{e}"))}
+ if let Err(e)=std::fs::write(&snapshot,&bytes){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);return Err(format!("保存成果版本快照失败：{e}"))}
+ if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);if exists{if let Some(old)=previous.as_ref(){let _=std::fs::copy(root.join(old),&destination);}}else{let _=std::fs::remove_file(&destination);}return Err(format!("更新项目成果文件失败：{e}"))}
  let _=std::fs::remove_file(&temp);
  let tx=db.unchecked_transaction().map_err(|e|format!("启动成果保存事务失败：{e}"))?;
  let result=(||->Result<(),String>{
