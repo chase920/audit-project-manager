@@ -193,6 +193,30 @@ mod tests {
         assert_eq!(fs::read(root.join(&versions[0].snapshot_path)).unwrap(), b"first version");
     }
 
+
+    #[test]
+    fn update_creates_immutable_next_version_and_replaces_current_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let original = temp.path().join("original.txt");
+        let replacement = temp.path().join("replacement.txt");
+        fs::write(&original, b"original evidence").unwrap();
+        fs::write(&replacement, b"updated evidence").unwrap();
+        project_store::create_project(&root, "资料更新测试").unwrap();
+        let asset = asset_import::import_asset(&root, &original, "public", None).unwrap();
+
+        let updated = update_asset(&root, &asset.id, &replacement, Some("补充更新")).unwrap();
+        assert_eq!(updated.version_number, 2);
+        assert_eq!(fs::read(root.join(&asset.relative_path)).unwrap(), b"updated evidence");
+
+        let versions = list_asset_versions(&root, &asset.id).unwrap();
+        assert_eq!(versions.len(), 2);
+        assert_eq!(versions[0].version_number, 2);
+        assert_eq!(versions[1].version_number, 1);
+        assert_eq!(fs::read(root.join(&versions[1].snapshot_path)).unwrap(), b"original evidence");
+        assert_eq!(fs::read(root.join(&versions[0].snapshot_path)).unwrap(), b"updated evidence");
+    }
+
     #[test]
     fn returns_empty_list_for_unknown_asset() {
         let temp = tempfile::tempdir().unwrap();
