@@ -8,6 +8,7 @@ type Stats = {
   sql_script_count: number; sql_run_count: number; deliverable_count: number;
 };
 type SearchResult = { id: string; entity_type: string; entity_label: string; title: string; snippet: string; updated_at: string };
+type Activity = { id: string; entity_type: string; entity_label: string; title: string; updated_at: string };
 type Integrity = {
   database_status: string; missing_asset_count: number; missing_deliverable_count: number;
   orphan_link_count: number; checked_at: string; issues: string[];
@@ -25,6 +26,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [integrity, setIntegrity] = useState<Integrity | null>(null);
+  const [activity, setActivity] = useState<Activity[]>([]);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
 
@@ -40,7 +42,10 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     }
   }
 
-  useEffect(() => { void refreshStats(); }, [projectPath]);
+  useEffect(() => {
+    void refreshStats();
+    invoke<Activity[]>("list_recent_activity", { projectPath, limit: 15 }).then(setActivity).catch(e => setError(String(e)));
+  }, [projectPath]);
 
   async function runSearch(event: React.FormEvent) {
     event.preventDefault();
@@ -119,5 +124,14 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
         </div>}
       </section>
     </div>
+
+    <section className="insights-panel insights-activity-panel">
+      <div className="insights-panel-heading"><div><Activity size={16} /><h3>最近项目活动</h3></div><span>按业务记录更新时间排序，最多展示 15 条</span></div>
+      {activity.length === 0 ? <div className="insights-hint">当前项目暂无活动记录。</div> : <div className="insights-activity-list">{activity.map(item =>
+        <article className="insights-activity-item" key={item.entity_type + item.id}>
+          <span>{item.entity_label}</span><b>{item.title}</b><time>{item.updated_at}</time>
+        </article>
+      )}</div>}
+    </section>
   </section>;
 }
