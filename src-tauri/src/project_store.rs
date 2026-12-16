@@ -155,6 +155,20 @@ CREATE TABLE search_documents (
 CREATE VIRTUAL TABLE search_documents_fts USING fts5(
     title, body, content='search_documents', content_rowid='rowid'
 );
+CREATE TRIGGER search_documents_ai AFTER INSERT ON search_documents BEGIN
+    INSERT INTO search_documents_fts(rowid, title, body)
+    VALUES (new.rowid, new.title, new.body);
+END;
+CREATE TRIGGER search_documents_ad AFTER DELETE ON search_documents BEGIN
+    INSERT INTO search_documents_fts(search_documents_fts, rowid, title, body)
+    VALUES ('delete', old.rowid, old.title, old.body);
+END;
+CREATE TRIGGER search_documents_au AFTER UPDATE ON search_documents BEGIN
+    INSERT INTO search_documents_fts(search_documents_fts, rowid, title, body)
+    VALUES ('delete', old.rowid, old.title, old.body);
+    INSERT INTO search_documents_fts(rowid, title, body)
+    VALUES (new.rowid, new.title, new.body);
+END;
 CREATE INDEX idx_asset_versions_asset ON asset_versions(asset_id, version_number DESC);
 CREATE INDEX idx_sql_versions_script ON sql_script_versions(script_id, version_number DESC);
 CREATE INDEX idx_sql_runs_script_date ON sql_run_records(script_id, executed_at DESC);
@@ -269,6 +283,50 @@ mod tests {
             |row| row.get(0),
         ).unwrap();
         assert_eq!(name, "专项审计");
+    }
+
+    #[test]
+    fn full_text_index_tracks_insert_update_and_delete() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("search-project");
+        let project = create_project(&root, "搜索测试").unwrap();
+        let db = Connection::open(&project.database_path).unwrap();
+
+        db.execute(
+            "INSERT INTO search_documents(id, entity_type, entity_id, title, body) VALUES ('doc-1', 'asset', 'a1', '跨境业务资料', '风险敞口核查')",
+            [],
+        ).unwrap();
+        let inserted: i64 = db.query_row(
+            "SELECT COUNT(*) FROM search_documents_fts WHERE search_documents_fts MATCH '跨境业务'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(inserted, 1);
+
+        db.execute(
+            "UPDATE search_documents SET title = '衍生品核查资料' WHERE id = 'doc-1'",
+            [],
+        ).unwrap();
+        let updated: i64 = db.query_row(
+            "SELECT COUNT(*) FROM search_documents_fts WHERE search_documents_fts MATCH '衍生品核查'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        let stale: i64 = db.query_row(
+            "SELECT COUNT(*) FROM search_documents_fts WHERE search_documents_fts MATCH '跨境业务'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(updated, 1);
+        assert_eq!(stale, 0);
+
+        db.execute("DELETE FROM search_documents WHERE id = 'doc-1'", []).unwrap();
+        let deleted: i64 = db.query_row(
+            "SELECT COUNT(*) FROM search_documents_fts WHERE search_documents_fts MATCH '衍生品核查'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(deleted, 0);
     }
 
     #[test]
