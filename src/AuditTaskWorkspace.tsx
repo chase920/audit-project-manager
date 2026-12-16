@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ClipboardList, Plus, Save, History, Paperclip } from "lucide-react";
 
@@ -6,7 +6,7 @@ type Task = { id:string; code:string; title:string; category:string; owner:strin
 type Asset = { id:string; name:string; relative_path:string; sha256:string };
 type Event = { id:string; task_id:string; event_type:string; old_status:string|null; new_status:string|null; note:string; created_at:string };
 type Evidence = { asset_id:string; name:string; relative_path:string; sha256:string; linked_at:string };
-type ProjectStats = { audit_task_count:number; active_task_count:number; blocked_task_count:number; completed_task_count:number; overdue_task_count:number; due_soon_task_count:number };
+type ProjectStats = { audit_task_count:number; active_task_count:number; blocked_task_count:number; completed_task_count:number; overdue_task_count:number; due_soon_task_count:number; unassigned_task_count:number; tasks_without_evidence_count:number };
 type Draft = { id:string|null; code:string; title:string; category:string; owner:string; priority:string; planned_start:string; planned_end:string; description:string; conclusion:string };
 const emptyDraft=():Draft=>({id:null,code:"",title:"",category:"综合核查",owner:"",priority:"normal",planned_start:"",planned_end:"",description:"",conclusion:""});
 const statusLabels:Record<string,string>={planned:"待开展",in_progress:"进行中",blocked:"受阻",completed:"已完成",cancelled:"已取消"};
@@ -16,18 +16,21 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  const [tasks,setTasks]=useState<Task[]>([]),[assets,setAssets]=useState<Asset[]>([]),[events,setEvents]=useState<Event[]>([]),[evidence,setEvidence]=useState<Evidence[]>([]),[stats,setStats]=useState<ProjectStats|null>(null);
  const [selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Draft>(emptyDraft()),[editing,setEditing]=useState(false),[evidenceAssetId,setEvidenceAssetId]=useState("");
  const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const loadSequence=useRef(0);
  const load=useCallback(async()=>{
-  if(!projectPath)return;
+  const request=++loadSequence.current;
+  if(!projectPath){setTasks([]);setAssets([]);setStats(null);return;}
   const result=await Promise.all([
    invoke<Task[]>("list_audit_tasks",{projectPath,status:filter==="all"?null:filter,query:query.trim()||null}),
    invoke<Asset[]>("list_assets",{projectPath}),
    invoke<ProjectStats>("get_project_stats",{projectPath})
   ]);
+  if(request!==loadSequence.current)return;
   setTasks(result[0]);setAssets(result[1]);setStats(result[2]);
  },[projectPath,filter,query]);
- useEffect(()=>{load().catch(e=>setError(String(e)));},[load]);
+ useEffect(()=>{load().catch(e=>setError(String(e)));return()=>{loadSequence.current+=1;};},[load]);
  const current=useMemo(()=>tasks.find(t=>t.id===selected)||null,[tasks,selected]);
- const counts=useMemo(()=>({total:stats?.audit_task_count??tasks.length,active:stats?.active_task_count??0,blocked:stats?.blocked_task_count??0,done:stats?.completed_task_count??0,overdue:stats?.overdue_task_count??0,dueSoon:stats?.due_soon_task_count??0}),[stats,tasks.length]);
+ const counts=useMemo(()=>({total:stats?.audit_task_count??tasks.length,active:stats?.active_task_count??0,blocked:stats?.blocked_task_count??0,done:stats?.completed_task_count??0,overdue:stats?.overdue_task_count??0,dueSoon:stats?.due_soon_task_count??0,unassigned:stats?.unassigned_task_count??0,withoutEvidence:stats?.tasks_without_evidence_count??0}),[stats,tasks.length]);
  async function chooseTask(task:Task){
   setSelected(task.id);setEditing(false);setError("");setNotice("");
   try{setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:task.id}));setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:task.id}));}catch(e){setError(String(e));}
@@ -67,8 +70,9 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  return <section className="asset-section">
   <div className="section-heading"><h2><ClipboardList size={18} style={{verticalAlign:"-3px",marginRight:8}}/>审计计划与任务</h2><span>责任分工 · 时间安排 · 执行状态 · 证据闭环</span></div>
   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(105px,1fr))",gap:8,marginBottom:14}}>
-   {[["任务总数",counts.total],["进行中",counts.active],["受阻",counts.blocked],["已完成",counts.done],["已逾期",counts.overdue],["7日内到期",counts.dueSoon]].map(([label,value])=><div key={String(label)} style={{padding:10,border:"1px solid var(--border)",borderRadius:9}}><div style={{fontSize:11,color:"var(--muted)"}}>{label}</div><strong style={{fontSize:20}}>{value}</strong></div>)}
+   {[["任务总数",counts.total],["进行中",counts.active],["受阻",counts.blocked],["已完成",counts.done],["已逾期",counts.overdue],["7日内到期",counts.dueSoon],["未分配负责人",counts.unassigned],["未关联证据",counts.withoutEvidence]].map(([label,value])=><div key={String(label)} style={{padding:10,border:"1px solid var(--border)",borderRadius:9,minWidth:0}}><div style={{fontSize:11,color:"var(--muted)"}}>{label}</div><strong style={{fontSize:20,fontVariantNumeric:"tabular-nums"}}>{value}</strong></div>)}
   </div>
+  <p style={{fontSize:11,color:"var(--muted)",marginTop:-5,marginBottom:12}}>统计覆盖当前项目全部任务，不受下方搜索和状态筛选影响；逾期及7日内到期按本机日期计算，已完成和已取消任务不计入期限预警。</p>
   <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
    <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索任务编号、名称或负责人" style={{flex:"1 1 220px",minWidth:0}}/>
    <select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">全部状态</option>{Object.entries(statusLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
