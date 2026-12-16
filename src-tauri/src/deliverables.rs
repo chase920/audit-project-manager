@@ -100,3 +100,31 @@ pub fn restore(project:&Path,deliverable_id:&str,version_id:&str)->Result<Delive
   .map_err(|e|format!("找不到指定的成果历史版本：{e}"))?;
  save(project,Some(deliverable_id),&title,&status,&description,&root.join(snapshot),Some("恢复历史版本，生成新版本记录"))
 }
+
+#[cfg(test)]
+mod tests{
+ use super::*;
+ use crate::project_store;
+ #[test]
+ fn versions_and_restore_are_immutable(){
+  let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
+  project_store::create_project(&root,"成果归档测试").unwrap();
+  let first=temp.path().join("report-v1.docx");std::fs::write(&first,b"version one").unwrap();
+  let a=save(&root,None,"审计报告","draft","初稿",&first,Some("初次归档")).unwrap();
+  let second=temp.path().join("report-v2.docx");std::fs::write(&second,b"version two").unwrap();
+  let b=save(&root,Some(&a.id),"审计报告","review","复核稿",&second,Some("复核修改")).unwrap();
+  assert_eq!(b.version_number,2);
+  assert_eq!(std::fs::read(root.join(&b.relative_path)).unwrap(),b"version two");
+  let history=versions(&root,&a.id).unwrap();assert_eq!(history.len(),2);
+  let restored=restore(&root,&a.id,&history[1].id).unwrap();
+  assert_eq!(restored.version_number,3);
+  assert_eq!(std::fs::read(root.join(&restored.relative_path)).unwrap(),b"version one");
+  assert_eq!(versions(&root,&a.id).unwrap().len(),3);
+ }
+ #[test]
+ fn rejects_invalid_status_and_missing_file(){
+  let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
+  project_store::create_project(&root,"成果校验测试").unwrap();
+  assert!(save(&root,None,"报告","unknown","","/no/such/file".as_ref(),None).is_err());
+ }
+}
