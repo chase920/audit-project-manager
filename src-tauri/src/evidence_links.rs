@@ -228,6 +228,7 @@ mod tests {
         let asset=asset_import::import_asset(&root,&file,"public",None).unwrap();
         let log=daily_logs::save_daily_log(&root,None,"2026-12-16","旧日志","").unwrap();
         let db=Connection::open(root.join(".audit").join("project.db")).unwrap();
+        db.execute_batch("DROP TABLE links; CREATE TABLE links (id TEXT PRIMARY KEY,source_type TEXT NOT NULL,source_id TEXT NOT NULL,target_type TEXT NOT NULL,target_id TEXT NOT NULL,relation TEXT NOT NULL DEFAULT 'related',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(source_type,source_id,target_type,target_id,relation));").unwrap();
         db.execute("INSERT INTO links(id,source_type,source_id,target_type,target_id,relation) VALUES (NULL,'daily_log',?1,'asset',?2,'evidence')",params![log.id,asset.id]).unwrap();
         let links=list_links(&root).unwrap();
         assert_eq!(links.len(),1);
