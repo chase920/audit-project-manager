@@ -337,6 +337,31 @@ mod tests {
     }
 
     #[test]
+    fn rejects_backup_with_manifest_rewritten_around_tampered_project_evidence() {
+        let temp=tempfile::tempdir().unwrap();
+        let project=temp.path().join("project");
+        let backup_parent=temp.path().join("backups");
+        let restore_parent=temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project,"清单重写攻击测试").unwrap();
+        let source=temp.path().join("proof.txt");fs::write(&source,"可信证据").unwrap();
+        let asset=crate::asset_import::import_asset(&project,&source,"specialized",None).unwrap();
+        let backup=create_backup(&project,&backup_parent).unwrap();
+        let backup_root=PathBuf::from(&backup.path);
+        fs::write(backup_root.join(&asset.relative_path),"篡改后的证据").unwrap();
+        let (size,hash)=hash_file(&backup_root.join(&asset.relative_path)).unwrap();
+        let manifest_path=backup_root.join(MANIFEST_NAME);
+        let mut manifest:BackupManifest=serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        let item=manifest.files.iter_mut().find(|item|item.path==asset.relative_path).unwrap();
+        item.size_bytes=size;item.sha256=hash;
+        fs::write(&manifest_path,serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+        let error=restore_backup(&backup_root,&restore_parent).unwrap_err();
+        assert!(error.contains("完整性检查未通过"));
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(),0);
+    }
+
+    #[test]
     fn rejects_tampered_backup_before_restoring() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
