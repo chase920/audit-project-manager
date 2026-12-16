@@ -210,6 +210,7 @@ pub fn save_task(project: &Path, id: Option<&str>, code: &str, title: &str, cate
     if requested_id.is_some() && old_status.is_none() {
         return Err("要编辑的审计任务不存在，未创建新任务".into());
     }
+    if old_status.as_deref()==Some("completed") && conclusion.trim().is_empty() { return Err("已完成任务必须保留检查结论".into()); }
     let tx = db.unchecked_transaction().map_err(|e| format!("启动任务保存事务失败：{e}"))?;
     if old_status.is_some() {
         tx.execute("UPDATE audit_tasks SET code=?1,title=?2,category=?3,owner=?4,priority=?5,planned_start=?6,planned_end=?7,description=?8,conclusion=?9,updated_at=CURRENT_TIMESTAMP WHERE id=?10",
@@ -372,6 +373,9 @@ mod tests {
         project_store::create_project(&root,"结论必填测试").unwrap();
         let task=save_task(&root,None,"AUD-002","核对交易流水","数据核查","李四","normal",None,None,"","").unwrap();
         assert!(change_status(&root,&task.id,"completed","复核完成").unwrap_err().contains("检查结论"));
+        let completed=save_task(&root,Some(&task.id),"AUD-002","核对交易流水","数据核查","李四","normal",None,None,"","已完成检查").unwrap();
+        change_status(&root,&completed.id,"completed","复核完成").unwrap();
+        assert!(save_task(&root,Some(&completed.id),"AUD-002","核对交易流水","数据核查","李四","normal",None,None,"","").unwrap_err().contains("必须保留检查结论"));
     }
 
     #[test]
