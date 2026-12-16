@@ -125,7 +125,7 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
         csv.push_str("\r\n");
     }
     write_export(output, &csv)?;
-    Ok(format!("已导出证据清单，共 {} 条资料关联记录（{} 字节）", records.len(), csv.len()))
+    Ok(format!("已导出证据清单，共 {} 条证据记录（{} 字节）", records.len(), csv.len()))
 }
 
 #[cfg(test)]
