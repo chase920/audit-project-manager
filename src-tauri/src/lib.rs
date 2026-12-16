@@ -9,6 +9,7 @@ mod anomalies;
 mod sql_validation;
 mod deliverables;
 mod project_insights;
+mod project_reports;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -24,7 +25,7 @@ pub fn run() {
             list_sql_run_amendments, export_sql_bundle,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
-            get_project_stats, search_project, check_project_integrity, list_recent_activity
+            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -234,4 +235,14 @@ fn check_project_integrity(project_path: String) -> Result<project_insights::Int
 #[tauri::command]
 fn list_recent_activity(project_path: String, limit: Option<i64>) -> Result<Vec<project_insights::ActivityItem>, String> {
     project_insights::recent_activity(std::path::Path::new(&project_path), limit.unwrap_or(15))
+}
+
+#[tauri::command]
+fn export_project_summary(project_path: String, output_path: String) -> Result<String, String> {
+    project_reports::export_summary(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
+}
+
+#[tauri::command]
+fn export_evidence_register(project_path: String, output_path: String) -> Result<String, String> {
+    project_reports::export_evidence_register(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
 }
