@@ -161,9 +161,17 @@ pub fn create_link(
          VALUES (?1,?2,?3,?4,?5,?6)",
         params![new_id(),source_type,source_id,target_type,target_id,relation],
     ).map_err(|e| format!("创建证据关联失败：{e}"))?;
-    list_links(project)?.into_iter()
-        .find(|v|v.source_type==source_type&&v.source_id==source_id&&v.target_type==target_type&&v.target_id==target_id&&v.relation==relation)
-        .ok_or_else(|| "证据关联已写入但读取失败".into())
+    let link_id:String=db.query_row(
+        "SELECT id FROM links WHERE source_type=?1 AND source_id=?2 AND target_type=?3 AND target_id=?4 AND relation=?5",
+        params![source_type,source_id,target_type,target_id,relation],|r|r.get(0)
+    ).map_err(|e|format!("读取已创建证据关联失败：{e}"))?;
+    Ok(EvidenceLink{
+        id:link_id,source_type:source_type.into(),source_id:source_id.into(),source_label:label(source_type).into(),
+        source_title:entity_title(&db,source_type,source_id)?,target_type:target_type.into(),target_id:target_id.into(),
+        target_label:label(target_type).into(),target_title:entity_title(&db,target_type,target_id)?,
+        relation:relation.into(),created_at:db.query_row("SELECT created_at FROM links WHERE id=?1",params![link_id],|r|r.get(0))
+            .map_err(|e|format!("读取证据关联时间失败：{e}"))?,
+    })
 }
 
 pub fn delete_link(project: &Path, link_id: &str) -> Result<(), String> {
