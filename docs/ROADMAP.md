@@ -51,7 +51,8 @@
 - [x] Audit task planning: task codes, categories, owners, priorities, planned dates, work description, conclusions, status transitions, and append-only event history
 - [x] Task-to-evidence attachment links with referential integrity and removal controls
 - [x] Include audit tasks in unified evidence relationships, project statistics, activity timeline, search, and Markdown summary export
-- [x] Global task counters for overdue and next-seven-day deadlines
+- [x] Project-wide task counters independent of list filters: total/status, overdue, next-seven-day deadlines, unassigned owners, and tasks without evidence
+- [x] Task status changes require a reason and append immutable event history; evidence link/unlink actions are included in the same history
 - [ ] File map visualization
 
 ## Milestone 5 — Project visibility and integrity
