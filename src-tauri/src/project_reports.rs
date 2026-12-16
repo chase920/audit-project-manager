@@ -95,8 +95,8 @@ pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
     let mut report = String::new();
     report.push_str(&format!("# 审计项目汇总报告\n\n- 项目名称：{}\n- 生成时间（Unix 时间戳）：{}\n\n", markdown_inline(&project_name), now));
     report.push_str("## 项目业务统计\n\n| 指标 | 数量 |\n|---|---:|\n");
-    report.push_str(&format!("| 调阅资料 | {} |\n| 检查日志 | {} |\n| 待核实疑点 | {} |\n| 整改中疑点 | {} |\n| 已解决/关闭疑点 | {} |\n| SQL 脚本 | {} |\n| SQL 外部运行记录 | {} |\n| 项目成果 | {} |\n| 审计任务总数 | {} |\n| 进行中任务 | {} |\n| 受阻任务 | {} |\n| 已完成任务 | {} |\n| 已逾期任务 | {} |\n| 7日内到期任务 | {} |",
-        stats.asset_count,stats.daily_log_count,stats.open_anomaly_count,stats.in_progress_anomaly_count,stats.resolved_anomaly_count,stats.sql_script_count,stats.sql_run_count,stats.deliverable_count,stats.audit_task_count,stats.active_task_count,stats.blocked_task_count,stats.completed_task_count,stats.overdue_task_count,stats.due_soon_task_count));
+    report.push_str(&format!("| 调阅资料 | {} |\n| 检查日志 | {} |\n| 待核实疑点 | {} |\n| 整改中疑点 | {} |\n| 已解决/关闭疑点 | {} |\n| SQL 脚本 | {} |\n| SQL 外部运行记录 | {} |\n| 项目成果 | {} |\n| 审计任务总数 | {} |\n| 进行中任务 | {} |\n| 受阻任务 | {} |\n| 已完成任务 | {} |\n| 已逾期任务 | {} |\n| 7日内到期任务 | {} |\\n| 未分配负责人任务 | {} |\\n| 尚未关联证据任务 | {} |",
+        stats.asset_count,stats.daily_log_count,stats.open_anomaly_count,stats.in_progress_anomaly_count,stats.resolved_anomaly_count,stats.sql_script_count,stats.sql_run_count,stats.deliverable_count,stats.audit_task_count,stats.active_task_count,stats.blocked_task_count,stats.completed_task_count,stats.overdue_task_count,stats.due_soon_task_count,stats.unassigned_task_count,stats.tasks_without_evidence_count));
     report.push_str("\n## 疑点状态分布\n\n| 状态代码 | 数量 |\n|---|---:|\n");
     for (status,count) in statuses { report.push_str(&format!("| {} | {} |\n", markdown_inline(&status), count)); }
     report.push_str(&format!("\n## 项目完整性检查\n\n- SQLite 检查：{}\n- 缺失资料文件：{}\n- 缺失成果文件：{}\n- 缺失资料历史快照：{}\n- 缺失成果历史快照：{}\n- 缺失 SQL 运行结果附件：{}\n- 资料 SHA-256 不匹配：{}\n- 成果 SHA-256 不匹配：{}\n- 资料历史快照 SHA-256 不匹配：{}\n- 成果历史快照 SHA-256 不匹配：{}\n- SQL 脚本版本哈希不匹配：{}\n- SQL 运行结果附件哈希不匹配：{}\n- SQLite 外键违规：{}\n- 悬空证据关联：{}\n",
