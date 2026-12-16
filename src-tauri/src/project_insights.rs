@@ -121,9 +121,13 @@ pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<
             FROM sql_scripts s LEFT JOIN sql_script_versions v ON v.id=s.current_version_id
             WHERE instr(lower(s.title || ' ' || s.purpose || ' ' || COALESCE(v.content,'')), lower(?1)) > 0
             UNION ALL
+            SELECT r.id, 'sql_run', 'SQL 运行记录', s.title, substr(r.summary || ' ' || COALESCE(r.context,'') || ' ' || COALESCE(r.outcome,''),1,220), COALESCE(r.executed_at,r.created_at)
+            FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id
+            WHERE instr(lower(s.title || ' ' || r.summary || ' ' || r.context || ' ' || COALESCE(r.outcome,'')), lower(?1)) > 0
+            UNION ALL
             SELECT d.id, 'deliverable', '项目成果', d.title, COALESCE(d.relative_path,''), d.updated_at
             FROM deliverables d WHERE instr(lower(d.title || ' ' || d.description || ' ' || COALESCE(d.relative_path,'')), lower(?1)) > 0
-        ) ORDER BY updated_at DESC LIMIT 100"
+        ) WHERE (?2 IS NULL OR entity_type=?2) ORDER BY updated_at DESC LIMIT 100"
     ).map_err(|e| format!("准备跨模块检索失败：{e}"))?;
     let rows = stmt.query_map(params![term, entity_type], |r| Ok(ProjectSearchResult {
         id: r.get(0)?, entity_type: r.get(1)?, entity_label: r.get(2)?,
