@@ -82,11 +82,11 @@
 ## Build and test cadence
 - During feature development, prioritize implementation and focused module-level checks; do not package installers for every incremental change.
 - Run full Windows packaging, integrated regression, installation, upgrade, and launch validation after all planned core modules are implemented and feature scope is frozen.
-- The workflow runs an Ubuntu frontend/Rust verification job first, then a dependent Windows installer job. It runs for pull requests targeting develop, can be started manually, and also runs for release tags. Installer artifacts are produced only after compile and test stages pass.
+- The workflow runs frontend/Rust verification on windows-latest first, then a dependent Windows installer job. Keeping verification on the target platform avoids making Windows packaging depend on an unavailable Ubuntu runner pool and makes the primary acceptance path Windows-specific. It runs for pull requests targeting develop, can be started manually, and also runs for release tags. Installer artifacts are produced only after compile and test stages pass.
 
 ## Current validation note
 - Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- The latest Actions run (49796630456) completed the Ubuntu verification job with failure before any step started: runner_id=0 and an empty step list; the dependent Windows packaging job was skipped. This is a GitHub-hosted runner allocation/startup failure signal, not a Rust compiler or test result. No CI pass or Windows installer is claimed.
+- The latest Actions run before the Windows-runner workflow adjustment (49803262772, attempt 2) failed before any step started: runner_id=0 and an empty step list; the dependent Windows packaging job was skipped. This is a GitHub-hosted runner allocation/startup failure signal, not a Rust compiler or test result. Verification was moved to windows-latest so the next run can validate the primary target platform directly. No CI pass or Windows installer is claimed until the new workflow actually completes.
 
 
 ## Project backup / restore
