@@ -6,6 +6,7 @@ mod daily_logs;
 mod sql_scripts;
 mod sql_export;
 mod anomalies;
+mod sql_validation;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -19,7 +20,7 @@ pub fn run() {
             list_sql_script_versions, record_sql_external_run, list_sql_run_records,
             add_sql_run_artifact, list_sql_run_artifacts, amend_sql_run,
             list_sql_run_amendments, export_sql_bundle,
-            list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence
+            list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -187,4 +188,9 @@ fn list_anomaly_evidence(project_path: String, anomaly_id: String) -> Result<Vec
 #[tauri::command]
 fn unlink_anomaly_evidence(project_path: String, anomaly_id: String, asset_id: String) -> Result<(), String> {
     anomalies::unlink_evidence(std::path::Path::new(&project_path), &anomaly_id, &asset_id)
+}
+
+#[tauri::command]
+fn validate_sql_structure(content: String) -> sql_validation::SqlValidationReport {
+    sql_validation::validate_sql_text(&content)
 }
