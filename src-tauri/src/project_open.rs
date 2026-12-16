@@ -29,6 +29,13 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
     )
     .map_err(|e| format!("无法读取项目数据库：{e}"))?;
 
+    // SQLite may defer reporting a corrupt database until the first read.
+    // Touch the schema before interpreting missing project tables as an
+    // unsupported or uninitialized project.
+    connection
+        .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0))
+        .map_err(|e| format!("无法读取项目数据库：{e}"))?;
+
     let version: i64 = connection
         .query_row(
             "SELECT MAX(version) FROM schema_migrations",
