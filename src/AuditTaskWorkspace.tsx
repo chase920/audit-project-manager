@@ -30,7 +30,8 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   if(request!==loadSequence.current)return;
   setTasks(result[0]);setAssets(result[1]);setStats(result[2]);
  },[projectPath,filter,query]);
- useEffect(()=>{load().catch(e=>setError(String(e)));return()=>{loadSequence.current+=1;detailSequence.current+=1;};},[load]);
+ useEffect(()=>{load().catch(e=>setError(String(e)));return()=>{loadSequence.current+=1;};},[load]);
+ useEffect(()=>{detailSequence.current+=1;setSelected(null);setEvents([]);setEvidence([]);setEditing(false);return()=>{detailSequence.current+=1;};},[projectPath]);
  const current=useMemo(()=>tasks.find(t=>t.id===selected)||null,[tasks,selected]);
  useEffect(()=>{
   if(selected&&!tasks.some(task=>task.id===selected)){
