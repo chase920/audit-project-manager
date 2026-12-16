@@ -290,7 +290,7 @@ mod tests {
     fn upgrades_existing_v3_project_and_keeps_previous_data() {
         let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("legacy-v3");
         project_store::create_project(&root,"旧项目升级测试").unwrap();
-        crate::evidence_links::list_links(&root).unwrap();
+        crate::evidence_links::ensure_legacy_schema(&root).unwrap();
         let before: i64=Connection::open(root.join(".audit/project.db")).unwrap()
             .query_row("SELECT MAX(version) FROM schema_migrations",[],|r|r.get(0)).unwrap();
         assert_eq!(before,3);
