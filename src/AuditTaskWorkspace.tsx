@@ -14,7 +14,7 @@ const priorityLabels:Record<string,string>={low:"低",normal:"普通",high:"高"
 
 export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  const [tasks,setTasks]=useState<Task[]>([]),[assets,setAssets]=useState<Asset[]>([]),[events,setEvents]=useState<Event[]>([]),[evidence,setEvidence]=useState<Evidence[]>([]),[stats,setStats]=useState<ProjectStats|null>(null);
- const [selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Draft>(emptyDraft()),[editing,setEditing]=useState(false);
+ const [selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Draft>(emptyDraft()),[editing,setEditing]=useState(false),[evidenceAssetId,setEvidenceAssetId]=useState("");
  const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const load=useCallback(async()=>{
   if(!projectPath)return;
@@ -54,16 +54,14 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   }catch(e){setError(String(e));}finally{setBusy(false);}
  }
  async function detachEvidence(assetId:string){
-  if(!current)return;
+  if(!current||!window.confirm("确定解除该任务与资料的关联吗？不会删除资料文件。"))return;
   try{await invoke("unlink_audit_task_evidence",{projectPath,taskId:current.id,assetId});setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));await load();setNotice("已解除证据关联。");}
   catch(e){setError(String(e));}
  }
  async function attachEvidence(){
-  if(!current)return;
-  const choice=window.prompt("输入要关联的资料序号：\n"+assets.map((a,i)=>(i+1)+". "+a.name).join("\n"));
-  if(!choice)return;
-  const asset=assets[Number(choice)-1];if(!asset){setError("资料序号无效。");return;}
-  try{await invoke("link_audit_task_evidence",{projectPath,taskId:current.id,assetId:asset.id});await load();setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));setNotice("已关联证据："+asset.name);}
+  if(!current||!evidenceAssetId)return;
+  const asset=assets.find(a=>a.id===evidenceAssetId);if(!asset)return;
+  try{await invoke("link_audit_task_evidence",{projectPath,taskId:current.id,assetId:asset.id});setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));setEvidenceAssetId("");await load();setNotice("已关联证据："+asset.name);}
   catch(e){setError(String(e));}
  }
  return <section className="asset-section">
@@ -102,7 +100,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
     {!current?<p style={{fontSize:12,color:"var(--muted)"}}>选择任务查看详情、变更状态及历史。</p>:<>
      <div style={{display:"flex",justifyContent:"space-between",gap:8}}><div><strong>{current.code} · {current.title}</strong><div style={{fontSize:11,color:"var(--muted)",marginTop:4}}>{current.category} · {current.owner||"未分配"}</div></div><button className="subtle-button" onClick={()=>editTask(current)}>编辑</button></div>
      <p style={{fontSize:12,whiteSpace:"pre-wrap"}}>{current.description||"未填写工作内容"}</p><div style={{fontSize:12,marginBottom:10}}>检查结论：{current.conclusion||"尚未形成"}</div>
-     <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{Object.entries(statusLabels).map(([v,l])=><button key={v} className="subtle-button" disabled={busy||current.status===v} onClick={()=>setStatus(v)}>{l}</button>)}<button className="subtle-button" onClick={attachEvidence}><Paperclip size={13}/>关联资料</button></div>
+     <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{Object.entries(statusLabels).map(([v,l])=><button key={v} className="subtle-button" disabled={busy||current.status===v} onClick={()=>setStatus(v)}>{l}</button>)}<select aria-label="选择要关联的项目资料" value={evidenceAssetId} onChange={e=>setEvidenceAssetId(e.target.value)}><option value="">选择项目资料…</option>{assets.filter(a=>!evidence.some(item=>item.asset_id===a.id)).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select><button className="subtle-button" disabled={!evidenceAssetId} onClick={attachEvidence}><Paperclip size={13}/>关联资料</button></div>
      <div style={{marginTop:14,fontSize:12,fontWeight:600}}><Paperclip size={13} style={{verticalAlign:"-2px",marginRight:5}}/>关联证据（{evidence.length}）</div>
      {evidence.map(item=><div key={item.asset_id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",fontSize:11,borderBottom:"1px solid var(--border)"}}><span>{item.name}<small style={{display:"block",color:"var(--muted)"}}>{item.relative_path}</small></span><button className="text-button" onClick={()=>detachEvidence(item.asset_id)}>解除关联</button></div>)}
      <div style={{marginTop:14,fontSize:12,fontWeight:600}}><History size={13} style={{verticalAlign:"-2px",marginRight:5}}/>任务变更历史</div>
