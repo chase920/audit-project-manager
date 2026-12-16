@@ -1,0 +1,212 @@
+use rusqlite::{params, Connection};
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug)]
+pub struct ImportedAsset {
+    pub id: String,
+    pub name: String,
+    pub relative_path: String,
+    pub sha256: String,
+    pub size_bytes: u64,
+    pub version_number: i64,
+}
+
+pub fn import_asset(
+    project_path: &Path,
+    source_path: &Path,
+    category: &str,
+    change_note: Option<&str>,
+) -> Result<ImportedAsset, String> {
+    if !project_path.is_absolute() || !source_path.is_absolute() {
+        return Err("项目路径和资料文件路径必须是绝对路径".into());
+    }
+    let category_folder = match category {
+        "public" => "公共",
+        "specialized" => "专门",
+        _ => return Err("资料类别仅支持 public 或 specialized".into()),
+    };
+
+    let project_root = project_path.canonicalize()
+        .map_err(|e| format!("无法访问项目目录：{e}"))?;
+    if !project_root.is_dir() {
+        return Err("项目路径不是文件夹".into());
+    }
+    let source = source_path.canonicalize()
+        .map_err(|e| format!("无法访问待导入文件：{e}"))?;
+    if !source.is_file() {
+        return Err("只能导入普通文件".into());
+    }
+
+    let database_path = project_root.join(".audit").join("project.db");
+    if !database_path.is_file() {
+        return Err("该目录不是有效的审计项目".into());
+    }
+
+    let original_name = source.file_name()
+        .ok_or_else(|| "无法识别文件名".to_string())?
+        .to_string_lossy()
+        .into_owned();
+    let safe_name = sanitize_filename(&original_name);
+    let id = format!("ast-{}", unique_suffix());
+    let relative_path = format!("01_调阅资料/{category_folder}/{id}_{safe_name}");
+    let destination = project_root.join(&relative_path);
+    let snapshot_relative = format!(".audit/versions/assets/{id}/v1");
+    let snapshot = project_root.join(&snapshot_relative);
+    let temp_destination = destination.with_extension("importing");
+    let temp_snapshot = snapshot.with_extension("importing");
+
+    fs::create_dir_all(destination.parent().unwrap())
+        .map_err(|e| format!("无法创建资料目录：{e}"))?;
+    fs::create_dir_all(snapshot.parent().unwrap())
+        .map_err(|e| format!("无法创建版本快照目录：{e}"))?;
+
+    let copy_result = copy_and_hash(&source, &temp_destination);
+    let (sha256, size_bytes) = match copy_result {
+        Ok(result) => result,
+        Err(error) => {
+            let _ = fs::remove_file(&temp_destination);
+            return Err(error);
+        }
+    };
+
+    if let Err(error) = fs::copy(&temp_destination, &temp_snapshot) {
+        let _ = fs::remove_file(&temp_destination);
+        return Err(format!("无法创建资料版本快照：{error}"));
+    }
+
+    if let Err(error) = fs::rename(&temp_destination, &destination) {
+        let _ = fs::remove_file(&temp_destination);
+        let _ = fs::remove_file(&temp_snapshot);
+        return Err(format!("无法保存导入资料：{error}"));
+    }
+    if let Err(error) = fs::rename(&temp_snapshot, &snapshot) {
+        let _ = fs::remove_file(&destination);
+        let _ = fs::remove_file(&temp_snapshot);
+        return Err(format!("无法保存资料版本快照：{error}"));
+    }
+
+    let db_result = (|| -> Result<(), String> {
+        let mut connection = Connection::open(&database_path)
+            .map_err(|e| format!("无法打开项目数据库：{e}"))?;
+        connection.pragma_update(None, "foreign_keys", "ON")
+            .map_err(|e| format!("无法启用数据库完整性约束：{e}"))?;
+        let transaction = connection.transaction()
+            .map_err(|e| format!("无法启动资料导入事务：{e}"))?;
+        let media_type = Path::new(&original_name)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| ext.to_ascii_lowercase());
+        transaction.execute(
+            "INSERT INTO assets(id, name, relative_path, media_type, category, size_bytes, sha256)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![id, original_name, relative_path, media_type, category, size_bytes as i64, sha256],
+        ).map_err(|e| format!("无法登记资料信息：{e}"))?;
+        transaction.execute(
+            "INSERT INTO asset_versions(id, asset_id, version_number, sha256, snapshot_path, size_bytes, change_note)
+             VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6)",
+            params![format!("ver-{id}-1"), id, sha256, snapshot_relative, size_bytes as i64, change_note.unwrap_or("首次导入")],
+        ).map_err(|e| format!("无法登记资料版本：{e}"))?;
+        transaction.commit().map_err(|e| format!("无法提交资料导入事务：{e}"))?;
+        Ok(())
+    })();
+
+    if let Err(error) = db_result {
+        let _ = fs::remove_file(&destination);
+        let _ = fs::remove_file(&snapshot);
+        return Err(error);
+    }
+
+    Ok(ImportedAsset {
+        id,
+        name: original_name,
+        relative_path,
+        sha256,
+        size_bytes,
+        version_number: 1,
+    })
+}
+
+fn copy_and_hash(source: &Path, destination: &Path) -> Result<(String, u64), String> {
+    let mut input = File::open(source).map_err(|e| format!("无法读取资料文件：{e}"))?;
+    let mut output = File::create(destination).map_err(|e| format!("无法创建临时资料文件：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    let mut size = 0u64;
+
+    loop {
+        let read = input.read(&mut buffer).map_err(|e| format!("读取资料文件失败：{e}"))?;
+        if read == 0 { break; }
+        output.write_all(&buffer[..read]).map_err(|e| format!("写入资料文件失败：{e}"))?;
+        hasher.update(&buffer[..read]);
+        size = size.checked_add(read as u64).ok_or_else(|| "文件过大".to_string())?;
+    }
+    output.sync_all().map_err(|e| format!("无法刷新资料文件：{e}"))?;
+    let digest = hasher.finalize();
+    let hash = digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    Ok((hash, size))
+}
+
+fn sanitize_filename(name: &str) -> String {
+    let cleaned: String = name.chars()
+        .filter(|ch| !ch.is_control() && !matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    let shortened: String = trimmed.chars().take(120).collect();
+    if shortened.is_empty() { "未命名文件".into() } else { shortened }
+}
+
+fn unique_suffix() -> String {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)
+        .unwrap_or_default().as_nanos();
+    format!("{nanos:x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project_store;
+    use rusqlite::Connection;
+    use std::fs;
+
+    #[test]
+    fn imports_file_with_sha256_and_first_version_snapshot() {
+        let temp = tempfile::tempdir().unwrap();
+        let project_root = temp.path().join("project");
+        let source = temp.path().join("跨境业务.csv");
+        fs::write(&source, b"account,amount\\nA001,100\\n").unwrap();
+        project_store::create_project(&project_root, "专项审计").unwrap();
+
+        let imported = import_asset(&project_root, &source, "public", None).unwrap();
+        assert_eq!(imported.sha256, "c1b0a4c5a7a93a74c4e5f6d17e30c5f84c30c1dbfddc2b4f6b13c35f0e8a0c6a");
+        assert_eq!(fs::read(project_root.join(&imported.relative_path)).unwrap(), b"account,amount\\nA001,100\\n");
+        let snapshot = project_root.join(".audit/versions/assets").join(&imported.id).join("v1");
+        assert_eq!(fs::read(snapshot).unwrap(), b"account,amount\\nA001,100\\n");
+
+        let db = Connection::open(project_root.join(".audit/project.db")).unwrap();
+        let versions: i64 = db.query_row(
+            "SELECT COUNT(*) FROM asset_versions WHERE asset_id = ?1 AND version_number = 1",
+            [&imported.id],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(versions, 1);
+    }
+
+    #[test]
+    fn rejects_invalid_category_and_non_project_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("input.txt");
+        fs::write(&source, "hello").unwrap();
+        let error = import_asset(temp.path(), &source, "other", None).unwrap_err();
+        assert!(error.contains("资料类别"));
+    }
+
+    #[test]
+    fn sanitizes_windows_unsafe_filename_characters() {
+        assert_eq!(sanitize_filename("bad:name?.csv"), "badname.csv");
+        assert_eq!(sanitize_filename(".."), "未命名文件");
+    }
+}
