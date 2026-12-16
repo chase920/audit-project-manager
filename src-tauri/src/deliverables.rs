@@ -80,8 +80,8 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  let _=std::fs::remove_file(&temp);
  let tx=db.unchecked_transaction().map_err(|e|format!("启动成果保存事务失败：{e}"))?;
  let result=(||->Result<(),String>{
-  if exists{tx.execute("UPDATE deliverables SET title=?1,status=?2,description=?3,updated_at=CURRENT_TIMESTAMP WHERE id=?4",params![title,status,description,item_id]).map_err(|e|format!("更新成果信息失败：{e}"))?}
-  else{tx.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES (?1,?2,?3,?4,?5)",params![item_id,title,status,relative,description]).map_err(|e|format!("登记成果信息失败：{e}"))?}
+  if exists{tx.execute("UPDATE deliverables SET title=?1,status=?2,description=?3,updated_at=CURRENT_TIMESTAMP WHERE id=?4",params![title,status,description,item_id]).map_err(|e|format!("更新成果信息失败：{e}"))?;}
+  else{tx.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES (?1,?2,?3,?4,?5)",params![item_id,title,status,relative,description]).map_err(|e|format!("登记成果信息失败：{e}"))?;}
   tx.execute("INSERT INTO deliverable_versions(id,deliverable_id,version_number,sha256,snapshot_path,size_bytes,change_note) VALUES (?1,?2,?3,?4,?5,?6,?7)",params![id("delv"),item_id,version,digest,snapshot_relative,size,change_note]).map_err(|e|format!("登记成果版本失败：{e}"))?;
   tx.commit().map_err(|e|format!("提交成果保存事务失败：{e}"))?;Ok(())
  })();
@@ -94,7 +94,7 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
 }
 pub fn restore(project:&Path,deliverable_id:&str,version_id:&str)->Result<Deliverable,String>{
  let (root,db)=open_db(project)?;
- let (title,status,description,relative):(String,String,String,String)=db.query_row("SELECT title,status,description,relative_path FROM deliverables WHERE id=?1",params![deliverable_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))
+ let (title,status,description):(String,String,String)=db.query_row("SELECT title,status,description FROM deliverables WHERE id=?1",params![deliverable_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))
   .map_err(|e|format!("读取成果信息失败：{e}"))?;
  let snapshot:String=db.query_row("SELECT snapshot_path FROM deliverable_versions WHERE id=?1 AND deliverable_id=?2",params![version_id,deliverable_id],|r|r.get(0))
   .map_err(|e|format!("找不到指定的成果历史版本：{e}"))?;
