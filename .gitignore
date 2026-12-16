@@ -1,0 +1,36 @@
+# Node
+node_modules/
+dist/
+.vite/
+
+# Rust
+ target/
+**/*.rs.bk
+
+# Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local audit project data
+*.db
+*.db-shm
+*.db-wal
+.audit/
+Projects/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Test/build artifacts
+coverage/
+playwright-report/
+test-results/
+*.log
