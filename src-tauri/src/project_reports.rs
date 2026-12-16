@@ -137,7 +137,7 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{asset_import,daily_logs,deliverables,project_store,sql_scripts};
+    use crate::{asset_import,daily_logs,deliverables,evidence_links,project_store,sql_scripts};
     use std::fs;
 
     #[test]
@@ -170,11 +170,13 @@ mod tests {
         let result_file=temp.path().join("run-result.csv");fs::write(&result_file,"count\\n1").unwrap();
         sql_scripts::add_run_artifact(&root,&run.id,&result_file).unwrap();
         let deliverable_file=temp.path().join("final-report.docx");fs::write(&deliverable_file,b"final").unwrap();
-        deliverables::save(&root,None,"正式报告","final","",&deliverable_file,None).unwrap();
+        let deliverable=deliverables::save(&root,None,"正式报告","final","",&deliverable_file,None).unwrap();
+        evidence_links::create_link(&root,"asset",&asset.id,"sql_run",&run.id,"evidence").unwrap();
+        evidence_links::create_link(&root,"asset",&asset.id,"deliverable",&deliverable.id,"references").unwrap();
         let output=temp.path().join("evidence.csv");
         let message=export_evidence_register(&root,&output).unwrap();
         let csv=fs::read_to_string(output).unwrap();
-        assert!(message.contains("3 条"));
+        assert!(message.contains("5 条"));
         assert!(csv.contains("\"证据,一.csv\""));
         assert!(csv.contains("检查日志"));
         assert!(csv.contains("SQL运行结果附件"));
