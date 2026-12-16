@@ -11,6 +11,7 @@ mod deliverables;
 mod project_insights;
 mod project_reports;
 mod evidence_links;
+mod project_backup;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -26,7 +27,8 @@ pub fn run() {
             list_sql_run_amendments, export_sql_bundle,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
-            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link
+            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
+            create_project_backup, restore_project_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -266,4 +268,20 @@ fn create_evidence_link(project_path: String, source_type: String, source_id: St
 #[tauri::command]
 fn delete_evidence_link(project_path: String, link_id: String) -> Result<(), String> {
     evidence_links::delete_link(std::path::Path::new(&project_path), &link_id)
+}
+
+#[tauri::command]
+fn create_project_backup(project_path: String, destination_parent: String) -> Result<project_backup::BackupResult, String> {
+    project_backup::create_backup(
+        std::path::Path::new(&project_path),
+        std::path::Path::new(&destination_parent),
+    )
+}
+
+#[tauri::command]
+fn restore_project_backup(backup_path: String, destination_parent: String) -> Result<project_backup::BackupResult, String> {
+    project_backup::restore_backup(
+        std::path::Path::new(&backup_path),
+        std::path::Path::new(&destination_parent),
+    )
 }
