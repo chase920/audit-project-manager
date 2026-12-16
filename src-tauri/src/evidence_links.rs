@@ -112,7 +112,7 @@ pub fn list_entities(project: &Path) -> Result<Vec<EvidenceEntity>, String> {
     let (_root, db) = open_db(project)?;
     let mut stmt = db.prepare(
         "SELECT id,entity_type,entity_label,title FROM (
-            SELECT id,'asset','项目资料',name FROM assets
+            SELECT id AS id,'asset' AS entity_type,'项目资料' AS entity_label,name AS title FROM assets
             UNION ALL SELECT id,'daily_log','检查日志',title FROM daily_logs
             UNION ALL SELECT id,'anomaly','异常疑点',title FROM anomalies
             UNION ALL SELECT id,'sql_script','SQL 脚本',title FROM sql_scripts
