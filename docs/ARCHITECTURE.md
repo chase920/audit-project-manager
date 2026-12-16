@@ -8,6 +8,7 @@
 - Database: SQLite; evaluate SQLx versus rusqlite with a small benchmark
 - Search: SQLite FTS5
 - Markdown editor: CodeMirror 6
+- SQL editing: CodeMirror 6 SQL language support; scripts stored as text with metadata and comments
 - PDF preview: PDF.js
 - Relationship map: Cytoscape.js
 - Excel extraction: calamine
@@ -22,6 +23,9 @@
 3. Domain services: project, asset, version, search, link, and audit-log rules.
 4. Persistence: SQLite repositories and migrations.
 5. Filesystem: project folders, safe import, hashing, version snapshots.
+
+## SQL library boundary
+SQL scripts are stored reference materials, not executable jobs. The app may provide syntax highlighting, comments/annotations, metadata, version history, and offline/static syntax validation. It must not include database drivers, connection profiles, credential storage, query submission, query execution, or browser automation. Actual SQL work remains in the user's existing browser-based business/audit system. Do not add a feature that copies query results from those sites unless explicitly scoped and security-reviewed later.
 
 ## Storage model
 A project is a normal directory:
@@ -39,7 +43,7 @@ A project is a normal directory:
 Use stable IDs and project-relative paths. Validate every path to prevent traversal and symlink escape.
 
 ## Core entities (first pass)
-Project, Asset, AssetVersion, Tag, typed Link, DailyLog, Anomaly, Deliverable, SearchDocument.
+Project, Asset, AssetVersion, Tag, typed Link, DailyLog, Anomaly, Deliverable, SearchDocument, SqlScriptMetadata.
 
 ## Versioning
 - SHA-256 content hash for integrity and deduplication.
@@ -55,7 +59,7 @@ Project, Asset, AssetVersion, Tag, typed Link, DailyLog, Anomaly, Deliverable, S
 - Detect file types using signatures plus extension hints; never trust extension alone.
 - Version and test SQLite migrations.
 - Backups use a consistent database snapshot plus asset/version files.
-- Production database execution is out of MVP scope.
+- No database execution or production database connectivity in the product scope.
 
 ## Platform strategy
-Windows 10 first. Keep core Rust modules portable. Validate the target UOS 20 environment early, including WebKitGTK/system-library requirements, package format, and installer behavior. Do not claim Linux compatibility until built and tested on the target distribution.
+Windows 10 is the primary and exclusive delivery priority for the initial milestones: allocate development, CI, usability, regression, and packaging effort to Windows first. Keep core Rust modules portable where this does not slow Windows delivery. Defer UOS build and compatibility work until the Windows edition reaches a stable milestone; do not claim Linux compatibility before building and testing on the target distribution.
