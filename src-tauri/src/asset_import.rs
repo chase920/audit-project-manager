@@ -228,6 +228,11 @@ mod tests {
             |row| row.get(0),
         ).unwrap();
         assert_eq!(versions, 1);
+
+        let listed = list_assets(&project_root).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, imported.id);
+        assert_eq!(listed[0].sha256, imported.sha256);
     }
 
     #[test]
