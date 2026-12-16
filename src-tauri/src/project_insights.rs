@@ -180,6 +180,13 @@ fn hash_file(path: &Path) -> Result<String, String> {
 }
 
 fn count_hash_mismatches(db: &Connection, root: &Path, table: &str) -> Result<i64, String> {
+    if table == "deliverable_versions" {
+        let exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            params![table], |row| row.get(0)
+        ).map_err(|e| format!("检查历史版本表是否存在失败：{e}"))?;
+        if !exists { return Ok(0); }
+    }
     let sql = match table {
         "assets" => "SELECT relative_path,COALESCE(sha256,'') FROM assets",
         "deliverables" => "SELECT d.relative_path,COALESCE(v.sha256,'')
@@ -224,8 +231,6 @@ fn count_sql_script_hash_mismatches(db: &Connection) -> Result<i64, String> {
 }
 
 pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
-    // Ensure legacy projects have the v2 deliverable-version table before checking snapshots.
-    let _ = crate::deliverables::list(project)?;
     let (root, db) = open_db(project)?;
     let database_status: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))
         .map_err(|e| format!("数据库完整性检查失败：{e}"))?;
