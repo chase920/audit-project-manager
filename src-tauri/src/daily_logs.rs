@@ -1,0 +1,176 @@
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug, serde::Serialize)]
+pub struct DailyLog {
+    pub id: String,
+    pub log_date: String,
+    pub title: String,
+    pub content: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct LinkedAsset {
+    pub id: String,
+    pub name: String,
+    pub relative_path: String,
+    pub sha256: String,
+}
+
+fn open_project_db(project_path: &Path) -> Result<Connection, String> {
+    if !project_path.is_absolute() {
+        return Err("项目路径必须是绝对路径".into());
+    }
+    let root = project_path.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
+    let database = root.join(".audit").join("project.db");
+    if !database.is_file() {
+        return Err("该目录不是有效的审计项目".into());
+    }
+    let connection = Connection::open(database).map_err(|e| format!("无法打开项目数据库：{e}"))?;
+    connection.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
+    Ok(connection)
+}
+
+fn new_id() -> String {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+    format!("log-{nanos:x}")
+}
+
+pub fn list_daily_logs(project_path: &Path) -> Result<Vec<DailyLog>, String> {
+    let db = open_project_db(project_path)?;
+    let mut stmt = db.prepare(
+        "SELECT id, log_date, title, content, created_at, updated_at
+         FROM daily_logs ORDER BY log_date DESC, created_at DESC"
+    ).map_err(|e| format!("无法准备检查日志查询：{e}"))?;
+    let rows = stmt.query_map([], |row| Ok(DailyLog {
+        id: row.get(0)?, log_date: row.get(1)?, title: row.get(2)?,
+        content: row.get(3)?, created_at: row.get(4)?, updated_at: row.get(5)?,
+    })).map_err(|e| format!("无法读取检查日志：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取检查日志失败：{e}"))
+}
+
+pub fn save_daily_log(
+    project_path: &Path, id: Option<&str>, log_date: &str, title: &str, content: &str,
+) -> Result<DailyLog, String> {
+    let date = log_date.trim();
+    let title = title.trim();
+    if date.len() != 10 || date.as_bytes().get(4) != Some(&b'-') || date.as_bytes().get(7) != Some(&b'-') {
+        return Err("检查日期格式应为 YYYY-MM-DD".into());
+    }
+    if title.is_empty() { return Err("检查日志标题不能为空".into()); }
+    let db = open_project_db(project_path)?;
+    let log_id = id.filter(|v| !v.trim().is_empty()).map(str::to_string).unwrap_or_else(new_id);
+    let exists: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM daily_logs WHERE id=?1)", params![log_id], |r| r.get(0))
+        .map_err(|e| format!("检查日志查询失败：{e}"))?;
+    if exists {
+        db.execute(
+            "UPDATE daily_logs SET log_date=?1, title=?2, content=?3, updated_at=CURRENT_TIMESTAMP WHERE id=?4",
+            params![date, title, content, log_id],
+        ).map_err(|e| format!("更新检查日志失败：{e}"))?;
+    } else {
+        db.execute(
+            "INSERT INTO daily_logs(id, log_date, title, content) VALUES (?1, ?2, ?3, ?4)",
+            params![log_id, date, title, content],
+        ).map_err(|e| format!("保存检查日志失败：{e}"))?;
+    }
+    db.query_row(
+        "SELECT id, log_date, title, content, created_at, updated_at FROM daily_logs WHERE id=?1",
+        params![log_id],
+        |row| Ok(DailyLog {
+            id: row.get(0)?, log_date: row.get(1)?, title: row.get(2)?,
+            content: row.get(3)?, created_at: row.get(4)?, updated_at: row.get(5)?,
+        }),
+    ).map_err(|e| format!("读取已保存的检查日志失败：{e}"))
+}
+
+pub fn link_asset_to_log(project_path: &Path, log_id: &str, asset_id: &str) -> Result<(), String> {
+    let db = open_project_db(project_path)?;
+    let log_exists: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM daily_logs WHERE id=?1)", params![log_id], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    let asset_exists: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM assets WHERE id=?1)", params![asset_id], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if !log_exists { return Err("找不到指定的检查日志".into()); }
+    if !asset_exists { return Err("找不到指定的项目资料".into()); }
+    db.execute(
+        "INSERT OR IGNORE INTO links(source_type, source_id, target_type, target_id, relation)
+         VALUES ('daily_log', ?1, 'asset', ?2, 'evidence')",
+        params![log_id, asset_id],
+    ).map_err(|e| format!("关联检查日志与资料失败：{e}"))?;
+    Ok(())
+}
+
+pub fn list_log_assets(project_path: &Path, log_id: &str) -> Result<Vec<LinkedAsset>, String> {
+    let db = open_project_db(project_path)?;
+    let mut stmt = db.prepare(
+        "SELECT a.id, a.name, a.relative_path, COALESCE(a.sha256, '')
+         FROM links l JOIN assets a ON l.target_type='asset' AND a.id=l.target_id
+         WHERE l.source_type='daily_log' AND l.source_id=?1 AND l.relation='evidence'
+         UNION
+         SELECT a.id, a.name, a.relative_path, COALESCE(a.sha256, '')
+         FROM links l JOIN assets a ON l.source_type='asset' AND a.id=l.source_id
+         WHERE l.target_type='daily_log' AND l.target_id=?1 AND l.relation='evidence'
+         ORDER BY name"
+    ).map_err(|e| format!("无法准备日志关联资料查询：{e}"))?;
+    let rows = stmt.query_map(params![log_id], |row| Ok(LinkedAsset {
+        id: row.get(0)?, name: row.get(1)?, relative_path: row.get(2)?, sha256: row.get(3)?,
+    })).map_err(|e| format!("无法读取日志关联资料：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取日志关联资料失败：{e}"))
+}
+
+pub fn unlink_asset_from_log(project_path: &Path, log_id: &str, asset_id: &str) -> Result<(), String> {
+    let db = open_project_db(project_path)?;
+    db.execute(
+        "DELETE FROM links WHERE relation='evidence' AND
+         ((source_type='daily_log' AND source_id=?1 AND target_type='asset' AND target_id=?2)
+          OR (source_type='asset' AND source_id=?2 AND target_type='daily_log' AND target_id=?1))",
+        params![log_id, asset_id],
+    ).map_err(|e| format!("解除日志资料关联失败：{e}"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{asset_import, project_store};
+    use std::fs;
+
+    #[test]
+    fn saves_lists_and_updates_daily_logs() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "检查日志测试").unwrap();
+        let first = save_daily_log(&root, None, "2026-12-16", "核查账户数据", "完成初步核对").unwrap();
+        assert_eq!(list_daily_logs(&root).unwrap().len(), 1);
+        let updated = save_daily_log(&root, Some(&first.id), "2026-12-16", "核查账户数据", "补充核对结论").unwrap();
+        assert_eq!(updated.id, first.id);
+        assert_eq!(updated.content, "补充核对结论");
+        assert_eq!(list_daily_logs(&root).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn links_and_unlinks_evidence_in_both_directions() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let source = temp.path().join("evidence.txt");
+        fs::write(&source, b"evidence").unwrap();
+        project_store::create_project(&root, "日志资料关联测试").unwrap();
+        let log = save_daily_log(&root, None, "2026-12-16", "核查日志", "").unwrap();
+        let asset = asset_import::import_asset(&root, &source, "public", None).unwrap();
+        link_asset_to_log(&root, &log.id, &asset.id).unwrap();
+        assert_eq!(list_log_assets(&root, &log.id).unwrap().len(), 1);
+        unlink_asset_from_log(&root, &log.id, &asset.id).unwrap();
+        assert!(list_log_assets(&root, &log.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_invalid_date_and_empty_title() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "日志校验测试").unwrap();
+        assert!(save_daily_log(&root, None, "yesterday", "标题", "").is_err());
+        assert!(save_daily_log(&root, None, "2026-12-16", " ", "").is_err());
+    }
+}
