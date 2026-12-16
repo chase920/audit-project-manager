@@ -41,7 +41,32 @@ fn write_export(output: &Path, content: &str) -> Result<(), String> {
 }
 
 fn markdown_inline(value: &str) -> String {
-    value.replace('|', "\\|").replace('\r', " ").replace('\n', " ")
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '\x60' => escaped.push_str("\\\x60"),
+            '*' => escaped.push_str("\\*"),
+            '_' => escaped.push_str("\\_"),
+            '{' => escaped.push_str("\\{"),
+            '}' => escaped.push_str("\\}"),
+            '[' => escaped.push_str("\\["),
+            ']' => escaped.push_str("\\]"),
+            '(' => escaped.push_str("\\("),
+            ')' => escaped.push_str("\\)"),
+            '#' => escaped.push_str("\\#"),
+            '+' => escaped.push_str("\\+"),
+            '-' => escaped.push_str("\\-"),
+            '.' => escaped.push_str("\\."),
+            '!' => escaped.push_str("\\!"),
+            '|' => escaped.push_str("\\|"),
+            '<' => escaped.push_str("\\<"),
+            '>' => escaped.push_str("\\>"),
+            '\r' | '\n' => escaped.push(' '),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
 }
 
 fn csv_cell(value: &str) -> String {
@@ -68,18 +93,18 @@ pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
     let statuses = status_rows.collect::<Result<Vec<_>,_>>().map_err(|e| format!("读取疑点状态统计失败：{e}"))?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     let mut report = String::new();
-    report.push_str(&format!("# 审计项目汇总报告\n\n- 项目名称：{}\n- 生成时间（Unix 时间戳）：{}\n\n", project_name, now));
+    report.push_str(&format!("# 审计项目汇总报告\n\n- 项目名称：{}\n- 生成时间（Unix 时间戳）：{}\n\n", markdown_inline(&project_name), now));
     report.push_str("## 项目业务统计\n\n| 指标 | 数量 |\n|---|---:|\n");
     report.push_str(&format!("| 调阅资料 | {} |\n| 检查日志 | {} |\n| 待核实疑点 | {} |\n| 整改中疑点 | {} |\n| 已解决/关闭疑点 | {} |\n| SQL 脚本 | {} |\n| SQL 外部运行记录 | {} |\n| 项目成果 | {} |\n",
         stats.asset_count,stats.daily_log_count,stats.open_anomaly_count,stats.in_progress_anomaly_count,stats.resolved_anomaly_count,stats.sql_script_count,stats.sql_run_count,stats.deliverable_count));
     report.push_str("\n## 疑点状态分布\n\n| 状态代码 | 数量 |\n|---|---:|\n");
-    for (status,count) in statuses { report.push_str(&format!("| {} | {} |\n", status, count)); }
+    for (status,count) in statuses { report.push_str(&format!("| {} | {} |\n", markdown_inline(&status), count)); }
     report.push_str(&format!("\n## 项目完整性检查\n\n- SQLite 检查：{}\n- 缺失资料文件：{}\n- 缺失成果文件：{}\n- 悬空证据关联：{}\n",
         integrity.database_status,integrity.missing_asset_count,integrity.missing_deliverable_count,integrity.orphan_link_count));
     if integrity.issues.is_empty() { report.push_str("- 检查结论：未发现当前检查范围内的异常。\n"); }
-    else { report.push_str("\n检查发现：\n"); for issue in integrity.issues { report.push_str(&format!("- {}\n", issue)); } }
+    else { report.push_str("\n检查发现：\n"); for issue in integrity.issues { report.push_str(&format!("- {}\n", markdown_inline(&issue))); } }
     report.push_str("\n## 最近项目活动\n\n| 类型 | 事项 | 更新时间 |\n|---|---|---|\n");
-    for item in recent { report.push_str(&format!("| {} | {} | {} |\n", item.entity_label.replace('|', "\\|"), item.title.replace('|', "\\|").replace('\n'," "), item.updated_at)); }
+    for item in recent { report.push_str(&format!("| {} | {} | {} |\n", markdown_inline(&item.entity_label), markdown_inline(&item.title), markdown_inline(&item.updated_at))); }
     report.push_str("\n---\n本报告由审计项目管理器在本机生成；不包含 SQL 执行能力，也不会连接外部数据库。完整性检查为只读检查，不会自动修复或修改项目证据。\n");
     write_export(output, &report)?;
     Ok(format!("已导出项目汇总报告（{} 字节）", report.len()))
@@ -193,6 +218,14 @@ mod tests {
         assert!(csv.contains("余额核对"));
         assert!(csv.contains("正式报告"));
         assert!(csv.contains(&asset.sha256));
+    }
+
+
+    #[test]
+    fn markdown_export_escapes_untrusted_inline_content() {
+        assert_eq!(markdown_inline("a|b\nc"), "a\\|b c");
+        assert!(markdown_inline("*bold*").contains("\\*bold\\*"));
+        assert!(markdown_inline("\x60code\x60").contains("\\\x60code\\\x60"));
     }
 
     #[test]
