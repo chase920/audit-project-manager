@@ -37,7 +37,7 @@ fn valid_id(value: &str) -> bool {
 }
 
 fn valid_type(value: &str) -> bool {
-    matches!(value, "asset" | "daily_log" | "anomaly" | "sql_script" | "sql_run" | "deliverable")
+    matches!(value, "asset" | "daily_log" | "anomaly" | "sql_script" | "sql_run" | "deliverable" | "audit_task")
 }
 
 fn label(value: &str) -> &'static str {
@@ -48,6 +48,7 @@ fn label(value: &str) -> &'static str {
         "sql_script" => "SQL 脚本",
         "sql_run" => "SQL 运行记录",
         "deliverable" => "项目成果",
+        "audit_task" => "审计任务",
         _ => "未知对象",
     }
 }
@@ -90,6 +91,7 @@ fn entity_exists(db: &Connection, entity_type: &str, entity_id: &str) -> Result<
         "sql_script" => "sql_scripts",
         "sql_run" => "sql_run_records",
         "deliverable" => "deliverables",
+        "audit_task" => "audit_tasks",
         _ => return Err("不支持的证据对象类型".into()),
     };
     db.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id=?1)"), params![entity_id], |r| r.get(0))
@@ -104,6 +106,7 @@ fn entity_title(db: &Connection, entity_type: &str, entity_id: &str) -> Result<S
         "sql_script" => "SELECT title FROM sql_scripts WHERE id=?1",
         "sql_run" => "SELECT s.title || ' · ' || COALESCE(r.outcome,'未记录') FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id WHERE r.id=?1",
         "deliverable" => "SELECT title FROM deliverables WHERE id=?1",
+        "audit_task" => "SELECT code || ' · ' || title FROM audit_tasks WHERE id=?1",
         _ => return Err("不支持的证据对象类型".into()),
     };
     db.query_row(sql, params![entity_id], |r| r.get(0))
@@ -121,6 +124,7 @@ pub fn list_entities(project: &Path) -> Result<Vec<EvidenceEntity>, String> {
             UNION ALL SELECT r.id,'sql_run','SQL 运行记录',s.title || ' · ' || COALESCE(r.outcome,'未记录')
               FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id
             UNION ALL SELECT id,'deliverable','项目成果',title FROM deliverables
+            UNION ALL SELECT id,'audit_task','审计任务',code || ' · ' || title FROM audit_tasks
         ) ORDER BY entity_label,title LIMIT 3000"
     ).map_err(|e| format!("准备证据对象列表失败：{e}"))?;
     let rows = stmt.query_map([], |r| Ok(EvidenceEntity {
