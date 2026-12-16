@@ -82,8 +82,8 @@ pub fn link_evidence(project_path:&Path,anomaly_id:&str,asset_id:&str)->Result<(
         .map_err(|e|e.to_string())?;
     if !exists{return Err("找不到指定的疑点记录".into())}
     if !asset{return Err("找不到指定的项目资料".into())}
-    db.execute("INSERT OR IGNORE INTO links(source_type,source_id,target_type,target_id,relation) VALUES ('anomaly',?1,'asset',?2,'evidence')",
-        params![anomaly_id,asset_id]).map_err(|e|format!("关联疑点与证据失败：{e}"))?;
+    db.execute("INSERT OR IGNORE INTO links(id,source_type,source_id,target_type,target_id,relation) VALUES (?1,'anomaly',?2,'asset',?3,'evidence')",
+        params![format!("link-{}",new_id()),anomaly_id,asset_id]).map_err(|e|format!("关联疑点与证据失败：{e}"))?;
     Ok(())
 }
 pub fn list_evidence(project_path:&Path,anomaly_id:&str)->Result<Vec<AnomalyEvidence>,String>{
