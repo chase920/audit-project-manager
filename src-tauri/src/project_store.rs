@@ -153,7 +153,8 @@ CREATE TABLE search_documents (
     UNIQUE(entity_type, entity_id)
 );
 CREATE VIRTUAL TABLE search_documents_fts USING fts5(
-    title, body, content='search_documents', content_rowid='rowid'
+    title, body, content='search_documents', content_rowid='rowid',
+    tokenize='trigram'
 );
 CREATE TRIGGER search_documents_ai AFTER INSERT ON search_documents BEGIN
     INSERT INTO search_documents_fts(rowid, title, body)
