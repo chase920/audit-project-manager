@@ -62,13 +62,13 @@
 - [x] Unified cross-module search with bounded results and input validation
 - [x] Read-only integrity scan for SQLite, missing files, and orphan evidence links
 - [x] Recent activity timeline across six project entity types, including external SQL run records
-- [x] Typed filters for six-category unified search
+- [x] Typed filters for seven-category unified search
 - [x] Markdown project summary export with integrity findings and recent activity
 - [x] CSV evidence register export for assets, SQL run attachments, and deliverable versions
 - [x] CSV formula-injection mitigation and protected export destinations
 - [x] Unified evidence relationship manager across assets, logs, anomalies, audit tasks, SQL scripts/runs, and deliverables
 - [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs
-- [x] Schema v4 migration for audit task planning and event history, including upgrade from existing v3 projects
+- [x] Schema v4/v5 migrations for audit task planning, event history, and append-only history guards, including upgrade from existing v3 projects
 - [x] Schema v5 migration enforcing append-only task event history with SQLite update/delete guards
 - [x] Integrity checks for dangling relationships across all seven entity types
 - [ ] Search result deep links and advanced filters
@@ -113,4 +113,4 @@
 - Tasks can link to project evidence files, and can also participate in the unified six-plus-one entity relationship graph.
 - Dashboard statistics (overdue, due-soon, unassigned, and missing-evidence indicators), recent activity, cross-module search, Markdown summary, CSV task register, and evidence register include task records.
 - Migrations v4/v5 are forward-only and initialized on demand; they first ensure prior deliverable/evidence-link migrations are applied, then install SQLite triggers that reject updates/deletes to task event history.
-- Tests cover create/update/history, completion guard, field validation, unique codes, evidence linking, and migration from v3 (pending execution in CI).
+- Tests cover create/update/history, append-only history guards, completion guard, field validation, case-insensitive unique codes, evidence linking, v3-to-v5 migration, deadline metrics, CSV formula neutralization, evidence-register export, and backup/restore preservation (pending execution in CI).
