@@ -114,7 +114,7 @@ pub fn search(project: &Path, query: &str) -> Result<Vec<ProjectSearchResult>, S
             FROM sql_scripts s LEFT JOIN sql_script_versions v ON v.id=s.current_version_id
             WHERE instr(lower(s.title || ' ' || s.purpose || ' ' || COALESCE(v.content,'')), lower(?1)) > 0
             UNION ALL
-            SELECT d.id, 'deliverable', '项目成果', d.title, d.relative_path, d.updated_at
+            SELECT d.id, 'deliverable', '项目成果', d.title, COALESCE(d.relative_path,''), d.updated_at
             FROM deliverables d WHERE instr(lower(d.title || ' ' || d.description || ' ' || COALESCE(d.relative_path,'')), lower(?1)) > 0
         ) ORDER BY updated_at DESC LIMIT 100"
     ).map_err(|e| format!("准备跨模块检索失败：{e}"))?;
@@ -212,6 +212,21 @@ mod tests {
         assert_eq!(activity.len(), 3);
         assert!(activity.iter().any(|item| item.entity_type == "anomaly"));
         assert_eq!(recent_activity(&root, 0).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn search_handles_legacy_deliverables_without_file_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "旧版成果检索测试").unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        db.execute(
+            "INSERT INTO deliverables(id,title,status,relative_path,description) VALUES ('legacy-1','历史审计报告','draft',NULL,'尚未归档文件')",
+            [],
+        ).unwrap();
+        let results = search(&root, "历史审计报告").unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].snippet, "");
     }
 
     #[test]
