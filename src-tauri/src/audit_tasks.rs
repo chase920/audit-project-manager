@@ -22,6 +22,19 @@ pub struct AuditTask {
 }
 
 #[derive(Debug, Serialize)]
+pub struct TaskSummary {
+    pub total: i64,
+    pub planned: i64,
+    pub in_progress: i64,
+    pub blocked: i64,
+    pub completed: i64,
+    pub overdue: i64,
+    pub due_soon: i64,
+    pub unassigned: i64,
+    pub without_evidence: i64,
+}
+
+#[derive(Debug, Serialize)]
 pub struct TaskEvent {
     pub id: String,
     pub task_id: String,
@@ -128,6 +141,35 @@ fn validate_fields(title: &str, priority: &str, start: Option<&str>, end: Option
 
 pub fn ensure_schema(project: &Path) -> Result<(), String> { let _ = open_db(project)?; Ok(()) }
 
+pub fn task_summary(project: &Path) -> Result<TaskSummary, String> {
+    let (_root, db) = open_db(project)?;
+    db.query_row(
+        "SELECT COUNT(*),
+                COALESCE(SUM(status='planned'),0),
+                COALESCE(SUM(status='in_progress'),0),
+                COALESCE(SUM(status='blocked'),0),
+                COALESCE(SUM(status='completed'),0),
+                COALESCE(SUM(status NOT IN ('completed','cancelled')
+                    AND planned_end IS NOT NULL
+                    AND date(planned_end) < date('now','localtime')),0),
+                COALESCE(SUM(status NOT IN ('completed','cancelled')
+                    AND planned_end IS NOT NULL
+                    AND date(planned_end) BETWEEN date('now','localtime')
+                        AND date('now','localtime','+7 days')),0),
+                COALESCE(SUM(length(trim(owner))=0),0),
+                COALESCE(SUM(NOT EXISTS (
+                    SELECT 1 FROM audit_task_evidence e WHERE e.task_id=audit_tasks.id
+                )),0)
+         FROM audit_tasks",
+        [],
+        |r| Ok(TaskSummary {
+            total:r.get(0)?, planned:r.get(1)?, in_progress:r.get(2)?,
+            blocked:r.get(3)?, completed:r.get(4)?, overdue:r.get(5)?,
+            due_soon:r.get(6)?, unassigned:r.get(7)?, without_evidence:r.get(8)?,
+        }),
+    ).map_err(|e| format!("统计审计任务失败：{e}"))
+}
+
 pub fn list_tasks(project: &Path, status: Option<&str>, query: Option<&str>) -> Result<Vec<AuditTask>, String> {
     if let Some(value) = status { if !matches!(value,"planned"|"in_progress"|"blocked"|"completed"|"cancelled") { return Err("任务状态筛选条件无效".into()); } }
     if query.map(|v|v.chars().count()>120).unwrap_or(false) { return Err("任务搜索内容不能超过120个字符".into()); }
@@ -161,9 +203,13 @@ pub fn save_task(project: &Path, id: Option<&str>, code: &str, title: &str, cate
     if !code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' ) { return Err("任务编号仅允许字母、数字、短横线和下划线".into()); }
     let (_root, db) = open_db(project)?;
     if id.is_some_and(|v| !v.is_empty() && (v.len()>128 || !v.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'))) { return Err("任务标识格式无效".into()); }
-    let task_id = id.filter(|v| !v.trim().is_empty()).map(str::to_string).unwrap_or_else(||new_id("task"));
+    let requested_id = id.filter(|v| !v.trim().is_empty());
+    let task_id = requested_id.map(str::to_string).unwrap_or_else(||new_id("task"));
     let old_status: Option<String> = db.query_row("SELECT status FROM audit_tasks WHERE id=?1",params![task_id],|r|r.get(0)).optional()
         .map_err(|e| format!("读取任务状态失败：{e}"))?;
+    if requested_id.is_some() && old_status.is_none() {
+        return Err("要编辑的审计任务不存在，未创建新任务".into());
+    }
     let tx = db.unchecked_transaction().map_err(|e| format!("启动任务保存事务失败：{e}"))?;
     if old_status.is_some() {
         tx.execute("UPDATE audit_tasks SET code=?1,title=?2,category=?3,owner=?4,priority=?5,planned_start=?6,planned_end=?7,description=?8,conclusion=?9,updated_at=CURRENT_TIMESTAMP WHERE id=?10",
@@ -243,6 +289,60 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn summary_counts_overdue_due_soon_unassigned_and_unlinked_tasks_independently() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("summary-project");
+        project_store::create_project(&root,"任务统计测试").unwrap();
+
+        let today_plus_three: String = Connection::open(root.join(".audit/project.db")).unwrap()
+            .query_row("SELECT date('now','localtime','+3 days')",[],|r|r.get(0)).unwrap();
+        let overdue=save_task(&root,None,"SUM-001","逾期任务","核查","甲","high",None,Some("2000-01-01"),"","").unwrap();
+        let _due=save_task(&root,None,"SUM-002","即将到期","核查","乙","normal",None,Some(&today_plus_three),"","").unwrap();
+        let completed=save_task(&root,None,"SUM-003","已完成任务","核查","丙","normal",None,Some("2000-01-01"),"","已完成").unwrap();
+        change_status(&root,&completed.id,"completed","验收完成").unwrap();
+        let unassigned=save_task(&root,None,"SUM-004","未分配任务","核查","","low",None,None,"","").unwrap();
+
+        let source=temp.path().join("task-evidence.txt");
+        fs::write(&source,"任务证据").unwrap();
+        let asset=asset_import::import_asset(&root,&source,"specialized",None).unwrap();
+        link_evidence(&root,&unassigned.id,&asset.id).unwrap();
+
+        let summary=task_summary(&root).unwrap();
+        assert_eq!(summary.total,4);
+        assert_eq!(summary.planned,3);
+        assert_eq!(summary.completed,1);
+        assert_eq!(summary.overdue,1);
+        assert_eq!(summary.due_soon,1);
+        assert_eq!(summary.unassigned,1);
+        assert_eq!(summary.without_evidence,3);
+        assert_eq!(list_tasks(&root,Some("completed"),None).unwrap().len(),1);
+        assert_eq!(task_summary(&root).unwrap().total,4);
+        assert_eq!(overdue.status,"planned");
+    }
+
+    #[test]
+    fn editing_unknown_task_id_does_not_create_a_new_task() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("missing-task");
+        project_store::create_project(&root,"任务编辑保护测试").unwrap();
+        let error=save_task(&root,Some("task-does-not-exist"),"AUD-999","不存在的任务","核查","负责人","normal",None,None,"","").unwrap_err();
+        assert!(error.contains("不存在"));
+        assert!(list_tasks(&root,None,None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn status_change_requires_a_reason_and_limits_reason_length() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("status-note");
+        project_store::create_project(&root,"状态说明校验测试").unwrap();
+        let task=save_task(&root,None,"AUD-010","状态说明任务","核查","负责人","normal",None,None,"","").unwrap();
+        assert!(change_status(&root,&task.id,"in_progress","  ").unwrap_err().contains("不能为空"));
+        assert!(change_status(&root,&task.id,"in_progress",&"说".repeat(2001)).unwrap_err().contains("2000"));
+        change_status(&root,&task.id,"in_progress","已开始核查").unwrap();
+        assert_eq!(list_events(&root,&task.id).unwrap().len(),2);
+    }
+
+    #[test]
     fn creates_updates_and_tracks_task_history() {
         let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("project");
         project_store::create_project(&root,"任务闭环测试").unwrap();
@@ -261,7 +361,7 @@ mod tests {
         let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("project");
         project_store::create_project(&root,"结论必填测试").unwrap();
         let task=save_task(&root,None,"AUD-002","核对交易流水","数据核查","李四","normal",None,None,"","").unwrap();
-        assert!(change_status(&root,&task.id,"completed","").unwrap_err().contains("检查结论"));
+        assert!(change_status(&root,&task.id,"completed","复核完成").unwrap_err().contains("检查结论"));
     }
 
     #[test]
