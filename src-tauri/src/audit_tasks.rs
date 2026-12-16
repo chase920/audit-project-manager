@@ -375,6 +375,9 @@ mod tests {
         assert_eq!(task.status,"planned");
         let opened=crate::project_open::open_project(&root).unwrap();
         assert_eq!(opened.name,"旧项目升级测试");
+        let version:i64=Connection::open(root.join(".audit/project.db")).unwrap()
+            .query_row("SELECT MAX(version) FROM schema_migrations",[],|r|r.get(0)).unwrap();
+        assert_eq!(version,5);
     }
 
     #[test]
