@@ -28,25 +28,24 @@
 - [x] Safe destination path construction and filename sanitization for imported assets
 - [ ] Attachment path validation and import rollback stress tests
 - [ ] SHA-256 content-addressed version snapshot service
-- [x] Cross-module search service for assets, daily logs, anomalies, SQL scripts, and deliverables (LIKE-free literal matching; capped result set)
+- [x] Six-category project search for assets, daily logs, anomalies, SQL scripts, SQL run records, and deliverables (literal matching; capped results)
 
 ## Milestone 3 — Knowledge and SQL workflow
 - [ ] Markdown editor, wikilinks, and backlinks
-- [ ] Daily logs
-- [ ] SQL script library: storage, organization, comments, dialect metadata, syntax highlighting, and optional static syntax validation only
-- [ ] Immutable SQL script versions and text diff
-- [ ] Manual SQL run records linked to exact script versions
-- [ ] Import and preserve original SQL result attachments
-- [ ] SQL run history search, filters, and project / topic / date summaries
-- [ ] One-click local ZIP export: scripts, versions, run CSV, JSON manifest, and original result files
+- [x] Daily logs
+- [x] SQL script library: storage, organization, comments, dialect metadata, and offline structural validation (syntax highlighting remains planned)
+- [x] Immutable SQL script versions (text diff remains planned)
+- [x] Manual SQL run records linked to exact script versions
+- [x] Import and preserve original SQL result attachments
+- [x] SQL run history included in unified search, activity timeline, and project statistics (advanced filters/date summaries remain planned)
+- [x] One-click local SQL script bundle export (ZIP archive with versions/run attachments remains planned)
 - [ ] Keep SQL strictly as managed text and externally supplied run records: no database connectivity, SQL execution, credential storage, or browser automation
 
 ## Milestone 4 — Audit evidence workflow
-- [ ] Anomaly register and categories
-- [ ] Deliverables and tags
-- [x] Initial evidence relationships for assets, daily logs, and anomalies
-- [ ] Extend typed relationships to SQL run records and deliverables
-- [ ] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
+- [x] Anomaly register, categories, and status tracking
+- [x] Deliverables archive, status tracking, immutable versions, and restore
+- [x] Typed evidence relationships across assets, daily logs, anomalies, SQL scripts/runs, and deliverables
+- [x] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
 - [ ] File map visualization
 
 ## Milestone 5 — Project visibility and integrity
@@ -81,8 +80,8 @@
 ## Build and test cadence
 - During feature development, prioritize implementation and focused module-level checks; do not package installers for every incremental change.
 - Run full Windows packaging, integrated regression, installation, upgrade, and launch validation after all planned core modules are implemented and feature scope is frozen.
-- The Windows workflow runs for pull requests targeting develop, can be started manually, and also runs for release tags. Installer artifacts are produced by the workflow only after the compile and test stages pass.
+- The workflow runs an Ubuntu frontend/Rust verification job first, then a dependent Windows installer job. It runs for pull requests targeting develop, can be started manually, and also runs for release tags. Installer artifacts are produced only after compile and test stages pass.
 
 ## Current validation note
 - Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- The latest Windows Actions run is in progress; project creation/opening and evidence import are committed but not Windows-verified until Rust checks, tests, and installer build succeed.
+- The latest Actions runs fail before any step starts: the Ubuntu verification job reports runner_id=0 and has an empty step list; the Windows packaging job is skipped because verification never starts. This is a runner/service scheduling blocker, not a compiler/test result. No CI pass or Windows installer is claimed.
