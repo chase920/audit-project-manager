@@ -185,6 +185,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
             <option value="sql_script">SQL 脚本</option>
             <option value="sql_run">SQL 运行记录</option>
             <option value="deliverable">项目成果</option>
+            <option value="audit_task">审计任务</option>
           </select>
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入关键词，例如：RWA、跨境、账户…" maxLength={100} />
           <button className="primary-button" type="submit" disabled={query.trim().length < 2 || searching}><Search size={14} />{searching ? "检索中…" : "检索"}</button>
