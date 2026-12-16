@@ -164,6 +164,7 @@ CREATE INDEX idx_anomalies_status ON anomalies(status);
 INSERT INTO schema_migrations(version) VALUES (1);
 "#;
 
+#[derive(Debug)]
 pub struct CreatedProject {
     pub id: String,
     pub name: String,
