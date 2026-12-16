@@ -53,7 +53,8 @@
 - [x] Include audit tasks in unified evidence relationships, project statistics, activity timeline, search, and Markdown summary export
 - [x] Project-wide task counters independent of list filters: total/status, overdue, next-seven-day deadlines, unassigned owners, and tasks without evidence
 - [x] Task status changes require a reason and append immutable event history; evidence link/unlink actions are included in the same history
-- [x] One-click UTF-8 CSV export of the audit task register with spreadsheet formula-injection mitigation\n- [x] Enforce append-only task event history at the SQLite layer and verify legacy v3 projects upgrade to schema v5
+- [x] One-click UTF-8 CSV export of the audit task register with spreadsheet formula-injection mitigation
+- [x] Enforce append-only task event history at the SQLite layer and verify legacy v3 projects upgrade to schema v5
 - [ ] File map visualization
 
 ## Milestone 5 — Project visibility and integrity
@@ -65,11 +66,11 @@
 - [x] Markdown project summary export with integrity findings and recent activity
 - [x] CSV evidence register export for assets, SQL run attachments, and deliverable versions
 - [x] CSV formula-injection mitigation and protected export destinations
-- [x] Unified evidence relationship manager across assets, logs, anomalies, SQL scripts/runs, and deliverables
+- [x] Unified evidence relationship manager across assets, logs, anomalies, audit tasks, SQL scripts/runs, and deliverables
 - [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs
 - [x] Schema v4 migration for audit task planning and event history, including upgrade from existing v3 projects
 - [x] Schema v5 migration enforcing append-only task event history with SQLite update/delete guards
-- [x] Integrity checks for dangling relationships across all six entity types
+- [x] Integrity checks for dangling relationships across all seven entity types
 - [ ] Search result deep links and advanced filters
 - [ ] Exportable integrity report and project progress summary
 
@@ -109,6 +110,6 @@
 - Tasks support unique case-insensitive codes, category, owner, priority, planned start/end dates, work description, and review conclusion.
 - Status changes are recorded in a dedicated event table with old/new status and operator note; completion is blocked until a conclusion is recorded.
 - Tasks can link to project evidence files, and can also participate in the unified six-plus-one entity relationship graph.
-- Dashboard statistics, recent activity, cross-module search, and Markdown project summary include task records.
-- Migration v4 is forward-only and initialized on demand; it first ensures prior deliverable/evidence-link migrations are applied.
+- Dashboard statistics (overdue, due-soon, unassigned, and missing-evidence indicators), recent activity, cross-module search, Markdown summary, CSV task register, and evidence register include task records.
+- Migrations v4/v5 are forward-only and initialized on demand; they first ensure prior deliverable/evidence-link migrations are applied, then install SQLite triggers that reject updates/deletes to task event history.
 - Tests cover create/update/history, completion guard, field validation, unique codes, evidence linking, and migration from v3 (pending execution in CI).
