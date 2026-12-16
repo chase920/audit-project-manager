@@ -106,7 +106,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
      <div style={{marginTop:14,fontSize:12,fontWeight:600}}><Paperclip size={13} style={{verticalAlign:"-2px",marginRight:5}}/>关联证据（{evidence.length}）</div>
      {evidence.map(item=><div key={item.asset_id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",fontSize:11,borderBottom:"1px solid var(--border)"}}><span>{item.name}<small style={{display:"block",color:"var(--muted)"}}>{item.relative_path}</small></span><button className="text-button" onClick={()=>detachEvidence(item.asset_id)}>解除关联</button></div>)}
      <div style={{marginTop:14,fontSize:12,fontWeight:600}}><History size={13} style={{verticalAlign:"-2px",marginRight:5}}/>任务变更历史</div>
-     {events.map(ev=><div key={ev.id} style={{padding:"7px 0",borderBottom:"1px solid var(--border)",fontSize:11}}><div>{ev.event_type==="status_changed"?(statusLabels[ev.old_status||""]||ev.old_status)+" → "+(statusLabels[ev.new_status||""]||ev.new_status):ev.event_type==="created"?"创建任务":"更新任务信息"}</div><div style={{color:"var(--muted)"}}>{ev.created_at} · {ev.note}</div></div>)}
+     {events.map(ev=><div key={ev.id} style={{padding:"7px 0",borderBottom:"1px solid var(--border)",fontSize:11}}><div>{ev.event_type==="status_changed"?(statusLabels[ev.old_status||""]||ev.old_status)+" → "+(statusLabels[ev.new_status||""]||ev.new_status):ev.event_type==="created"?"创建任务":ev.event_type==="evidence_linked"?"关联证据":ev.event_type==="evidence_unlinked"?"解除证据关联":"更新任务信息"}</div><div style={{color:"var(--muted)"}}>{ev.created_at} · {ev.note}</div></div>)}
     </>}
    </div>
   </div>
