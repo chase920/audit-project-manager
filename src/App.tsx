@@ -43,6 +43,7 @@ export default function App() {
   const [logBusy, setLogBusy] = useState(false);
   const [previewAsset, setPreviewAsset] = useState<AssetItem | null>(null);
   const active = projects.find((p) => p.id === activeId);
+  useEffect(() => { setPreviewAsset(null); }, [active?.id]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("apm-theme", theme); }, [theme]);
   useEffect(() => { localStorage.setItem("apm-projects", JSON.stringify(projects)); }, [projects]);
