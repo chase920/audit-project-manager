@@ -525,6 +525,49 @@ mod tests {
     }
 
     #[test]
+    fn integrity_detects_missing_snapshots_and_sql_result_attachments() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "缺失证据文件测试").unwrap();
+
+        let asset_source = temp.path().join("asset.csv");
+        fs::write(&asset_source, b"asset").unwrap();
+        let asset = asset_import::import_asset(&root, &asset_source, "public", None).unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        let asset_snapshot: String = db.query_row(
+            "SELECT snapshot_path FROM asset_versions WHERE asset_id=?1",
+            params![asset.id], |row| row.get(0)
+        ).unwrap();
+        fs::remove_file(root.join(asset_snapshot)).unwrap();
+
+        let deliverable_source = temp.path().join("report.docx");
+        fs::write(&deliverable_source, b"report").unwrap();
+        let deliverable = crate::deliverables::save(
+            &root, None, "报告", "draft", "", &deliverable_source, None
+        ).unwrap();
+        let deliverable_snapshot = crate::deliverables::versions(&root, &deliverable.id)
+            .unwrap().remove(0).snapshot_path;
+        fs::remove_file(root.join(deliverable_snapshot)).unwrap();
+
+        let script = crate::sql_scripts::save_script(
+            &root, None, "测试脚本", None, None, "", "[]", "SELECT 1", None
+        ).unwrap();
+        let version_id = script.current_version_id.unwrap();
+        let run = crate::sql_scripts::record_external_run(
+            &root, &script.id, &version_id, None, None, "", Some("success"), None, None, ""
+        ).unwrap();
+        let artifact_source = temp.path().join("result.csv");
+        fs::write(&artifact_source, b"result").unwrap();
+        let artifact = crate::sql_scripts::add_run_artifact(&root, &run.id, &artifact_source).unwrap();
+        fs::remove_file(root.join(&artifact.relative_path)).unwrap();
+
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.missing_asset_snapshot_count, 1);
+        assert_eq!(report.missing_deliverable_snapshot_count, 1);
+        assert_eq!(report.missing_sql_artifact_count, 1);
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
         assert!(search(Path::new("/not/a/project"), "x", None).is_err());
         assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
