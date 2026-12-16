@@ -24,7 +24,7 @@ pub fn run() {
             list_sql_run_amendments, export_sql_bundle,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
-            get_project_stats, search_project, check_project_integrity
+            get_project_stats, search_project, check_project_integrity, list_recent_activity
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -229,4 +229,9 @@ fn search_project(project_path: String, query: String) -> Result<Vec<project_ins
 #[tauri::command]
 fn check_project_integrity(project_path: String) -> Result<project_insights::IntegrityReport, String> {
     project_insights::integrity(std::path::Path::new(&project_path))
+}
+
+#[tauri::command]
+fn list_recent_activity(project_path: String, limit: Option<i64>) -> Result<Vec<project_insights::ActivityItem>, String> {
+    project_insights::recent_activity(std::path::Path::new(&project_path), limit.unwrap_or(15))
 }
