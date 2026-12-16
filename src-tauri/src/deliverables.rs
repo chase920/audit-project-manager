@@ -60,18 +60,27 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
   .map_err(|e|format!("查询成果记录失败：{e}"))?;
  let version:i64=db.query_row("SELECT COALESCE(MAX(version_number),0)+1 FROM deliverable_versions WHERE deliverable_id=?1",params![item_id],|r|r.get(0))
   .map_err(|e|format!("读取成果版本号失败：{e}"))?;
- let relative=if exists{
-  db.query_row("SELECT relative_path FROM deliverables WHERE id=?1",params![item_id],|r|r.get::<_,String>(0))
+ let recorded_path:Option<String>=if exists{
+  db.query_row("SELECT relative_path FROM deliverables WHERE id=?1",params![item_id],|r|r.get(0))
    .map_err(|e|format!("读取成果存储路径失败：{e}"))?
- }else{
+ }else{None};
+ let relative=recorded_path.filter(|v|!v.trim().is_empty()).unwrap_or_else(||{
   let name=source.file_name().and_then(|v|v.to_str()).unwrap_or("成果文件");
   format!("05_项目成果/{}_{}",item_id,safe_name(name))
- };
- let destination=root.join(&relative);
+ });
+ let relative_path=Path::new(&relative);
+ if relative_path.components().any(|part|!matches!(part,std::path::Component::Normal(_))){return Err("成果存储路径不安全，已拒绝写入".into())}
+ let destination=root.join(relative_path);
  let snapshot_relative=format!(".audit/versions/deliverables/{}/v{}",item_id,version);
  let snapshot=root.join(&snapshot_relative);
  let previous:Option<String>=if exists{db.query_row("SELECT snapshot_path FROM deliverable_versions WHERE deliverable_id=?1 ORDER BY version_number DESC LIMIT 1",params![item_id],|r|r.get(0)).ok()}else{None};
  std::fs::create_dir_all(destination.parent().ok_or("成果文件路径无效")?).map_err(|e|format!("创建成果目录失败：{e}"))?;
+ let canonical_parent=destination.parent().unwrap().canonicalize().map_err(|e|format!("校验成果目录失败：{e}"))?;
+ if !canonical_parent.starts_with(&root){return Err("成果目录超出项目根目录，已拒绝写入".into())}
+ if destination.exists(){
+  let canonical_file=destination.canonicalize().map_err(|e|format!("校验现有成果文件失败：{e}"))?;
+  if !canonical_file.starts_with(&root)||!canonical_file.is_file(){return Err("现有成果文件路径不安全".into())}
+ }
  std::fs::create_dir_all(snapshot.parent().ok_or("成果快照路径无效")?).map_err(|e|format!("创建成果版本目录失败：{e}"))?;
  let temp=destination.with_file_name(format!(".{}.{}.tmp",item_id,version));
  std::fs::write(&temp,&bytes).map_err(|e|format!("写入成果临时文件失败：{e}"))?;
@@ -88,7 +97,7 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
   }
  };
  let result=(||->Result<(),String>{
-  if exists{tx.execute("UPDATE deliverables SET title=?1,status=?2,description=?3,updated_at=CURRENT_TIMESTAMP WHERE id=?4",params![title,status,description,item_id]).map_err(|e|format!("更新成果信息失败：{e}"))?;}
+  if exists{tx.execute("UPDATE deliverables SET title=?1,status=?2,relative_path=?3,description=?4,updated_at=CURRENT_TIMESTAMP WHERE id=?5",params![title,status,relative,description,item_id]).map_err(|e|format!("更新成果信息失败：{e}"))?;}
   else{tx.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES (?1,?2,?3,?4,?5)",params![item_id,title,status,relative,description]).map_err(|e|format!("登记成果信息失败：{e}"))?;}
   tx.execute("INSERT INTO deliverable_versions(id,deliverable_id,version_number,sha256,snapshot_path,size_bytes,change_note) VALUES (?1,?2,?3,?4,?5,?6,?7)",params![id("delv"),item_id,version,digest,snapshot_relative,size,change_note]).map_err(|e|format!("登记成果版本失败：{e}"))?;
   tx.commit().map_err(|e|format!("提交成果保存事务失败：{e}"))?;Ok(())
