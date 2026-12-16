@@ -268,7 +268,7 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{daily_logs, project_store};
+    use crate::{asset_import, audit_tasks, daily_logs, project_store};
 
     #[test]
     fn rejects_backup_manifest_path_traversal() {
@@ -289,6 +289,12 @@ mod tests {
         project_store::create_project(&project, "备份验收项目").unwrap();
         fs::write(project.join("03_检查日志/工作底稿.txt"), "原始底稿内容").unwrap();
         daily_logs::save_daily_log(&project, None, "2026-12-16", "备份测试日志", "需要完整保留").unwrap();
+        let evidence_source=temp.path().join("task-evidence.txt");
+        fs::write(&evidence_source,"任务证据原文").unwrap();
+        let evidence=asset_import::import_asset(&project,&evidence_source,"specialized",None).unwrap();
+        let task=audit_tasks::save_task(&project,None,"AUD-BACKUP-01","备份恢复任务","数据质量","负责人","high",None,None,"检查底稿","").unwrap();
+        audit_tasks::change_status(&project,&task.id,"in_progress","备份前开始执行").unwrap();
+        audit_tasks::link_evidence(&project,&task.id,&evidence.id).unwrap();
 
         let backup = create_backup(&project, &backup_parent).unwrap();
         fs::write(project.join("03_检查日志/工作底稿.txt"), "后续修改").unwrap();
@@ -296,6 +302,11 @@ mod tests {
         let restored_root = PathBuf::from(restored.path);
         assert_eq!(fs::read_to_string(restored_root.join("03_检查日志/工作底稿.txt")).unwrap(), "原始底稿内容");
         assert_eq!(daily_logs::list_daily_logs(&restored_root).unwrap().len(), 1);
+        let restored_tasks=audit_tasks::list_tasks(&restored_root,None,None).unwrap();
+        assert_eq!(restored_tasks.len(),1);
+        assert_eq!(restored_tasks[0].status,"in_progress");
+        assert_eq!(audit_tasks::list_events(&restored_root,&restored_tasks[0].id).unwrap().len(),3);
+        assert_eq!(audit_tasks::list_evidence(&restored_root,&restored_tasks[0].id).unwrap().len(),1);
         assert!(restored_root.join(".audit/project.db").is_file());
         assert!(!restored_root.join(MANIFEST_NAME).exists());
     }
