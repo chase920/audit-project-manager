@@ -59,18 +59,24 @@ fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
     if !path.is_file() { return Err("该目录不是有效的审计项目".into()); }
     let db = Connection::open(&path).map_err(|e| format!("无法打开项目数据库：{e}"))?;
     db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
-    db.execute_batch(
-        "UPDATE links SET id='link-'||lower(hex(randomblob(16)))
-           WHERE id IS NULL OR trim(id)=''
-              OR rowid NOT IN (
-                SELECT MIN(rowid) FROM links
-                WHERE id IS NOT NULL AND trim(id)<>'' GROUP BY id
-              );
-         CREATE UNIQUE INDEX IF NOT EXISTS idx_links_id ON links(id);
-         CREATE INDEX IF NOT EXISTS idx_links_source_entity ON links(source_type,source_id);
-         CREATE INDEX IF NOT EXISTS idx_links_target_entity ON links(target_type,target_id);
-         INSERT OR IGNORE INTO schema_migrations(version) VALUES (3);"
-    ).map_err(|e| format!("升级证据关联结构失败：{e}"))?;
+    let version:i64=db.query_row("SELECT COALESCE(MAX(version),0) FROM schema_migrations",[],|r|r.get(0))
+        .map_err(|e|format!("读取项目数据库版本失败：{e}"))?;
+    if version < 3 {
+        let tx=db.unchecked_transaction().map_err(|e|format!("启动证据关联迁移失败：{e}"))?;
+        tx.execute_batch(
+            "UPDATE links SET id='link-'||lower(hex(randomblob(16)))
+               WHERE id IS NULL OR trim(id)=''
+                  OR rowid NOT IN (
+                    SELECT MIN(rowid) FROM links
+                    WHERE id IS NOT NULL AND trim(id)<>'' GROUP BY id
+                  );
+             CREATE UNIQUE INDEX IF NOT EXISTS idx_links_id ON links(id);
+             CREATE INDEX IF NOT EXISTS idx_links_source_entity ON links(source_type,source_id);
+             CREATE INDEX IF NOT EXISTS idx_links_target_entity ON links(target_type,target_id);
+             INSERT OR IGNORE INTO schema_migrations(version) VALUES (3);"
+        ).map_err(|e|format!("升级证据关联结构失败：{e}"))?;
+        tx.commit().map_err(|e|format!("提交证据关联迁移失败：{e}"))?;
+    }
     Ok((root, db))
 }
 
