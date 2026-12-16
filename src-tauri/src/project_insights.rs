@@ -60,6 +60,7 @@ pub struct IntegrityReport {
 }
 
 fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
+    crate::audit_tasks::ensure_schema(project)?;
     if !project.is_absolute() { return Err("项目路径必须是绝对路径".into()); }
     let root = project.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
     let db_path = root.join(".audit").join("project.db");
@@ -107,6 +108,8 @@ pub fn recent_activity(project: &Path, limit: i64) -> Result<Vec<ActivityItem>, 
             FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id
             UNION ALL
             SELECT id, 'deliverable', '项目成果', title, updated_at FROM deliverables
+            UNION ALL
+            SELECT id, 'audit_task', '审计任务', code || ' · ' || title, updated_at FROM audit_tasks
         ) ORDER BY updated_at DESC LIMIT ?1"
     ).map_err(|e| format!("准备项目最近活动查询失败：{e}"))?;
     let rows = stmt.query_map(params![bounded_limit], |r| Ok(ActivityItem {
@@ -121,7 +124,7 @@ pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<
     if term.chars().count() < 2 { return Err("请输入至少 2 个字符进行跨模块检索".into()); }
     if term.chars().count() > 100 { return Err("检索词不能超过 100 个字符".into()); }
     let entity_type = entity_type.filter(|v| !v.trim().is_empty());
-    if entity_type.is_some_and(|v| !matches!(v, "asset" | "daily_log" | "anomaly" | "sql_script" | "sql_run" | "deliverable")) {
+    if entity_type.is_some_and(|v| !matches!(v, "asset" | "daily_log" | "anomaly" | "sql_script" | "sql_run" | "deliverable" | "audit_task")) {
         return Err("检索类型无效".into());
     }
     let (_root, db) = open_db(project)?;
@@ -147,6 +150,9 @@ pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<
             UNION ALL
             SELECT d.id, 'deliverable', '项目成果', d.title, COALESCE(d.relative_path,''), d.updated_at
             FROM deliverables d WHERE instr(lower(d.title || ' ' || d.description || ' ' || COALESCE(d.relative_path,'')), lower(?1)) > 0
+            UNION ALL
+            SELECT t.id, 'audit_task', '审计任务', t.code || ' · ' || t.title, substr(t.description || ' ' || t.conclusion || ' ' || t.owner,1,220), t.updated_at
+            FROM audit_tasks t WHERE instr(lower(t.code || ' ' || t.title || ' ' || t.description || ' ' || t.conclusion || ' ' || t.owner), lower(?1)) > 0
         ) WHERE (?2 IS NULL OR entity_type=?2) ORDER BY updated_at DESC LIMIT 100"
     ).map_err(|e| format!("准备跨模块检索失败：{e}"))?;
     let rows = stmt.query_map(params![term, entity_type], |r| Ok(ProjectSearchResult {
