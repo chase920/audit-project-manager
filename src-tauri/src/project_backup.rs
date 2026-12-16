@@ -307,6 +307,37 @@ mod tests {
     }
 
     #[test]
+    fn rejects_missing_or_unlisted_backup_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "备份目录一致性测试").unwrap();
+        fs::write(project.join("底稿.txt"), "内容").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        fs::write(Path::new(&backup.path).join("额外文件.txt"), "不在清单内").unwrap();
+        let error = restore_backup(Path::new(&backup.path), &restore_parent).unwrap_err();
+        assert!(error.contains("文件与清单不一致"));
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn refuses_restore_inside_backup_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+        project_store::create_project(&project, "恢复路径安全测试").unwrap();
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        let backup_root = PathBuf::from(&backup.path);
+        let error = restore_backup(Path::new(&backup.path), &backup_root).unwrap_err();
+        assert!(error.contains("不能放在备份目录内部"));
+    }
+
+    #[test]
     fn restores_to_a_new_directory_without_overwriting_the_backup() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
