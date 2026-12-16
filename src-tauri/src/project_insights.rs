@@ -14,6 +14,10 @@ pub struct ProjectStats {
     pub sql_script_count: i64,
     pub sql_run_count: i64,
     pub deliverable_count: i64,
+    pub audit_task_count: i64,
+    pub active_task_count: i64,
+    pub blocked_task_count: i64,
+    pub completed_task_count: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -79,6 +83,10 @@ pub fn stats(project: &Path) -> Result<ProjectStats, String> {
         sql_script_count: count("SELECT COUNT(*) FROM sql_scripts")?,
         sql_run_count: count("SELECT COUNT(*) FROM sql_run_records")?,
         deliverable_count: count("SELECT COUNT(*) FROM deliverables")?,
+        audit_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks") })?,
+        active_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks WHERE status='in_progress'") })?,
+        blocked_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks WHERE status='blocked'") })?,
+        completed_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks WHERE status='completed'") })?,
     })
 }
 
