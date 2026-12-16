@@ -8,7 +8,7 @@ mod daily_logs;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets, list_asset_versions, update_asset, restore_asset_version, list_daily_logs, save_daily_log, link_asset_to_log, list_log_assets, unlink_asset_from_log])
+        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets, list_asset_versions, update_asset, restore_asset_version, list_daily_logs, save_daily_log, link_asset_to_log, list_log_assets, list_asset_logs, unlink_asset_from_log])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
@@ -140,6 +140,11 @@ fn link_asset_to_log(project_path: String, log_id: String, asset_id: String) -> 
 #[tauri::command]
 fn list_log_assets(project_path: String, log_id: String) -> Result<Vec<daily_logs::LinkedAsset>, String> {
     daily_logs::list_log_assets(std::path::Path::new(&project_path), &log_id)
+}
+
+#[tauri::command]
+fn list_asset_logs(project_path: String, asset_id: String) -> Result<Vec<daily_logs::DailyLog>, String> {
+    daily_logs::list_asset_logs(std::path::Path::new(&project_path), &asset_id)
 }
 
 #[tauri::command]
