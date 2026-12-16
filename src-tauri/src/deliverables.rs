@@ -1,0 +1,102 @@
+use rusqlite::{params,Connection};
+use serde::Serialize;
+use sha2::{Digest,Sha256};
+use std::path::{Path,PathBuf};
+use std::time::{SystemTime,UNIX_EPOCH};
+
+#[derive(Debug,Serialize)]
+pub struct Deliverable{
+ pub id:String,pub title:String,pub status:String,pub relative_path:String,pub description:String,
+ pub version_number:i64,pub sha256:String,pub size_bytes:i64,pub updated_at:String,
+}
+#[derive(Debug,Serialize)]
+pub struct DeliverableVersion{
+ pub id:String,pub deliverable_id:String,pub version_number:i64,pub sha256:String,
+ pub snapshot_path:String,pub size_bytes:i64,pub change_note:Option<String>,pub created_at:String,
+}
+fn id(prefix:&str)->String{let n=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();format!("{prefix}-{n:x}")}
+fn safe_name(value:&str)->String{let s:String=value.chars().filter(|c|!c.is_control()&&!matches!(c,'/'|'\\'|':'|'*'|'?'|'"'|'<'|'>'|'|')).collect();let s=s.trim().trim_matches('.');let v:String=s.chars().take(120).collect();if v.is_empty(){"成果文件".into()}else{v}}
+fn hash(bytes:&[u8])->String{format!("{:x}",Sha256::digest(bytes))}
+fn open_db(project:&Path)->Result<(PathBuf,Connection),String>{
+ if !project.is_absolute(){return Err("项目路径必须是绝对路径".into())}
+ let root=project.canonicalize().map_err(|e|format!("无法访问项目目录：{e}"))?;
+ let db_path=root.join(".audit").join("project.db");
+ if !db_path.is_file(){return Err("该目录不是有效的审计项目".into())}
+ let db=Connection::open(&db_path).map_err(|e|format!("无法打开项目数据库：{e}"))?;
+ db.pragma_update(None,"foreign_keys","ON").map_err(|e|format!("无法启用数据库约束：{e}"))?;
+ db.execute_batch("CREATE TABLE IF NOT EXISTS deliverable_versions (id TEXT PRIMARY KEY, deliverable_id TEXT NOT NULL REFERENCES deliverables(id) ON DELETE CASCADE, version_number INTEGER NOT NULL CHECK(version_number>0), sha256 TEXT NOT NULL, snapshot_path TEXT NOT NULL, size_bytes INTEGER NOT NULL CHECK(size_bytes>=0), change_note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(deliverable_id,version_number)); CREATE INDEX IF NOT EXISTS idx_deliverable_versions_item ON deliverable_versions(deliverable_id,version_number DESC); INSERT OR IGNORE INTO schema_migrations(version) VALUES (2);")
+  .map_err(|e|format!("升级项目成果版本表失败：{e}"))?;
+ Ok((root,db))
+}
+pub fn list(project:&Path)->Result<Vec<Deliverable>,String>{
+ let (_root,db)=open_db(project)?;
+ let mut stmt=db.prepare("SELECT d.id,d.title,d.status,d.relative_path,d.description,COALESCE(v.version_number,0),COALESCE(v.sha256,''),COALESCE(v.size_bytes,0),d.updated_at FROM deliverables d LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id AND v.version_number=(SELECT MAX(x.version_number) FROM deliverable_versions x WHERE x.deliverable_id=d.id) ORDER BY d.updated_at DESC")
+  .map_err(|e|format!("准备项目成果列表失败：{e}"))?;
+ let rows=stmt.query_map([],|r|Ok(Deliverable{id:r.get(0)?,title:r.get(1)?,status:r.get(2)?,relative_path:r.get(3)?,description:r.get(4)?,version_number:r.get(5)?,sha256:r.get(6)?,size_bytes:r.get(7)?,updated_at:r.get(8)?}))
+  .map_err(|e|format!("查询项目成果失败：{e}"))?;
+ rows.collect::<Result<Vec<_>,_>>().map_err(|e|format!("读取项目成果失败：{e}"))
+}
+pub fn versions(project:&Path,deliverable_id:&str)->Result<Vec<DeliverableVersion>,String>{
+ let (_root,db)=open_db(project)?;
+ let mut stmt=db.prepare("SELECT id,deliverable_id,version_number,sha256,snapshot_path,size_bytes,change_note,created_at FROM deliverable_versions WHERE deliverable_id=?1 ORDER BY version_number DESC")
+  .map_err(|e|format!("准备成果版本查询失败：{e}"))?;
+ let rows=stmt.query_map(params![deliverable_id],|r|Ok(DeliverableVersion{id:r.get(0)?,deliverable_id:r.get(1)?,version_number:r.get(2)?,sha256:r.get(3)?,snapshot_path:r.get(4)?,size_bytes:r.get(5)?,change_note:r.get(6)?,created_at:r.get(7)?}))
+  .map_err(|e|format!("查询成果版本失败：{e}"))?;
+ rows.collect::<Result<Vec<_>,_>>().map_err(|e|format!("读取成果版本失败：{e}"))
+}
+pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,description:&str,source_path:&Path,change_note:Option<&str>)->Result<Deliverable,String>{
+ let title=title.trim();
+ if title.is_empty(){return Err("成果名称不能为空".into())}
+ if !matches!(status,"draft"|"review"|"final"|"archived"){return Err("成果状态无效".into())}
+ let source=source_path.canonicalize().map_err(|e|format!("无法读取成果文件：{e}"))?;
+ if !source.is_file(){return Err("成果来源必须是普通文件".into())}
+ let meta=std::fs::metadata(&source).map_err(|e|format!("读取成果文件信息失败：{e}"))?;
+ if meta.len()>200*1024*1024{return Err("单个成果文件不能超过 200 MB".into())}
+ let bytes=std::fs::read(&source).map_err(|e|format!("读取成果文件失败：{e}"))?;
+ let digest=hash(&bytes);let size=bytes.len() as i64;
+ let (root,db)=open_db(project)?;
+ let item_id=id_value.filter(|v|!v.trim().is_empty()).map(str::to_string).unwrap_or_else(||id("del"));
+ let exists:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM deliverables WHERE id=?1)",params![item_id],|r|r.get(0))
+  .map_err(|e|format!("查询成果记录失败：{e}"))?;
+ let version:i64=db.query_row("SELECT COALESCE(MAX(version_number),0)+1 FROM deliverable_versions WHERE deliverable_id=?1",params![item_id],|r|r.get(0))
+  .map_err(|e|format!("读取成果版本号失败：{e}"))?;
+ let relative=if exists{
+  db.query_row("SELECT relative_path FROM deliverables WHERE id=?1",params![item_id],|r|r.get::<_,String>(0))
+   .map_err(|e|format!("读取成果存储路径失败：{e}"))?
+ }else{
+  let name=source.file_name().and_then(|v|v.to_str()).unwrap_or("成果文件");
+  format!("05_项目成果/{}_{}",item_id,safe_name(name))
+ };
+ let destination=root.join(&relative);
+ let snapshot_relative=format!(".audit/versions/deliverables/{}/v{}",item_id,version);
+ let snapshot=root.join(&snapshot_relative);
+ let previous:Option<String>=if exists{db.query_row("SELECT snapshot_path FROM deliverable_versions WHERE deliverable_id=?1 ORDER BY version_number DESC LIMIT 1",params![item_id],|r|r.get(0)).ok()}else{None};
+ std::fs::create_dir_all(destination.parent().ok_or("成果文件路径无效")?).map_err(|e|format!("创建成果目录失败：{e}"))?;
+ std::fs::create_dir_all(snapshot.parent().ok_or("成果快照路径无效")?).map_err(|e|format!("创建成果版本目录失败：{e}"))?;
+ let temp=destination.with_file_name(format!(".{}.{}.tmp",item_id,version));
+ std::fs::write(&temp,&bytes).map_err(|e|format!("写入成果临时文件失败：{e}"))?;
+ if let Err(e)=std::fs::write(&snapshot,&bytes){let _=std::fs::remove_file(&temp);return Err(format!("保存成果版本快照失败：{e}"))}
+ if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);return Err(format!("更新项目成果文件失败：{e}"))}
+ let _=std::fs::remove_file(&temp);
+ let tx=db.unchecked_transaction().map_err(|e|format!("启动成果保存事务失败：{e}"))?;
+ let result=(||->Result<(),String>{
+  if exists{tx.execute("UPDATE deliverables SET title=?1,status=?2,description=?3,updated_at=CURRENT_TIMESTAMP WHERE id=?4",params![title,status,description,item_id]).map_err(|e|format!("更新成果信息失败：{e}"))?}
+  else{tx.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES (?1,?2,?3,?4,?5)",params![item_id,title,status,relative,description]).map_err(|e|format!("登记成果信息失败：{e}"))?}
+  tx.execute("INSERT INTO deliverable_versions(id,deliverable_id,version_number,sha256,snapshot_path,size_bytes,change_note) VALUES (?1,?2,?3,?4,?5,?6,?7)",params![id("delv"),item_id,version,digest,snapshot_relative,size,change_note]).map_err(|e|format!("登记成果版本失败：{e}"))?;
+  tx.commit().map_err(|e|format!("提交成果保存事务失败：{e}"))?;Ok(())
+ })();
+ if let Err(e)=result{
+  let _=std::fs::remove_file(&snapshot);
+  if exists{if let Some(old)=previous{let _=std::fs::copy(root.join(old),&destination);}}else{let _=std::fs::remove_file(&destination);}
+  return Err(e)
+ }
+ list(project)?.into_iter().find(|v|v.id==item_id).ok_or_else(||"成果已保存但读取记录失败".into())
+}
+pub fn restore(project:&Path,deliverable_id:&str,version_id:&str)->Result<Deliverable,String>{
+ let (root,db)=open_db(project)?;
+ let (title,status,description,relative):(String,String,String,String)=db.query_row("SELECT title,status,description,relative_path FROM deliverables WHERE id=?1",params![deliverable_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))
+  .map_err(|e|format!("读取成果信息失败：{e}"))?;
+ let snapshot:String=db.query_row("SELECT snapshot_path FROM deliverable_versions WHERE id=?1 AND deliverable_id=?2",params![version_id,deliverable_id],|r|r.get(0))
+  .map_err(|e|format!("找不到指定的成果历史版本：{e}"))?;
+ save(project,Some(deliverable_id),&title,&status,&description,&root.join(snapshot),Some("恢复历史版本，生成新版本记录"))
+}
