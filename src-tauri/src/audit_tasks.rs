@@ -58,7 +58,7 @@ fn valid_date(value: &str) -> bool {
 
 fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
     // Ensure legacy v2/v3 migrations run before adding task-management schema v4.
-    let _ = crate::evidence_links::list_links(project)?;
+    crate::evidence_links::ensure_legacy_schema(project)?;
     if !project.is_absolute() { return Err("项目路径必须是绝对路径".into()); }
     let root = project.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
     let db_path = root.join(".audit/project.db");
