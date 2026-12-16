@@ -38,9 +38,12 @@ fn write_export(output: &Path, content: &str) -> Result<(), String> {
 }
 
 fn csv_cell(value: &str) -> String {
-    if value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r') {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else { value.to_string() }
+    let formula_like = value.trim_start().chars().next()
+        .is_some_and(|c| matches!(c, '=' | '+' | '-' | '@'));
+    let safe = if formula_like { format!("'{}", value) } else { value.to_string() };
+    if safe.contains(',') || safe.contains('"') || safe.contains('\n') || safe.contains('\r') {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else { safe }
 }
 
 pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
@@ -171,6 +174,13 @@ mod tests {
         assert!(csv.contains("SQL运行结果附件"));
         assert!(csv.contains("项目成果"));
         assert!(csv.contains(&asset.sha256));
+    }
+
+    #[test]
+    fn csv_export_neutralizes_spreadsheet_formulas() {
+        assert_eq!(csv_cell("=HYPERLINK(\"https://example.invalid\")"), "'=HYPERLINK(\"https://example.invalid\")");
+        assert_eq!(csv_cell("  +1+1"), "'  +1+1");
+        assert_eq!(csv_cell("normal,value"), "\"normal,value\"");
     }
 
     #[test]
