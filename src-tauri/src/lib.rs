@@ -30,7 +30,7 @@ pub fn run() {
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
             get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
             create_project_backup, restore_project_backup,
-            list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
+            get_audit_task_summary, list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
         ])
         .run(tauri::generate_context!())
@@ -287,6 +287,11 @@ fn restore_project_backup(backup_path: String, destination_parent: String) -> Re
         std::path::Path::new(&backup_path),
         std::path::Path::new(&destination_parent),
     )
+}
+
+#[tauri::command]
+fn get_audit_task_summary(project_path: String) -> Result<audit_tasks::TaskSummary, String> {
+    audit_tasks::task_summary(std::path::Path::new(&project_path))
 }
 
 #[tauri::command]
