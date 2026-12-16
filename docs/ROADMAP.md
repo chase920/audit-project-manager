@@ -114,3 +114,10 @@
 - Dashboard statistics (overdue, due-soon, unassigned, and missing-evidence indicators), recent activity, cross-module search, Markdown summary, CSV task register, and evidence register include task records.
 - Migrations v4/v5 are forward-only and initialized on demand; they first ensure prior deliverable/evidence-link migrations are applied, then install SQLite triggers that reject updates/deletes to task event history.
 - Tests cover create/update/history, append-only history guards, completion guard, field validation, case-insensitive unique codes, evidence linking, v3-to-v5 migration, deadline metrics, CSV formula neutralization, evidence-register export, and backup/restore preservation (pending execution in CI).
+
+
+## PDF preview implementation
+- A Tauri command reads only PDF files inside the selected project root; absolute paths, traversal, symlinks, non-PDF extensions, empty files, and files over 50 MB are rejected.
+- PDF bytes are returned to the frontend for local PDF.js rendering; no upload, remote viewer, or external service is used.
+- The modal supports page navigation and zoom, disables annotations, and closes on project switch. Password-protected PDFs are reported as unsupported.
+- Unit tests cover valid project-relative PDF reads, traversal/absolute paths, invalid file content, empty files, and the size limit. Actual Windows CI and Windows 10 preview verification remain pending.
