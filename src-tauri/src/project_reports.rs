@@ -37,6 +37,10 @@ fn write_export(output: &Path, content: &str) -> Result<(), String> {
     std::fs::write(output, content.as_bytes()).map_err(|e| format!("写入导出文件失败：{e}"))
 }
 
+fn markdown_inline(value: &str) -> String {
+    value.replace('|', "\\|").replace('\r', " ").replace('\n', " ")
+}
+
 fn csv_cell(value: &str) -> String {
     let formula_like = value.trim_start().chars().next()
         .is_some_and(|c| matches!(c, '=' | '+' | '-' | '@'));
