@@ -4,7 +4,7 @@
 - [x] Create private repository
 - [x] Establish develop branch
 - [x] Define product principles and architecture
-- [x] Add workspace scaffold and CI workflow (execution pending)
+- [x] Add workspace scaffold and release workflow
 - [ ] Add contribution guidance
 
 ## Milestone 1 — Windows desktop shell
@@ -12,8 +12,6 @@
 - [x] Apple-inspired responsive workspace shell (initial shell)
 - [x] Light / dark / graphite themes
 - [ ] Project create, open, switch (real filesystem-backed implementation)
-- [ ] Windows 10 CI build and installer artifact
-- [ ] Windows launch, upgrade, and basic usability regression
 
 ## Milestone 2 — Project storage foundation
 - [ ] SQLite schema and migrations
@@ -43,13 +41,21 @@
 - [ ] File map visualization
 - [ ] Search and indexing
 
-## Milestone 5 — Windows release hardening
+## Milestone 5 — Windows feature completion and release readiness
 - [ ] PDF / DOCX / XLSX preview
 - [ ] OFD and 7z compatibility evaluation on Windows
 - [ ] Backup / restore including SQL run history and attachments
-- [ ] Large project and malformed-file tests
+- [ ] Complete all planned core modules and freeze feature scope
+- [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
+- [ ] Resolve all CI/build blockers, including the missing Windows icon asset
+- [ ] Build Windows installer(s), verify artifacts, and test clean install/upgrade/launch
 - [ ] Windows release candidate and stable release
 
 ## Later platform phase — UOS
 - [ ] Evaluate UOS toolchain and dependencies after Windows stability
 - [ ] UOS build and compatibility validation
+
+## Build and test cadence
+- During feature development, prioritize implementation and focused module-level checks; do not package installers for every incremental change.
+- Run the full Windows packaging, integrated regression, installation, upgrade, and launch validation after all planned core modules are implemented and the feature scope is frozen.
+- The Windows release workflow is manual (workflow_dispatch) or release-tag driven; ordinary pushes to develop do not create installer artifacts.
