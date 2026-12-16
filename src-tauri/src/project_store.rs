@@ -57,7 +57,7 @@ CREATE TABLE asset_tags (
     PRIMARY KEY(asset_id, tag_id)
 );
 CREATE TABLE links (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY NOT NULL,
     source_type TEXT NOT NULL,
     source_id TEXT NOT NULL,
     target_type TEXT NOT NULL,
