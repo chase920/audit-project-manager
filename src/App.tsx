@@ -23,12 +23,30 @@ export default function App() {
   useEffect(() => { localStorage.setItem("apm-projects", JSON.stringify(projects)); }, [projects]);
   useEffect(() => { if (activeId) localStorage.setItem("apm-active-project", activeId); else localStorage.removeItem("apm-active-project"); }, [activeId]);
 
-  function createProject(event: React.FormEvent) {
+  async function chooseProjectPath() {
+    const selected = await open({ directory: true, multiple: false, title: "选择项目存放文件夹" });
+    if (typeof selected === "string") setProjectPath(selected);
+  }
+
+  async function createProject(event: React.FormEvent) {
     event.preventDefault();
     const name = projectName.trim();
-    if (!name) return;
-    const project = { id: crypto.randomUUID(), name, updated: new Date().toLocaleDateString("zh-CN") };
-    setProjects((items) => [project, ...items]); setActiveId(project.id); setProjectName(""); setShowCreate(false);
+    if (!name || !projectPath.trim() || creating) return;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const created = await invoke<CreatedProject>("create_project", { name, projectPath });
+      const project = { id: created.id, name: created.name, path: created.path, updated: new Date().toLocaleDateString("zh-CN") };
+      setProjects((items) => [project, ...items.filter((item) => item.id !== project.id)]);
+      setActiveId(project.id);
+      setProjectName("");
+      setProjectPath("");
+      setShowCreate(false);
+    } catch (error) {
+      setCreateError(String(error));
+    } finally {
+      setCreating(false);
+    }
   }
 
   return <div className="app-shell">
