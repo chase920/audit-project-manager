@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -118,6 +118,25 @@ pub fn list_log_assets(project_path: &Path, log_id: &str) -> Result<Vec<LinkedAs
         id: row.get(0)?, name: row.get(1)?, relative_path: row.get(2)?, sha256: row.get(3)?,
     })).map_err(|e| format!("无法读取日志关联资料：{e}"))?;
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取日志关联资料失败：{e}"))
+}
+
+pub fn list_asset_logs(project_path: &Path, asset_id: &str) -> Result<Vec<DailyLog>, String> {
+    let db = open_project_db(project_path)?;
+    let mut stmt = db.prepare(
+        "SELECT d.id, d.log_date, d.title, d.content, d.created_at, d.updated_at
+         FROM links l JOIN daily_logs d ON l.target_type='daily_log' AND d.id=l.target_id
+         WHERE l.source_type='asset' AND l.source_id=?1 AND l.relation='evidence'
+         UNION
+         SELECT d.id, d.log_date, d.title, d.content, d.created_at, d.updated_at
+         FROM links l JOIN daily_logs d ON l.source_type='daily_log' AND d.id=l.source_id
+         WHERE l.target_type='asset' AND l.target_id=?1 AND l.relation='evidence'
+         ORDER BY log_date DESC"
+    ).map_err(|e| format!("无法准备资料关联日志查询：{e}"))?;
+    let rows = stmt.query_map(params![asset_id], |row| Ok(DailyLog {
+        id: row.get(0)?, log_date: row.get(1)?, title: row.get(2)?,
+        content: row.get(3)?, created_at: row.get(4)?, updated_at: row.get(5)?,
+    })).map_err(|e| format!("无法读取资料关联日志：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取资料关联日志失败：{e}"))
 }
 
 pub fn unlink_asset_from_log(project_path: &Path, log_id: &str, asset_id: &str) -> Result<(), String> {
