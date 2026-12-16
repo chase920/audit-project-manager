@@ -407,6 +407,55 @@ mod tests {
     }
 
     #[test]
+    fn integrity_detects_tampered_snapshots_scripts_and_sql_run_artifacts() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "全量证据哈希测试").unwrap();
+
+        let asset_source = temp.path().join("asset.csv");
+        fs::write(&asset_source, b"asset source").unwrap();
+        let asset = asset_import::import_asset(&root, &asset_source, "public", None).unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        let asset_snapshot: String = db.query_row(
+            "SELECT snapshot_path FROM asset_versions WHERE asset_id=?1",
+            params![asset.id], |row| row.get(0)
+        ).unwrap();
+        fs::write(root.join(asset_snapshot), b"tampered asset snapshot").unwrap();
+
+        let deliverable_source = temp.path().join("report.docx");
+        fs::write(&deliverable_source, b"report source").unwrap();
+        let deliverable = crate::deliverables::save(
+            &root, None, "成果报告", "draft", "", &deliverable_source, None
+        ).unwrap();
+        let deliverable_snapshot = crate::deliverables::versions(&root, &deliverable.id)
+            .unwrap().remove(0).snapshot_path;
+        fs::write(root.join(deliverable_snapshot), b"tampered deliverable snapshot").unwrap();
+
+        let script = crate::sql_scripts::save_script(
+            &root, None, "核对脚本", None, None, "测试", "[]", "SELECT 1", None
+        ).unwrap();
+        let version_id = script.current_version_id.unwrap();
+        let run = crate::sql_scripts::record_external_run(
+            &root, &script.id, &version_id, None, None, "外部系统", Some("success"),
+            None, None, "测试运行"
+        ).unwrap();
+        let artifact_source = temp.path().join("result.csv");
+        fs::write(&artifact_source, b"result").unwrap();
+        let artifact = crate::sql_scripts::add_run_artifact(&root, &run.id, &artifact_source).unwrap();
+        fs::write(root.join(&artifact.relative_path), b"tampered artifact").unwrap();
+        db.execute(
+            "UPDATE sql_script_versions SET content='SELECT 2' WHERE id=?1",
+            params![version_id]
+        ).unwrap();
+
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.asset_snapshot_hash_mismatch_count, 1);
+        assert_eq!(report.deliverable_snapshot_hash_mismatch_count, 1);
+        assert_eq!(report.sql_script_hash_mismatch_count, 1);
+        assert_eq!(report.sql_artifact_hash_mismatch_count, 1);
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
         assert!(search(Path::new("/not/a/project"), "x", None).is_err());
         assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
