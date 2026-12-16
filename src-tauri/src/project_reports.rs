@@ -168,6 +168,38 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
     Ok(format!("已导出证据清单，共 {} 条证据记录（{} 字节）", records.len(), csv.len()))
 }
 
+pub fn export_audit_task_register(project: &Path, output: &Path) -> Result<String, String> {
+    crate::audit_tasks::ensure_schema(project)?;
+    let (root, db) = open_db(project)?;
+    validate_output(&root, output, "csv")?;
+    let mut stmt = db.prepare(
+        "SELECT t.code,t.title,t.category,t.owner,t.priority,t.status,
+                COALESCE(t.planned_start,''),COALESCE(t.planned_end,''),
+                t.description,t.conclusion,
+                CAST((SELECT COUNT(*) FROM audit_task_evidence e WHERE e.task_id=t.id) AS TEXT),
+                t.created_at,t.updated_at
+         FROM audit_tasks t
+         ORDER BY CASE t.status WHEN 'blocked' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'planned' THEN 2 ELSE 3 END,
+                  t.planned_end IS NULL,t.planned_end,t.code COLLATE NOCASE"
+    ).map_err(|e| format!("准备审计任务清单导出失败：{e}"))?;
+    let rows = stmt.query_map([], |row| Ok(vec![
+        row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,String>(2)?,
+        row.get::<_,String>(3)?, row.get::<_,String>(4)?, row.get::<_,String>(5)?,
+        row.get::<_,String>(6)?, row.get::<_,String>(7)?, row.get::<_,String>(8)?,
+        row.get::<_,String>(9)?, row.get::<_,String>(10)?, row.get::<_,String>(11)?,
+        row.get::<_,String>(12)?,
+    ])).map_err(|e| format!("查询审计任务清单失败：{e}"))?;
+    let records = rows.collect::<Result<Vec<_>,_>>()
+        .map_err(|e| format!("读取审计任务清单失败：{e}"))?;
+    let mut csv = String::from("\\u{FEFF}任务编号,任务名称,任务类别,责任人,优先级,状态,计划开始日期,计划完成日期,工作内容,检查结论,关联证据数量,创建时间,更新时间\\r\\n");
+    for record in &records {
+        csv.push_str(&record.iter().map(|value| csv_cell(value)).collect::<Vec<_>>().join(","));
+        csv.push_str("\\r\\n");
+    }
+    write_export(output, &csv)?;
+    Ok(format!("已导出审计任务清单，共 {} 项任务（{} 字节）", records.len(), csv.len()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,6 +265,26 @@ mod tests {
         assert_eq!(csv_cell("=HYPERLINK(\"https://example.invalid\")"), "'=HYPERLINK(\"https://example.invalid\")");
         assert_eq!(csv_cell("  +1+1"), "'  +1+1");
         assert_eq!(csv_cell("normal,value"), "\"normal,value\"");
+    }
+
+    #[test]
+    fn exports_audit_task_register_and_neutralizes_formulas() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("project");
+        project_store::create_project(&root,"审计任务清单导出测试").unwrap();
+        crate::audit_tasks::save_task(
+            &root,None,"AUD-CSV-01","=HYPERLINK(\\\"https://example.invalid\\\")",
+            "数据质量","@负责人","high",None,Some("2099-12-31"),
+            "核对源系统与报表","已形成检查结论"
+        ).unwrap();
+        let output=temp.path().join("audit-tasks.csv");
+        let message=export_audit_task_register(&root,&output).unwrap();
+        let csv=fs::read_to_string(output).unwrap();
+        assert!(message.contains("1 项任务"));
+        assert!(csv.contains("任务编号,任务名称,任务类别"));
+        assert!(csv.contains("'=HYPERLINK"));
+        assert!(csv.contains("'@负责人"));
+        assert!(csv.contains("已形成检查结论"));
     }
 
     #[test]
