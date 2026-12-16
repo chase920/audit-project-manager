@@ -4,13 +4,13 @@
 - [x] Create private repository
 - [x] Establish develop branch
 - [x] Define product principles and architecture
-- [ ] Add workspace scaffold and CI
+- [x] Add workspace scaffold and CI workflow (execution pending)
 - [ ] Add contribution guidance
 
 ## Milestone 1 — Desktop shell
-- [ ] Tauri 2 + React + TypeScript scaffold
-- [ ] Apple-inspired responsive workspace shell
-- [ ] Light / dark / graphite themes
+- [x] Tauri 2 + React + TypeScript scaffold
+- [x] Apple-inspired responsive workspace shell (initial shell)
+- [x] Light / dark / graphite themes
 - [ ] Project create, open, switch
 - [ ] Windows 10 build artifact
 
