@@ -2,12 +2,13 @@ mod project_store;
 mod project_open;
 mod asset_import;
 mod asset_versions;
+mod daily_logs;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets, list_asset_versions, update_asset, restore_asset_version])
+        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets, list_asset_versions, update_asset, restore_asset_version, list_daily_logs, save_daily_log, link_asset_to_log, list_log_assets, unlink_asset_from_log])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
@@ -107,6 +108,43 @@ fn search_assets(project_path: String, query: String) -> Result<Vec<asset_import
 fn list_asset_versions(project_path: String, asset_id: String) -> Result<Vec<asset_versions::AssetVersion>, String> {
     let project = std::path::PathBuf::from(project_path);
     asset_versions::list_asset_versions(&project, &asset_id)
+}
+
+#[tauri::command]
+fn list_daily_logs(project_path: String) -> Result<Vec<daily_logs::DailyLog>, String> {
+    daily_logs::list_daily_logs(std::path::Path::new(&project_path))
+}
+
+#[tauri::command]
+fn save_daily_log(
+    project_path: String,
+    id: Option<String>,
+    log_date: String,
+    title: String,
+    content: String,
+) -> Result<daily_logs::DailyLog, String> {
+    daily_logs::save_daily_log(
+        std::path::Path::new(&project_path),
+        id.as_deref(),
+        &log_date,
+        &title,
+        &content,
+    )
+}
+
+#[tauri::command]
+fn link_asset_to_log(project_path: String, log_id: String, asset_id: String) -> Result<(), String> {
+    daily_logs::link_asset_to_log(std::path::Path::new(&project_path), &log_id, &asset_id)
+}
+
+#[tauri::command]
+fn list_log_assets(project_path: String, log_id: String) -> Result<Vec<daily_logs::LinkedAsset>, String> {
+    daily_logs::list_log_assets(std::path::Path::new(&project_path), &log_id)
+}
+
+#[tauri::command]
+fn unlink_asset_from_log(project_path: String, log_id: String, asset_id: String) -> Result<(), String> {
+    daily_logs::unlink_asset_from_log(std::path::Path::new(&project_path), &log_id, &asset_id)
 }
 
 #[tauri::command]
