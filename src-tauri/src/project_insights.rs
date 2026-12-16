@@ -208,6 +208,10 @@ mod tests {
             assert!(results.iter().any(|r| r.entity_type == kind), "missing search category: {kind}");
         }
         assert!(results.iter().any(|r| r.entity_type == "asset" && r.id == asset.id));
+        let activity = recent_activity(&root, 3).unwrap();
+        assert_eq!(activity.len(), 3);
+        assert!(activity.iter().any(|item| item.entity_type == "anomaly"));
+        assert_eq!(recent_activity(&root, 0).unwrap().len(), 1);
     }
 
     #[test]
