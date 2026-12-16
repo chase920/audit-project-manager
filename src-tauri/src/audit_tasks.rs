@@ -190,6 +190,7 @@ pub fn save_task(project: &Path, id: Option<&str>, code: &str, title: &str, cate
 pub fn change_status(project: &Path, id: &str, status: &str, note: &str) -> Result<(),String> {
     if !matches!(status,"planned"|"in_progress"|"blocked"|"completed"|"cancelled") { return Err("任务状态无效".into()); }
     if id.is_empty() || id.len()>128 || !id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_') { return Err("任务标识格式无效".into()); }
+    if note.trim().is_empty() { return Err("状态变更说明不能为空".into()); }
     if note.chars().count()>2000 { return Err("状态变更说明不能超过2000个字符".into()); }
     let (_root,db)=open_db(project)?;
     let old: String=db.query_row("SELECT status FROM audit_tasks WHERE id=?1",params![id],|r|r.get(0))
