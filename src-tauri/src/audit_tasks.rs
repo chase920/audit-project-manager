@@ -67,7 +67,7 @@ fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
     db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
     let version: i64 = db.query_row("SELECT COALESCE(MAX(version),0) FROM schema_migrations", [], |r| r.get(0))
         .map_err(|e| format!("读取项目数据库版本失败：{e}"))?;
-    if version > 4 { return Err(format!("暂不支持该审计任务数据库版本：{version}")); }
+    if version > 5 { return Err(format!("暂不支持该审计任务数据库版本：{version}")); }
     if version < 4 {
         let tx = db.unchecked_transaction().map_err(|e| format!("启动审计任务迁移失败：{e}"))?;
         tx.execute_batch(
@@ -110,6 +110,23 @@ fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
              INSERT OR IGNORE INTO schema_migrations(version) VALUES (4);"
         ).map_err(|e| format!("升级审计任务结构失败：{e}"))?;
         tx.commit().map_err(|e| format!("提交审计任务迁移失败：{e}"))?;
+    }
+    if version < 5 {
+        let tx = db.unchecked_transaction().map_err(|e| format!("启动任务历史保护迁移失败：{e}"))?;
+        tx.execute_batch(
+            "CREATE TRIGGER IF NOT EXISTS audit_task_events_no_update
+             BEFORE UPDATE ON audit_task_events
+             BEGIN
+                SELECT RAISE(ABORT, '审计任务历史仅允许追加，不允许修改');
+             END;
+             CREATE TRIGGER IF NOT EXISTS audit_task_events_no_delete
+             BEFORE DELETE ON audit_task_events
+             BEGIN
+                SELECT RAISE(ABORT, '审计任务历史仅允许追加，不允许删除');
+             END;
+             INSERT OR IGNORE INTO schema_migrations(version) VALUES (5);"
+        ).map_err(|e| format!("启用任务历史只追加保护失败：{e}"))?;
+        tx.commit().map_err(|e| format!("提交任务历史保护迁移失败：{e}"))?;
     }
     Ok((root, db))
 }
@@ -278,6 +295,23 @@ mod tests {
         assert!(change_status(&root,&task.id,"in_progress",&"说".repeat(2001)).unwrap_err().contains("2000"));
         change_status(&root,&task.id,"in_progress","已开始核查").unwrap();
         assert_eq!(list_events(&root,&task.id).unwrap().len(),2);
+    }
+
+    #[test]
+    fn task_event_history_rejects_updates_and_deletes() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("append-only-history");
+        project_store::create_project(&root,"历史只追加测试").unwrap();
+        let task=save_task(&root,None,"AUD-HIST-01","历史保护任务","核查","负责人","normal",None,None,"","").unwrap();
+        let db=Connection::open(root.join(".audit/project.db")).unwrap();
+        let update=db.execute("UPDATE audit_task_events SET note='被篡改' WHERE task_id=?1",params![task.id]);
+        assert!(update.is_err());
+        let delete=db.execute("DELETE FROM audit_task_events WHERE task_id=?1",params![task.id]);
+        assert!(delete.is_err());
+        let count:i64=db.query_row("SELECT COUNT(*) FROM audit_task_events WHERE task_id=?1",params![task.id],|r|r.get(0)).unwrap();
+        let version:i64=db.query_row("SELECT MAX(version) FROM schema_migrations",[],|r|r.get(0)).unwrap();
+        assert_eq!(count,1);
+        assert_eq!(version,5);
     }
 
     #[test]
