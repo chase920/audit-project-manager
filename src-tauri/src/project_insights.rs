@@ -224,6 +224,8 @@ fn count_sql_script_hash_mismatches(db: &Connection) -> Result<i64, String> {
 }
 
 pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
+    // Ensure legacy projects have the v2 deliverable-version table before checking snapshots.
+    let _ = crate::deliverables::list(project)?;
     let (root, db) = open_db(project)?;
     let database_status: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))
         .map_err(|e| format!("数据库完整性检查失败：{e}"))?;
