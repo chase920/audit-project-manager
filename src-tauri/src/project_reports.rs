@@ -191,10 +191,10 @@ pub fn export_audit_task_register(project: &Path, output: &Path) -> Result<Strin
     ])).map_err(|e| format!("查询审计任务清单失败：{e}"))?;
     let records = rows.collect::<Result<Vec<_>,_>>()
         .map_err(|e| format!("读取审计任务清单失败：{e}"))?;
-    let mut csv = String::from("\\u{FEFF}任务编号,任务名称,任务类别,责任人,优先级,状态,计划开始日期,计划完成日期,工作内容,检查结论,关联证据数量,创建时间,更新时间\\r\\n");
+    let mut csv = String::from("\u{FEFF}任务编号,任务名称,任务类别,责任人,优先级,状态,计划开始日期,计划完成日期,工作内容,检查结论,关联证据数量,创建时间,更新时间\r\n");
     for record in &records {
         csv.push_str(&record.iter().map(|value| csv_cell(value)).collect::<Vec<_>>().join(","));
-        csv.push_str("\\r\\n");
+        csv.push_str("\r\n");
     }
     write_export(output, &csv)?;
     Ok(format!("已导出审计任务清单，共 {} 项任务（{} 字节）", records.len(), csv.len()))
