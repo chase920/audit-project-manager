@@ -30,7 +30,7 @@ fn open_db(project:&Path)->Result<(PathBuf,Connection),String>{
 }
 pub fn list(project:&Path)->Result<Vec<Deliverable>,String>{
  let (_root,db)=open_db(project)?;
- let mut stmt=db.prepare("SELECT d.id,d.title,d.status,d.relative_path,d.description,COALESCE(v.version_number,0),COALESCE(v.sha256,''),COALESCE(v.size_bytes,0),d.updated_at FROM deliverables d LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id AND v.version_number=(SELECT MAX(x.version_number) FROM deliverable_versions x WHERE x.deliverable_id=d.id) ORDER BY d.updated_at DESC")
+ let mut stmt=db.prepare("SELECT d.id,d.title,d.status,COALESCE(d.relative_path,''),d.description,COALESCE(v.version_number,0),COALESCE(v.sha256,''),COALESCE(v.size_bytes,0),d.updated_at FROM deliverables d LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id AND v.version_number=(SELECT MAX(x.version_number) FROM deliverable_versions x WHERE x.deliverable_id=d.id) ORDER BY d.updated_at DESC")
   .map_err(|e|format!("准备项目成果列表失败：{e}"))?;
  let rows=stmt.query_map([],|r|Ok(Deliverable{id:r.get(0)?,title:r.get(1)?,status:r.get(2)?,relative_path:r.get(3)?,description:r.get(4)?,version_number:r.get(5)?,sha256:r.get(6)?,size_bytes:r.get(7)?,updated_at:r.get(8)?}))
   .map_err(|e|format!("查询项目成果失败：{e}"))?;
@@ -78,7 +78,15 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
  if let Err(e)=std::fs::write(&snapshot,&bytes){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);return Err(format!("保存成果版本快照失败：{e}"))}
  if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);if exists{if let Some(old)=previous.as_ref(){let _=std::fs::copy(root.join(old),&destination);}}else{let _=std::fs::remove_file(&destination);}return Err(format!("更新项目成果文件失败：{e}"))}
  let _=std::fs::remove_file(&temp);
- let tx=db.unchecked_transaction().map_err(|e|format!("启动成果保存事务失败：{e}"))?;
+ let tx=match db.unchecked_transaction(){
+  Ok(tx)=>tx,
+  Err(e)=>{
+   if exists{if let Some(old)=previous.as_ref(){let _=std::fs::copy(root.join(old),&destination);}}
+   else{let _=std::fs::remove_file(&destination);}
+   let _=std::fs::remove_file(&snapshot);
+   return Err(format!("启动成果保存事务失败：{e}"));
+  }
+ };
  let result=(||->Result<(),String>{
   if exists{tx.execute("UPDATE deliverables SET title=?1,status=?2,description=?3,updated_at=CURRENT_TIMESTAMP WHERE id=?4",params![title,status,description,item_id]).map_err(|e|format!("更新成果信息失败：{e}"))?;}
   else{tx.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES (?1,?2,?3,?4,?5)",params![item_id,title,status,relative,description]).map_err(|e|format!("登记成果信息失败：{e}"))?;}
@@ -96,9 +104,19 @@ pub fn restore(project:&Path,deliverable_id:&str,version_id:&str)->Result<Delive
  let (root,db)=open_db(project)?;
  let (title,status,description):(String,String,String)=db.query_row("SELECT title,status,description FROM deliverables WHERE id=?1",params![deliverable_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))
   .map_err(|e|format!("读取成果信息失败：{e}"))?;
- let snapshot:String=db.query_row("SELECT snapshot_path FROM deliverable_versions WHERE id=?1 AND deliverable_id=?2",params![version_id,deliverable_id],|r|r.get(0))
+ let (snapshot,expected_hash):(String,String)=db.query_row("SELECT snapshot_path,sha256 FROM deliverable_versions WHERE id=?1 AND deliverable_id=?2",params![version_id,deliverable_id],|r|Ok((r.get(0)?,r.get(1)?)))
   .map_err(|e|format!("找不到指定的成果历史版本：{e}"))?;
- save(project,Some(deliverable_id),&title,&status,&description,&root.join(snapshot),Some("恢复历史版本，生成新版本记录"))
+ let relative=Path::new(&snapshot);
+ if relative.components().any(|part|!matches!(part,std::path::Component::Normal(_))){return Err("历史成果路径不安全，已拒绝恢复".into())}
+ let expected_prefix=Path::new(".audit").join("versions").join("deliverables").join(deliverable_id);
+ if !relative.starts_with(&expected_prefix){return Err("历史版本不在该成果的受控快照目录中".into())}
+ let versions_root=root.join(".audit").join("versions").join("deliverables").join(deliverable_id).canonicalize()
+  .map_err(|e|format!("历史成果目录不存在：{e}"))?;
+ let snapshot_path=root.join(relative).canonicalize().map_err(|e|format!("历史版本快照不可用：{e}"))?;
+ if !snapshot_path.is_file()||!snapshot_path.starts_with(&versions_root){return Err("历史版本快照路径校验失败".into())}
+ let bytes=std::fs::read(&snapshot_path).map_err(|e|format!("读取历史版本快照失败：{e}"))?;
+ if hash(&bytes)!=expected_hash{return Err("历史版本快照 SHA-256 校验失败，已拒绝恢复".into())}
+ save(project,Some(deliverable_id),&title,&status,&description,&snapshot_path,Some("恢复历史版本，生成新版本记录"))
 }
 
 #[cfg(test)]
