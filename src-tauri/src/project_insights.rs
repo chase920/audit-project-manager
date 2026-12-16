@@ -197,7 +197,7 @@ fn count_hash_mismatches(db: &Connection, root: &Path, table: &str) -> Result<i6
     if table == "deliverable_versions" || table == "deliverables" {
         let exists: bool = db.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-            params![table], |row| row.get(0)
+            params!["deliverable_versions"], |row| row.get(0)
         ).map_err(|e| format!("检查历史版本表是否存在失败：{e}"))?;
         if !exists { return Ok(0); }
     }
