@@ -6,7 +6,7 @@ mod asset_import;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets])
+        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
@@ -94,4 +94,10 @@ fn import_asset(
 fn list_assets(project_path: String) -> Result<Vec<asset_import::ImportedAsset>, String> {
     let project = std::path::PathBuf::from(project_path);
     asset_import::list_assets(&project)
+}
+
+#[tauri::command]
+fn search_assets(project_path: String, query: String) -> Result<Vec<asset_import::ImportedAsset>, String> {
+    let project = std::path::PathBuf::from(project_path);
+    asset_import::search_assets(&project, &query)
 }
