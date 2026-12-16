@@ -5,7 +5,8 @@ import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Co
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; path?: string };
-type CreatedProject = { id: string; name: string; path: string; database_path: string };\ntype AssetItem = { id: string; name: string; relative_path: string; sha256: string; size_bytes: number; version_number: number };
+type CreatedProject = { id: string; name: string; path: string; database_path: string };
+type AssetItem = { id: string; name: string; relative_path: string; sha256: string; size_bytes: number; version_number: number };
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("apm-theme") as Theme) || "light");
@@ -17,11 +18,17 @@ export default function App() {
   const [createError, setCreateError] = useState("");
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
+  const [assets, setAssets] = useState<AssetItem[]>([]);
+  const [assetBusy, setAssetBusy] = useState(false);
   const active = projects.find((p) => p.id === activeId);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("apm-theme", theme); }, [theme]);
   useEffect(() => { localStorage.setItem("apm-projects", JSON.stringify(projects)); }, [projects]);
-  useEffect(() => { if (activeId) localStorage.setItem("apm-active-project", activeId); else localStorage.removeItem("apm-active-project"); }, [activeId]);\n  useEffect(() => {\n    if (!active?.path) { setAssets([]); return; }\n    invoke<AssetItem[]>("list_assets", { projectPath: active.path }).then(setAssets).catch((error) => window.alert(`读取资料列表失败：${String(error)}`));\n  }, [active?.id, active?.path]);
+  useEffect(() => { if (activeId) localStorage.setItem("apm-active-project", activeId); else localStorage.removeItem("apm-active-project"); }, [activeId]);
+  useEffect(() => {
+    if (!active?.path) { setAssets([]); return; }
+    invoke<AssetItem[]>("list_assets", { projectPath: active.path }).then(setAssets).catch((error) => window.alert(`读取资料列表失败：${String(error)}`));
+  }, [active?.id, active?.path]);
 
   async function chooseProjectPath() {
     const selected = await open({ directory: true, multiple: false, title: "选择项目存放文件夹" });
