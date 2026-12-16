@@ -1,0 +1,123 @@
+import React, { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Activity, AlertTriangle, Archive, BookOpen, Braces, Database, FileSearch, FolderOpen, RefreshCw, Search, ShieldCheck } from "lucide-react";
+
+type Stats = {
+  asset_count: number; daily_log_count: number; open_anomaly_count: number;
+  in_progress_anomaly_count: number; resolved_anomaly_count: number;
+  sql_script_count: number; sql_run_count: number; deliverable_count: number;
+};
+type SearchResult = { id: string; entity_type: string; entity_label: string; title: string; snippet: string; updated_at: string };
+type Integrity = {
+  database_status: string; missing_asset_count: number; missing_deliverable_count: number;
+  orphan_link_count: number; checked_at: string; issues: string[];
+};
+const emptyStats: Stats = {
+  asset_count: 0, daily_log_count: 0, open_anomaly_count: 0, in_progress_anomaly_count: 0,
+  resolved_anomaly_count: 0, sql_script_count: 0, sql_run_count: 0, deliverable_count: 0,
+};
+
+export default function ProjectInsightsWorkspace({ projectPath }: { projectPath: string }) {
+  const [stats, setStats] = useState<Stats>(emptyStats);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [integrity, setIntegrity] = useState<Integrity | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+
+  async function refreshStats() {
+    setLoading(true);
+    setError("");
+    try {
+      setStats(await invoke<Stats>("get_project_stats", { projectPath }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void refreshStats(); }, [projectPath]);
+
+  async function runSearch(event: React.FormEvent) {
+    event.preventDefault();
+    if (query.trim().length < 2 || searching) return;
+    setSearching(true);
+    setSearchError("");
+    try {
+      setResults(await invoke<SearchResult[]>("search_project", { projectPath, query: query.trim() }));
+    } catch (e) {
+      setSearchError(String(e));
+      setResults([]);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function runIntegrityCheck() {
+    if (checking) return;
+    setChecking(true);
+    setError("");
+    try {
+      setIntegrity(await invoke<Integrity>("check_project_integrity", { projectPath }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const cards = [
+    { label: "项目资料", value: stats.asset_count, icon: FolderOpen },
+    { label: "检查日志", value: stats.daily_log_count, icon: BookOpen },
+    { label: "待核实疑点", value: stats.open_anomaly_count, icon: FileSearch },
+    { label: "整改中疑点", value: stats.in_progress_anomaly_count, icon: AlertTriangle },
+    { label: "SQL 脚本", value: stats.sql_script_count, icon: Braces },
+    { label: "外部运行留痕", value: stats.sql_run_count, icon: Activity },
+    { label: "项目成果", value: stats.deliverable_count, icon: Archive },
+    { label: "已解决/关闭", value: stats.resolved_anomaly_count, icon: ShieldCheck },
+  ];
+
+  return <section className="insights-workspace">
+    <div className="insights-heading">
+      <div><h2>项目驾驶舱</h2><p>集中查看审计项目进展，并检查资料与证据链完整性。</p></div>
+      <button className="outline-button" onClick={() => void refreshStats()} disabled={loading}><RefreshCw size={14} />{loading ? "刷新中…" : "刷新统计"}</button>
+    </div>
+    {error && <div className="insights-error" role="alert">{error}</div>}
+    <div className="insights-stat-grid">{cards.map(({ label, value, icon: Icon }) =>
+      <article className="insights-stat" key={label}><span><Icon size={15} />{label}</span><strong>{loading ? "…" : value}</strong></article>
+    )}</div>
+
+    <div className="insights-panels">
+      <section className="insights-panel">
+        <div className="insights-panel-heading"><div><Search size={16} /><h3>跨模块统一检索</h3></div><span>资料 · 日志 · 疑点 · SQL · 成果</span></div>
+        <form className="insights-search" onSubmit={runSearch}>
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入关键词，例如：RWA、跨境、账户…" maxLength={100} />
+          <button className="primary-button" type="submit" disabled={query.trim().length < 2 || searching}><Search size={14} />{searching ? "检索中…" : "检索"}</button>
+        </form>
+        {searchError && <p className="insights-error">{searchError}</p>}
+        {results.length > 0 ? <div className="insights-results">{results.map(item =>
+          <article className="insights-result" key={item.entity_type + item.id}>
+            <div><span>{item.entity_label}</span><b>{item.title}</b><small>{item.snippet || "暂无摘要"}</small></div>
+            <time>{item.updated_at}</time>
+          </article>
+        )}</div> : <div className="insights-hint">{query.trim().length >= 2 && !searching && !searchError ? "没有找到匹配记录。" : "一次检索项目内五类业务数据，最多展示 100 条结果。"}</div>}
+      </section>
+
+      <section className="insights-panel">
+        <div className="insights-panel-heading"><div><Database size={16} /><h3>项目完整性检查</h3></div><span>只读检查，不修改项目数据</span></div>
+        <p className="insights-check-desc">检查 SQLite 数据库状态、资料与成果文件是否存在，以及证据关联是否指向有效记录。</p>
+        <button className="outline-button" onClick={() => void runIntegrityCheck()} disabled={checking}><ShieldCheck size={14} />{checking ? "正在检查…" : "立即执行完整性检查"}</button>
+        {integrity && <div className="integrity-result">
+          <div className="integrity-summary"><b>{integrity.database_status === "ok" && integrity.issues.length === 0 ? "检查通过" : "发现需要关注的项目"}</b><small>检查时间标识：{integrity.checked_at}</small></div>
+          <div className="integrity-metrics"><span>数据库：{integrity.database_status}</span><span>缺失资料：{integrity.missing_asset_count}</span><span>缺失成果：{integrity.missing_deliverable_count}</span><span>异常关联：{integrity.orphan_link_count}</span></div>
+          {integrity.issues.length > 0 && <ul>{integrity.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
+          {integrity.issues.length === 0 && <p>未发现数据库、文件路径或证据关联异常。</p>}
+        </div>}
+      </section>
+    </div>
+  </section>;
+}
