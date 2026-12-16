@@ -264,7 +264,7 @@ pub fn link_evidence(project: &Path, task_id: &str, asset_id: &str) -> Result<()
     let changed=tx.execute("INSERT OR IGNORE INTO audit_task_evidence(task_id,asset_id) VALUES (?1,?2)",params![task_id,asset_id])
         .map_err(|e|format!("关联任务证据失败：{e}"))?;
     if changed>0 {
-        tx.execute("INSERT INTO audit_task_events(id,task_id,event_type,note) VALUES (?1,?2,'evidence_linked,?3)",
+        tx.execute("INSERT INTO audit_task_events(id,task_id,event_type,note) VALUES (?1,?2,'evidence_linked',?3)",
             params![new_id("event"),task_id,format!("关联证据文件：{asset_id}")])
             .map_err(|e|format!("记录证据关联历史失败：{e}"))?;
     }
