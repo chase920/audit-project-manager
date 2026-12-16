@@ -204,6 +204,17 @@ mod tests{
  }
 
  #[test]
+ fn rejects_unsafe_existing_deliverable_paths(){
+  let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
+  project_store::create_project(&root,"成果路径安全测试").unwrap();
+  let db=Connection::open(root.join(".audit").join("project.db")).unwrap();
+  db.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES ('unsafe','旧报告','draft','../../outside.docx','')",[]).unwrap();
+  let source=temp.path().join("replacement.docx");std::fs::write(&source,b"replacement").unwrap();
+  let error=save(&root,Some("unsafe"),"旧报告","review","",&source,None).unwrap_err();
+  assert!(error.contains("路径不安全"));
+ }
+
+ #[test]
  fn rejects_invalid_status_and_missing_file(){
   let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
   project_store::create_project(&root,"成果校验测试").unwrap();
