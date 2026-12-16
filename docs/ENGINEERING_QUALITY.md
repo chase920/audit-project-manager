@@ -127,3 +127,12 @@ npm run tauri -- build
 - Task status changes and edits are recorded in a dedicated event table in the same SQLite transaction as the task update. Do not rewrite or delete prior event history through normal UI flows.
 - A task cannot transition to completed until a written review conclusion exists. Evidence associations must reference existing project assets and be protected by foreign keys.
 - Dashboard counts, cross-module search, recent activity, and exports must include task records while remaining compatible with the project migration path.
+
+
+## Local document preview safety
+- PDF preview accepts only a project-relative path with normal path components; absolute paths, parent traversal, backslashes, and symlinks in any path component are rejected.
+- Canonicalize the project root and target file and verify containment before reading. The file must be a regular PDF with a PDF header in the first 1 KiB.
+- Enforce a strict 50 MiB per-document preview limit before loading bytes into the webview.
+- Return binary file data through Tauri's raw IPC Response rather than JSON-serializing a byte array; keep the preview read-only and never expose an arbitrary filesystem read command.
+- Use a pinned PDF.js version and matching bundled worker. Disable eval-supported PDF features and XFA for this canvas-only preview; do not render PDF annotations or execute document actions.
+- Treat encrypted/password-protected PDFs as unsupported until a deliberate password UX and security review exist.
