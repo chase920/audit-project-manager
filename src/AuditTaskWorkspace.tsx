@@ -19,6 +19,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const loadSequence=useRef(0);
  const detailSequence=useRef(0);
+ const detailSequence=useRef(0);
  const load=useCallback(async()=>{
   const request=++loadSequence.current;
   if(!projectPath){setTasks([]);setAssets([]);setStats(null);return;}
@@ -30,7 +31,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   if(request!==loadSequence.current)return;
   setTasks(result[0]);setAssets(result[1]);setStats(result[2]);
  },[projectPath,filter,query]);
- useEffect(()=>{load().catch(e=>setError(String(e)));return()=>{loadSequence.current+=1;};},[load]);
+ useEffect(()=>{load().catch(e=>setError(String(e)));return()=>{loadSequence.current+=1;detailSequence.current+=1;};},[load]);
  const current=useMemo(()=>tasks.find(t=>t.id===selected)||null,[tasks,selected]);
  useEffect(()=>{
   if(selected&&!tasks.some(task=>task.id===selected)){
@@ -38,17 +39,20 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   }
  },[tasks,selected]);
  const counts=useMemo(()=>({total:stats?.audit_task_count??0,active:stats?.active_task_count??0,blocked:stats?.blocked_task_count??0,done:stats?.completed_task_count??0,overdue:stats?.overdue_task_count??0,dueSoon:stats?.due_soon_task_count??0,unassigned:stats?.unassigned_task_count??0,withoutEvidence:stats?.tasks_without_evidence_count??0}),[stats,tasks.length]);
- async function chooseTask(task:Task){
-  const request=++detailSequence.current;
-  setSelected(task.id);setEditing(false);setError("");setNotice("");setEvents([]);setEvidence([]);
+ async function refreshTaskDetails(taskId:string){
+  const sequence=++detailSequence.current;
   try{
-   const [nextEvents,nextEvidence]=await Promise.all([
-    invoke<Event[]>("list_audit_task_events",{projectPath,taskId:task.id}),
-    invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:task.id})
+   const [history,files]=await Promise.all([
+    invoke<Event[]>("list_audit_task_events",{projectPath,taskId}),
+    invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId})
    ]);
-   if(request!==detailSequence.current)return;
-   setEvents(nextEvents);setEvidence(nextEvidence);
-  }catch(e){if(request===detailSequence.current)setError(String(e));}
+   if(sequence!==detailSequence.current)return;
+   setEvents(history);setEvidence(files);
+  }catch(e){if(sequence===detailSequence.current)setError(String(e));}
+ }
+ async function chooseTask(task:Task){
+  setSelected(task.id);setEditing(false);setError("");setNotice("");setEvents([]);setEvidence([]);
+  await refreshTaskDetails(task.id);
  }
  function editTask(task?:Task){
   setDraft(task?{id:task.id,code:task.code,title:task.title,category:task.category,owner:task.owner,priority:task.priority,planned_start:task.planned_start||"",planned_end:task.planned_end||"",description:task.description,conclusion:task.conclusion}:emptyDraft());
@@ -58,7 +62,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   setBusy(true);setError("");setNotice("");
   try{
    const saved=await invoke<Task>("save_audit_task",{projectPath,id:draft.id,code:draft.code,title:draft.title,category:draft.category,owner:draft.owner,priority:draft.priority,plannedStart:draft.planned_start||null,plannedEnd:draft.planned_end||null,description:draft.description,conclusion:draft.conclusion});
-   setSelected(saved.id);setEditing(false);await load();setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:saved.id}));setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:saved.id}));setNotice("任务已保存，变更已记录。");
+   setSelected(saved.id);setEditing(false);await load();await refreshTaskDetails(saved.id);setNotice("任务已保存，变更已记录。");
   }catch(e){setError(String(e));}finally{setBusy(false);}
  }
  async function setStatus(status:string){
@@ -68,12 +72,12 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   setBusy(true);setError("");setNotice("");
   try{
    await invoke("change_audit_task_status",{projectPath,taskId:current.id,status,note});
-   await load();setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:current.id}));setNotice("状态已更新并记录历史。");
+   await load();await refreshTaskDetails(current.id);setNotice("状态已更新并记录历史。");
   }catch(e){setError(String(e));}finally{setBusy(false);}
  }
  async function detachEvidence(assetId:string){
   if(!current||!window.confirm("确定解除该任务与资料的关联吗？不会删除资料文件。"))return;
-  try{await invoke("unlink_audit_task_evidence",{projectPath,taskId:current.id,assetId});setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));await load();setNotice("已解除证据关联。");}
+  try{await invoke("unlink_audit_task_evidence",{projectPath,taskId:current.id,assetId});await refreshTaskDetails(current.id);await load();setNotice("已解除证据关联。");}
   catch(e){setError(String(e));}
  }
 
@@ -91,7 +95,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  async function attachEvidence(){
   if(!current||!evidenceAssetId)return;
   const asset=assets.find(a=>a.id===evidenceAssetId);if(!asset)return;
-  try{await invoke("link_audit_task_evidence",{projectPath,taskId:current.id,assetId:asset.id});setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));setEvidenceAssetId("");await load();setNotice("已关联证据："+asset.name);}
+  try{await invoke("link_audit_task_evidence",{projectPath,taskId:current.id,assetId:asset.id});setEvidenceAssetId("");await refreshTaskDetails(current.id);await load();setNotice("已关联证据："+asset.name);}
   catch(e){setError(String(e));}
  }
  return <section className="asset-section">
