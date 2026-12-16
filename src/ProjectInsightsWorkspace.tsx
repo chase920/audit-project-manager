@@ -43,8 +43,21 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   }
 
   useEffect(() => {
-    void refreshStats();
-    invoke<Activity[]>("list_recent_activity", { projectPath, limit: 15 }).then(setActivity).catch(e => setError(String(e)));
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    setStats(emptyStats);
+    setActivity([]);
+    setIntegrity(null);
+    setResults([]);
+    invoke<Stats>("get_project_stats", { projectPath })
+      .then(value => { if (!cancelled) setStats(value); })
+      .catch(e => { if (!cancelled) setError(String(e)); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    invoke<Activity[]>("list_recent_activity", { projectPath, limit: 15 })
+      .then(value => { if (!cancelled) setActivity(value); })
+      .catch(e => { if (!cancelled) setError(String(e)); });
+    return () => { cancelled = true; };
   }, [projectPath]);
 
   async function runSearch(event: React.FormEvent) {
