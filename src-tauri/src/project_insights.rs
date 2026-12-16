@@ -180,7 +180,7 @@ fn hash_file(path: &Path) -> Result<String, String> {
 }
 
 fn count_hash_mismatches(db: &Connection, root: &Path, table: &str) -> Result<i64, String> {
-    if table == "deliverable_versions" {
+    if table == "deliverable_versions" || table == "deliverables" {
         let exists: bool = db.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
             params![table], |row| row.get(0)
