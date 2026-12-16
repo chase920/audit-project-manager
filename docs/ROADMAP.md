@@ -11,7 +11,7 @@
 - [x] Tauri 2 + React + TypeScript scaffold
 - [x] Apple-inspired responsive workspace shell (initial shell)
 - [x] Light / dark / graphite themes
-- [ ] Project create, open, switch (real filesystem-backed implementation)
+- [x] Project create (real filesystem-backed directory and SQLite initialization)\n- [ ] Project open and switch (reopen existing project database)
 
 ## Milestone 2 — Project storage foundation
 - [ ] SQLite schema and migrations
