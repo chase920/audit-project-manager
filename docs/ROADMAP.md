@@ -48,7 +48,7 @@
 - [x] Deliverables archive, status tracking, immutable versions, and restore
 - [x] Typed evidence relationships across assets, daily logs, anomalies, SQL scripts/runs, and deliverables
 - [x] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
-- [ ] File map visualization
+- [x] Audit task planning: task codes, categories, owners, priorities, planned dates, work description, conclusions, status transitions, and append-only event history\n- [x] Task-to-evidence attachment links with referential integrity and removal controls\n- [x] Include audit tasks in unified evidence relationships, project statistics, activity timeline, search, and Markdown summary export\n- [ ] File map visualization
 
 ## Milestone 5 — Project visibility and integrity
 - [x] Project dashboard with counts for assets, logs, anomalies, SQL scripts/runs, and deliverables
@@ -60,7 +60,7 @@
 - [x] CSV evidence register export for assets, SQL run attachments, and deliverable versions
 - [x] CSV formula-injection mitigation and protected export destinations
 - [x] Unified evidence relationship manager across assets, logs, anomalies, SQL scripts/runs, and deliverables
-- [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs
+- [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs\n- [x] Schema v4 migration for audit task planning and event history, including upgrade from existing v3 projects
 - [x] Integrity checks for dangling relationships across all six entity types
 - [ ] Search result deep links and advanced filters
 - [ ] Exportable integrity report and project progress summary
@@ -95,3 +95,12 @@
 - Each file is listed with a relative path, byte size, and SHA-256 digest in a versioned manifest.
 - Restore verifies the manifest, rejects path traversal, symlinks, missing/extra/tampered files, checks SQLite integrity, and creates a new project directory without overwriting an existing project.
 - The backup manifest is a corruption/integrity check, not a digital signature; it does not prove who created the backup.
+
+
+## Audit task planning milestone
+- Tasks support unique case-insensitive codes, category, owner, priority, planned start/end dates, work description, and review conclusion.
+- Status changes are recorded in a dedicated event table with old/new status and operator note; completion is blocked until a conclusion is recorded.
+- Tasks can link to project evidence files, and can also participate in the unified six-plus-one entity relationship graph.
+- Dashboard statistics, recent activity, cross-module search, and Markdown project summary include task records.
+- Migration v4 is forward-only and initialized on demand; it first ensures prior deliverable/evidence-link migrations are applied.
+- Tests cover create/update/history, completion guard, field validation, unique codes, evidence linking, and migration from v3 (pending execution in CI).
