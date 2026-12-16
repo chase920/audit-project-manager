@@ -67,6 +67,7 @@ fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
     db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
     let version: i64 = db.query_row("SELECT COALESCE(MAX(version),0) FROM schema_migrations", [], |r| r.get(0))
         .map_err(|e| format!("读取项目数据库版本失败：{e}"))?;
+    if version > 4 { return Err(format!("暂不支持该审计任务数据库版本：{version}")); }
     if version < 4 {
         let tx = db.unchecked_transaction().map_err(|e| format!("启动审计任务迁移失败：{e}"))?;
         tx.execute_batch(
@@ -140,7 +141,7 @@ pub fn list_tasks(project: &Path, status: Option<&str>, query: Option<&str>) -> 
            AND (?2 IS NULL OR t.title LIKE '%'||?2||'%' OR t.code LIKE '%'||?2||'%' OR t.owner LIKE '%'||?2||'%' OR t.description LIKE '%'||?2||'%')
          ORDER BY CASE t.status WHEN 'blocked' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'planned' THEN 2 ELSE 3 END,
                   CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
-                  t.planned_end IS NULL,t.planned_end,t.updated_at DESC"
+                  t.planned_end IS NULL,t.planned_end,t.updated_at DESC LIMIT 1000"
     ).map_err(|e| format!("准备审计任务查询失败：{e}"))?;
     let rows = stmt.query_map(params![status.filter(|v| matches!(*v,"planned"|"in_progress"|"blocked"|"completed"|"cancelled")),query.filter(|v| !v.trim().is_empty())], |r| Ok(AuditTask {
         id:r.get(0)?,code:r.get(1)?,title:r.get(2)?,category:r.get(3)?,owner:r.get(4)?,priority:r.get(5)?,status:r.get(6)?,
@@ -159,6 +160,7 @@ pub fn save_task(project: &Path, id: Option<&str>, code: &str, title: &str, cate
     if description.chars().count()>20000 || conclusion.chars().count()>20000 { return Err("工作内容或检查结论不能超过20000个字符".into()); }
     if !code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' ) { return Err("任务编号仅允许字母、数字、短横线和下划线".into()); }
     let (_root, db) = open_db(project)?;
+    if id.is_some_and(|v| !v.is_empty() && (v.len()>128 || !v.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'))) { return Err("任务标识格式无效".into()); }
     let task_id = id.filter(|v| !v.trim().is_empty()).map(str::to_string).unwrap_or_else(||new_id("task"));
     let old_status: Option<String> = db.query_row("SELECT status FROM audit_tasks WHERE id=?1",params![task_id],|r|r.get(0)).optional()
         .map_err(|e| format!("读取任务状态失败：{e}"))?;
@@ -182,6 +184,8 @@ pub fn save_task(project: &Path, id: Option<&str>, code: &str, title: &str, cate
 
 pub fn change_status(project: &Path, id: &str, status: &str, note: &str) -> Result<(),String> {
     if !matches!(status,"planned"|"in_progress"|"blocked"|"completed"|"cancelled") { return Err("任务状态无效".into()); }
+    if id.is_empty() || id.len()>128 || !id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_') { return Err("任务标识格式无效".into()); }
+    if note.chars().count()>2000 { return Err("状态变更说明不能超过2000个字符".into()); }
     let (_root,db)=open_db(project)?;
     let old: String=db.query_row("SELECT status FROM audit_tasks WHERE id=?1",params![id],|r|r.get(0))
         .map_err(|_|"找不到指定的审计任务".to_string())?;
