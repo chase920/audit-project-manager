@@ -93,6 +93,12 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
                    WHEN l.target_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.target_id)
                    WHEN l.source_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.source_id)
                    WHEN l.target_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.target_id)
+                   WHEN l.source_type='sql_script' THEN (SELECT title FROM sql_scripts WHERE id=l.source_id)
+                   WHEN l.target_type='sql_script' THEN (SELECT title FROM sql_scripts WHERE id=l.target_id)
+                   WHEN l.source_type='sql_run' THEN (SELECT s.title || ' · ' || COALESCE(r.outcome,'未记录') FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id WHERE r.id=l.source_id)
+                   WHEN l.target_type='sql_run' THEN (SELECT s.title || ' · ' || COALESCE(r.outcome,'未记录') FROM sql_run_records r JOIN sql_scripts s ON s.id=r.script_id WHERE r.id=l.target_id)
+                   WHEN l.source_type='deliverable' THEN (SELECT title FROM deliverables WHERE id=l.source_id)
+                   WHEN l.target_type='deliverable' THEN (SELECT title FROM deliverables WHERE id=l.target_id)
                    ELSE ''
                  END,'')
           FROM assets a LEFT JOIN links l
