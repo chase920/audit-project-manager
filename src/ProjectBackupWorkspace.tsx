@@ -14,10 +14,10 @@ export default function ProjectBackupWorkspace({ projectPath }: { projectPath: s
     if (!projectPath || busy) return;
     setError("");
     setMessage("");
+    setBusy("backup");
     try {
       const parent = await open({ directory: true, multiple: false, title: "选择项目备份存放位置" });
       if (typeof parent !== "string") return;
-      setBusy("backup");
       const result = await invoke<BackupResult>("create_project_backup", {
         projectPath, destinationParent: parent,
       });
@@ -33,13 +33,13 @@ export default function ProjectBackupWorkspace({ projectPath }: { projectPath: s
     if (!projectPath || busy) return;
     setError("");
     setMessage("");
+    setBusy("restore");
     try {
       const backup = await open({ directory: true, multiple: false, title: "选择审计项目备份文件夹" });
       if (typeof backup !== "string") return;
       if (!window.confirm("恢复会在目标位置创建一个新的项目副本，不会覆盖当前项目。是否继续？")) return;
       const parent = await open({ directory: true, multiple: false, title: "选择恢复后的项目存放位置" });
       if (typeof parent !== "string") return;
-      setBusy("restore");
       const result = await invoke<BackupResult>("restore_project_backup", {
         backupPath: backup, destinationParent: parent,
       });
@@ -71,7 +71,7 @@ export default function ProjectBackupWorkspace({ projectPath }: { projectPath: s
       {message && <p role="status" style={{ margin: "12px 0 0", fontSize: 12, lineHeight: 1.6, overflowWrap: "anywhere" }}>{message}</p>}
       {error && <p role="alert" style={{ margin: "12px 0 0", color: "var(--danger, #b42318)", fontSize: 12 }}>{error}</p>}
       <p style={{ margin: "10px 0 0", color: "var(--muted)", fontSize: 11, lineHeight: 1.6 }}>
-        备份前会请求 SQLite 完成 WAL 检查点；恢复前逐文件核对清单和 SHA-256，并检查数据库完整性。请将备份保存到项目目录之外。
+        备份前会请求 SQLite 完成 WAL 检查点；恢复前逐文件核对清单和 SHA-256，并检查数据库完整性。请将备份保存到项目目录之外。校验清单用于发现损坏，不是数字签名。
       </p>
     </section>
   );
