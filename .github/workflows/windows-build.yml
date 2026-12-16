@@ -1,11 +1,10 @@
-name: Windows Desktop Build
+name: Windows Release Build and Package
 
 on:
-  push:
-    branches: [develop]
-  pull_request:
-    branches: [develop]
   workflow_dispatch:
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -23,11 +22,13 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Install frontend dependencies
-        run: npm install
+        run: npm ci
       - name: Build frontend
         run: npm run build
       - name: Check Rust application
         run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build Windows installers
         run: npm run tauri -- build
       - name: Upload Windows installers
