@@ -116,7 +116,7 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
         r.get::<_,String>(9)?,
     ])).map_err(|e| format!("查询证据清单失败：{e}"))?;
     let records = rows.collect::<Result<Vec<_>,_>>().map_err(|e| format!("读取证据清单失败：{e}"))?;
-    let mut csv = String::from("资料ID,资料名称,项目相对路径,SHA-256,文件大小字节,关联类型,关联记录类型,关联记录ID,关联记录标题\r\n");
+    let mut csv = String::from("证据类型,记录ID,名称,项目相对路径,SHA-256,文件大小字节,关联类型,关联记录类型,关联记录ID,关联记录标题\r\n");
     for record in &records {
         csv.push_str(&record.iter().map(|v|csv_cell(v)).collect::<Vec<_>>().join(","));
         csv.push_str("\r\n");
@@ -128,7 +128,7 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{asset_import,daily_logs,project_store};
+    use crate::{asset_import,daily_logs,deliverables,project_store,sql_scripts};
     use std::fs;
 
     #[test]
@@ -156,12 +156,20 @@ mod tests {
         let asset=asset_import::import_asset(&root,&file,"public",None).unwrap();
         let log=daily_logs::save_daily_log(&root,None,"2026-12-16","证据核查","").unwrap();
         daily_logs::link_asset_to_log(&root,&log.id,&asset.id).unwrap();
+        let script=sql_scripts::save_script(&root,None,"余额核对",None,None,"","[]","SELECT 1;",None).unwrap();
+        let run=sql_scripts::record_external_run(&root,&script.id,script.current_version_id.as_deref().unwrap(),None,None,"外部执行",Some("success"),None,None,"成功").unwrap();
+        let result_file=temp.path().join("run-result.csv");fs::write(&result_file,"count\\n1").unwrap();
+        sql_scripts::add_run_artifact(&root,&run.id,&result_file).unwrap();
+        let deliverable_file=temp.path().join("final-report.docx");fs::write(&deliverable_file,b"final").unwrap();
+        deliverables::save(&root,None,"正式报告","final","",&deliverable_file,None).unwrap();
         let output=temp.path().join("evidence.csv");
         let message=export_evidence_register(&root,&output).unwrap();
         let csv=fs::read_to_string(output).unwrap();
-        assert!(message.contains("1 条"));
+        assert!(message.contains("3 条"));
         assert!(csv.contains("\"证据,一.csv\""));
         assert!(csv.contains("检查日志"));
+        assert!(csv.contains("SQL运行结果附件"));
+        assert!(csv.contains("项目成果"));
         assert!(csv.contains(&asset.sha256));
     }
 
