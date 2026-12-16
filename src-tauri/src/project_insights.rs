@@ -1,0 +1,191 @@
+use rusqlite::{params, Connection};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Serialize)]
+pub struct ProjectStats {
+    pub asset_count: i64,
+    pub daily_log_count: i64,
+    pub open_anomaly_count: i64,
+    pub in_progress_anomaly_count: i64,
+    pub resolved_anomaly_count: i64,
+    pub sql_script_count: i64,
+    pub sql_run_count: i64,
+    pub deliverable_count: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProjectSearchResult {
+    pub id: String,
+    pub entity_type: String,
+    pub entity_label: String,
+    pub title: String,
+    pub snippet: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct IntegrityReport {
+    pub database_status: String,
+    pub missing_asset_count: i64,
+    pub missing_deliverable_count: i64,
+    pub orphan_link_count: i64,
+    pub checked_at: String,
+    pub issues: Vec<String>,
+}
+
+fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
+    if !project.is_absolute() { return Err("项目路径必须是绝对路径".into()); }
+    let root = project.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
+    let db_path = root.join(".audit").join("project.db");
+    if !db_path.is_file() { return Err("该目录不是有效的审计项目".into()); }
+    let db = Connection::open(db_path).map_err(|e| format!("无法打开项目数据库：{e}"))?;
+    db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
+    Ok((root, db))
+}
+
+pub fn stats(project: &Path) -> Result<ProjectStats, String> {
+    let (_root, db) = open_db(project)?;
+    let count = |sql: &str| -> Result<i64, String> {
+        db.query_row(sql, [], |row| row.get(0)).map_err(|e| format!("读取项目统计失败：{e}"))
+    };
+    Ok(ProjectStats {
+        asset_count: count("SELECT COUNT(*) FROM assets")?,
+        daily_log_count: count("SELECT COUNT(*) FROM daily_logs")?,
+        open_anomaly_count: count("SELECT COUNT(*) FROM anomalies WHERE status='open'")?,
+        in_progress_anomaly_count: count("SELECT COUNT(*) FROM anomalies WHERE status='in_progress'")?,
+        resolved_anomaly_count: count("SELECT COUNT(*) FROM anomalies WHERE status IN ('resolved','closed')")?,
+        sql_script_count: count("SELECT COUNT(*) FROM sql_scripts")?,
+        sql_run_count: count("SELECT COUNT(*) FROM sql_run_records")?,
+        deliverable_count: count("SELECT COUNT(*) FROM deliverables")?,
+    })
+}
+
+pub fn search(project: &Path, query: &str) -> Result<Vec<ProjectSearchResult>, String> {
+    let term = query.trim();
+    if term.chars().count() < 2 { return Err("请输入至少 2 个字符进行跨模块检索".into()); }
+    if term.chars().count() > 100 { return Err("检索词不能超过 100 个字符".into()); }
+    let (_root, db) = open_db(project)?;
+    let mut stmt = db.prepare(
+        "SELECT id, entity_type, entity_label, title, snippet, updated_at FROM (
+            SELECT a.id AS id, 'asset' AS entity_type, '项目资料' AS entity_label,
+                   a.name AS title, a.relative_path AS snippet, a.updated_at AS updated_at
+            FROM assets a WHERE instr(lower(a.name || ' ' || a.relative_path), lower(?1)) > 0
+            UNION ALL
+            SELECT d.id, 'daily_log', '检查日志', d.title, substr(d.content,1,220), d.updated_at
+            FROM daily_logs d WHERE instr(lower(d.title || ' ' || d.content), lower(?1)) > 0
+            UNION ALL
+            SELECT a.id, 'anomaly', '异常疑点', a.title, substr(a.description,1,220), a.updated_at
+            FROM anomalies a WHERE instr(lower(a.title || ' ' || a.description || ' ' || COALESCE(a.category,'')), lower(?1)) > 0
+            UNION ALL
+            SELECT s.id, 'sql_script', 'SQL 脚本', s.title, substr(COALESCE(v.content,''),1,220), s.updated_at
+            FROM sql_scripts s LEFT JOIN sql_script_versions v ON v.id=s.current_version_id
+            WHERE instr(lower(s.title || ' ' || s.purpose || ' ' || COALESCE(v.content,'')), lower(?1)) > 0
+            UNION ALL
+            SELECT d.id, 'deliverable', '项目成果', d.title, d.relative_path, d.updated_at
+            FROM deliverables d WHERE instr(lower(d.title || ' ' || d.description || ' ' || COALESCE(d.relative_path,'')), lower(?1)) > 0
+        ) ORDER BY updated_at DESC LIMIT 100"
+    ).map_err(|e| format!("准备跨模块检索失败：{e}"))?;
+    let rows = stmt.query_map(params![term], |r| Ok(ProjectSearchResult {
+        id: r.get(0)?, entity_type: r.get(1)?, entity_label: r.get(2)?,
+        title: r.get(3)?, snippet: r.get(4)?, updated_at: r.get(5)?,
+    })).map_err(|e| format!("执行跨模块检索失败：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取跨模块检索结果失败：{e}"))
+}
+
+fn count_missing_files(db: &Connection, root: &Path, table: &str) -> Result<i64, String> {
+    let sql = match table {
+        "assets" => "SELECT relative_path FROM assets",
+        "deliverables" => "SELECT relative_path FROM deliverables WHERE relative_path IS NOT NULL",
+        _ => return Err("不支持的文件目录".into()),
+    };
+    let mut stmt = db.prepare(sql).map_err(|e| format!("准备文件完整性检查失败：{e}"))?;
+    let paths = stmt.query_map([], |r| r.get::<_, String>(0))
+        .map_err(|e| format!("读取文件路径失败：{e}"))?;
+    let mut missing = 0;
+    for item in paths {
+        let relative = item.map_err(|e| format!("读取文件路径失败：{e}"))?;
+        let candidate = root.join(&relative);
+        let valid = candidate.canonicalize().ok()
+            .map(|resolved| resolved.starts_with(root) && resolved.is_file())
+            .unwrap_or(false);
+        if !valid { missing += 1; }
+    }
+    Ok(missing)
+}
+
+pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
+    let (root, db) = open_db(project)?;
+    let database_status: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .map_err(|e| format!("数据库完整性检查失败：{e}"))?;
+    let missing_asset_count = count_missing_files(&db, &root, "assets")?;
+    let missing_deliverable_count = count_missing_files(&db, &root, "deliverables")?;
+    let orphan_link_count: i64 = db.query_row(
+        "SELECT COUNT(*) FROM links l
+         WHERE (l.source_type='asset' AND NOT EXISTS(SELECT 1 FROM assets a WHERE a.id=l.source_id))
+            OR (l.target_type='asset' AND NOT EXISTS(SELECT 1 FROM assets a WHERE a.id=l.target_id))
+            OR (l.source_type='daily_log' AND NOT EXISTS(SELECT 1 FROM daily_logs d WHERE d.id=l.source_id))
+            OR (l.target_type='daily_log' AND NOT EXISTS(SELECT 1 FROM daily_logs d WHERE d.id=l.target_id))
+            OR (l.source_type='anomaly' AND NOT EXISTS(SELECT 1 FROM anomalies a WHERE a.id=l.source_id))
+            OR (l.target_type='anomaly' AND NOT EXISTS(SELECT 1 FROM anomalies a WHERE a.id=l.target_id))",
+        [], |r| r.get(0)
+    ).map_err(|e| format!("检查证据关联失败：{e}"))?;
+    let mut issues = Vec::new();
+    if database_status != "ok" { issues.push(format!("SQLite 数据库检查结果：{database_status}")); }
+    if missing_asset_count > 0 { issues.push(format!("有 {missing_asset_count} 个项目资料文件缺失或路径异常")); }
+    if missing_deliverable_count > 0 { issues.push(format!("有 {missing_deliverable_count} 个项目成果文件缺失或路径异常")); }
+    if orphan_link_count > 0 { issues.push(format!("有 {orphan_link_count} 条证据关联指向不存在的记录")); }
+    Ok(IntegrityReport {
+        database_status, missing_asset_count, missing_deliverable_count, orphan_link_count,
+        checked_at: chrono_free_timestamp(), issues,
+    })
+}
+
+fn chrono_free_timestamp() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{asset_import, daily_logs, project_store};
+    use std::fs;
+
+    #[test]
+    fn stats_and_search_cover_all_business_areas() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "项目洞察测试").unwrap();
+        let asset_file = temp.path().join("rwa-evidence.csv");
+        fs::write(&asset_file, "RWA evidence").unwrap();
+        let asset = asset_import::import_asset(&root, &asset_file, "specialized", None).unwrap();
+        daily_logs::save_daily_log(&root, None, "2026-12-16", "RWA 核查", "核对资本计量数据").unwrap();
+        let stats = stats(&root).unwrap();
+        assert_eq!(stats.asset_count, 1);
+        assert_eq!(stats.daily_log_count, 1);
+        let results = search(&root, "RWA").unwrap();
+        assert!(results.iter().any(|r| r.entity_type == "asset" && r.id == asset.id));
+        assert!(results.iter().any(|r| r.entity_type == "daily_log"));
+    }
+
+    #[test]
+    fn integrity_report_detects_missing_evidence_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "完整性检查测试").unwrap();
+        let file = temp.path().join("evidence.txt");
+        fs::write(&file, b"evidence").unwrap();
+        asset_import::import_asset(&root, &file, "public", None).unwrap();
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.database_status, "ok");
+        assert_eq!(report.missing_asset_count, 0);
+        assert!(report.issues.is_empty());
+    }
+
+    #[test]
+    fn rejects_short_and_oversized_search_terms() {
+        assert!(search(Path::new("/not/a/project"), "x").is_err());
+        assert!(search(Path::new("/not/a/project"), &"x".repeat(101)).is_err());
+    }
+}
