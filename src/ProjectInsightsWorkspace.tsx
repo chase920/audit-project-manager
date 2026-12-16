@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Activity, AlertTriangle, Archive, BookOpen, Braces, Database, FileSearch, FolderOpen, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { Activity, AlertTriangle, Archive, BookOpen, Braces, Database, FileSearch, FolderOpen, RefreshCw, Search, ShieldCheck, FileText, FileSpreadsheet } from "lucide-react";
 
 type Stats = {
   asset_count: number; daily_log_count: number; open_anomaly_count: number;
@@ -29,6 +30,8 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   const [activity, setActivity] = useState<Activity[]>([]);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState("");
   const requestSequence = useRef(0);
 
   async function refreshStats() {
@@ -79,6 +82,36 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     }
   }
 
+  async function exportSummary() {
+    if (exporting || !projectPath) return;
+    const outputPath = await save({ defaultPath: "审计项目汇总报告.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
+    if (!outputPath) return;
+    setExporting(true);
+    setExportMessage("");
+    try {
+      setExportMessage(await invoke<string>("export_project_summary", { projectPath, outputPath }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function exportEvidence() {
+    if (exporting || !projectPath) return;
+    const outputPath = await save({ defaultPath: "审计证据清单.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (!outputPath) return;
+    setExporting(true);
+    setExportMessage("");
+    try {
+      setExportMessage(await invoke<string>("export_evidence_register", { projectPath, outputPath }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function runIntegrityCheck() {
     if (checking) return;
     setChecking(true);
@@ -106,9 +139,14 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
   return <section className="insights-workspace">
     <div className="insights-heading">
       <div><h2>项目驾驶舱</h2><p>集中查看审计项目进展，并检查资料与证据链完整性。</p></div>
-      <button className="outline-button" onClick={() => void refreshStats()} disabled={loading}><RefreshCw size={14} />{loading ? "刷新中…" : "刷新统计"}</button>
+      <div className="insights-actions">
+        <button className="outline-button" onClick={() => void exportSummary()} disabled={exporting}><FileText size={14} />导出项目报告</button>
+        <button className="outline-button" onClick={() => void exportEvidence()} disabled={exporting}><FileSpreadsheet size={14} />导出证据清单</button>
+        <button className="outline-button" onClick={() => void refreshStats()} disabled={loading}><RefreshCw size={14} />{loading ? "刷新中…" : "刷新统计"}</button>
+      </div>
     </div>
     {error && <div className="insights-error" role="alert">{error}</div>}
+    {exportMessage && <div className="insights-export-message" role="status">{exportMessage}</div>}
     <div className="insights-stat-grid">{cards.map(({ label, value, icon: Icon }) =>
       <article className="insights-stat" key={label}><span><Icon size={15} />{label}</span><strong>{loading ? "…" : value}</strong></article>
     )}</div>
