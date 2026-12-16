@@ -28,7 +28,7 @@ pub fn run() {
             list_sql_run_amendments, export_sql_bundle,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
-            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
+            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
             create_project_backup, restore_project_backup,
             list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
@@ -251,6 +251,14 @@ fn export_project_summary(project_path: String, output_path: String) -> Result<S
 #[tauri::command]
 fn export_evidence_register(project_path: String, output_path: String) -> Result<String, String> {
     project_reports::export_evidence_register(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
+}
+
+#[tauri::command]
+fn export_audit_task_register(project_path: String, output_path: String) -> Result<String, String> {
+    project_reports::export_audit_task_register(
+        std::path::Path::new(&project_path),
+        std::path::Path::new(&output_path),
+    )
 }
 
 #[tauri::command]
