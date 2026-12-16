@@ -5,13 +5,14 @@ import { ClipboardList, Plus, Save, History, Paperclip } from "lucide-react";
 type Task = { id:string; code:string; title:string; category:string; owner:string; priority:string; status:string; planned_start:string|null; planned_end:string|null; description:string; conclusion:string; created_at:string; updated_at:string; evidence_count:number };
 type Asset = { id:string; name:string; relative_path:string; sha256:string };
 type Event = { id:string; task_id:string; event_type:string; old_status:string|null; new_status:string|null; note:string; created_at:string };
+type Evidence = { asset_id:string; name:string; relative_path:string; sha256:string; linked_at:string };
 type Draft = { id:string|null; code:string; title:string; category:string; owner:string; priority:string; planned_start:string; planned_end:string; description:string; conclusion:string };
 const emptyDraft=():Draft=>({id:null,code:"",title:"",category:"综合核查",owner:"",priority:"normal",planned_start:"",planned_end:"",description:"",conclusion:""});
 const statusLabels:Record<string,string>={planned:"待开展",in_progress:"进行中",blocked:"受阻",completed:"已完成",cancelled:"已取消"};
 const priorityLabels:Record<string,string>={low:"低",normal:"普通",high:"高",urgent:"紧急"};
 
 export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
- const [tasks,setTasks]=useState<Task[]>([]),[assets,setAssets]=useState<Asset[]>([]),[events,setEvents]=useState<Event[]>([]);
+ const [tasks,setTasks]=useState<Task[]>([]),[assets,setAssets]=useState<Asset[]>([]),[events,setEvents]=useState<Event[]>([]),[evidence,setEvidence]=useState<Evidence[]>([]);
  const [selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Draft>(emptyDraft()),[editing,setEditing]=useState(false);
  const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const load=useCallback(async()=>{
@@ -27,7 +28,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  const counts=useMemo(()=>({total:tasks.length,active:tasks.filter(t=>t.status==="in_progress").length,blocked:tasks.filter(t=>t.status==="blocked").length,done:tasks.filter(t=>t.status==="completed").length}),[tasks]);
  async function chooseTask(task:Task){
   setSelected(task.id);setEditing(false);setError("");setNotice("");
-  try{setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:task.id}));}catch(e){setError(String(e));}
+  try{setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:task.id}));setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:task.id}));}catch(e){setError(String(e));}
  }
  function editTask(task?:Task){
   setDraft(task?{id:task.id,code:task.code,title:task.title,category:task.category,owner:task.owner,priority:task.priority,planned_start:task.planned_start||"",planned_end:task.planned_end||"",description:task.description,conclusion:task.conclusion}:emptyDraft());
@@ -37,7 +38,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   setBusy(true);setError("");setNotice("");
   try{
    const saved=await invoke<Task>("save_audit_task",{projectPath,id:draft.id,code:draft.code,title:draft.title,category:draft.category,owner:draft.owner,priority:draft.priority,plannedStart:draft.planned_start||null,plannedEnd:draft.planned_end||null,description:draft.description,conclusion:draft.conclusion});
-   setSelected(saved.id);setEditing(false);await load();setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:saved.id}));setNotice("任务已保存，变更已记录。");
+   setSelected(saved.id);setEditing(false);await load();setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:saved.id}));setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:saved.id}));setNotice("任务已保存，变更已记录。");
   }catch(e){setError(String(e));}finally{setBusy(false);}
  }
  async function setStatus(status:string){
@@ -50,12 +51,17 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
    await load();setEvents(await invoke<Event[]>("list_audit_task_events",{projectPath,taskId:current.id}));setNotice("状态已更新并记录历史。");
   }catch(e){setError(String(e));}finally{setBusy(false);}
  }
+ async function detachEvidence(assetId:string){
+  if(!current)return;
+  try{await invoke("unlink_audit_task_evidence",{projectPath,taskId:current.id,assetId});setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));await load();setNotice("已解除证据关联。");}
+  catch(e){setError(String(e));}
+ }
  async function attachEvidence(){
   if(!current)return;
   const choice=window.prompt("输入要关联的资料序号：\n"+assets.map((a,i)=>(i+1)+". "+a.name).join("\n"));
   if(!choice)return;
   const asset=assets[Number(choice)-1];if(!asset){setError("资料序号无效。");return;}
-  try{await invoke("link_audit_task_evidence",{projectPath,taskId:current.id,assetId:asset.id});await load();setNotice("已关联证据："+asset.name);}
+  try{await invoke("link_audit_task_evidence",{projectPath,taskId:current.id,assetId:asset.id});await load();setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));setNotice("已关联证据："+asset.name);}
   catch(e){setError(String(e));}
  }
  return <section className="asset-section">
@@ -95,6 +101,8 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
      <div style={{display:"flex",justifyContent:"space-between",gap:8}}><div><strong>{current.code} · {current.title}</strong><div style={{fontSize:11,color:"var(--muted)",marginTop:4}}>{current.category} · {current.owner||"未分配"}</div></div><button className="subtle-button" onClick={()=>editTask(current)}>编辑</button></div>
      <p style={{fontSize:12,whiteSpace:"pre-wrap"}}>{current.description||"未填写工作内容"}</p><div style={{fontSize:12,marginBottom:10}}>检查结论：{current.conclusion||"尚未形成"}</div>
      <div style={{display:"flex",flexWrap:"wrap",gap:6}}>{Object.entries(statusLabels).map(([v,l])=><button key={v} className="subtle-button" disabled={busy||current.status===v} onClick={()=>setStatus(v)}>{l}</button>)}<button className="subtle-button" onClick={attachEvidence}><Paperclip size={13}/>关联资料</button></div>
+     <div style={{marginTop:14,fontSize:12,fontWeight:600}}><Paperclip size={13} style={{verticalAlign:"-2px",marginRight:5}}/>关联证据（{evidence.length}）</div>
+     {evidence.map(item=><div key={item.asset_id} style={{display:"flex",justifyContent:"space-between",gap:8,padding:"6px 0",fontSize:11,borderBottom:"1px solid var(--border)"}}><span>{item.name}<small style={{display:"block",color:"var(--muted)"}}>{item.relative_path}</small></span><button className="text-button" onClick={()=>detachEvidence(item.asset_id)}>解除关联</button></div>)}
      <div style={{marginTop:14,fontSize:12,fontWeight:600}}><History size={13} style={{verticalAlign:"-2px",marginRight:5}}/>任务变更历史</div>
      {events.map(ev=><div key={ev.id} style={{padding:"7px 0",borderBottom:"1px solid var(--border)",fontSize:11}}><div>{ev.event_type==="status_changed"?(statusLabels[ev.old_status||""]||ev.old_status)+" → "+(statusLabels[ev.new_status||""]||ev.new_status):ev.event_type==="created"?"创建任务":"更新任务信息"}</div><div style={{color:"var(--muted)"}}>{ev.created_at} · {ev.note}</div></div>)}
     </>}
