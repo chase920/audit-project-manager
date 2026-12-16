@@ -184,6 +184,26 @@ mod tests {
     }
 
     #[test]
+    fn detects_missing_asset_and_orphaned_evidence_links() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "异常文件检查测试").unwrap();
+        let source = temp.path().join("source.txt");
+        fs::write(&source, b"evidence").unwrap();
+        let asset = asset_import::import_asset(&root, &source, "public", None).unwrap();
+        fs::remove_file(root.join(&asset.relative_path)).unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        db.execute(
+            "INSERT INTO links(source_type,source_id,target_type,target_id,relation) VALUES ('anomaly','missing-anomaly','asset',?1,'evidence')",
+            params![asset.id],
+        ).unwrap();
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.missing_asset_count, 1);
+        assert_eq!(report.orphan_link_count, 1);
+        assert_eq!(report.issues.len(), 2);
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
         assert!(search(Path::new("/not/a/project"), "x").is_err());
         assert!(search(Path::new("/not/a/project"), &"x".repeat(101)).is_err());
