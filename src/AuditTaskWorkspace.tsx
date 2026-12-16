@@ -20,9 +20,10 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   if(!projectPath)return;
   const result=await Promise.all([
    invoke<Task[]>("list_audit_tasks",{projectPath,status:filter==="all"?null:filter,query:query.trim()||null}),
-   invoke<Asset[]>("list_assets",{projectPath})
+   invoke<Asset[]>("list_assets",{projectPath}),
+   invoke<ProjectStats>("get_project_stats",{projectPath})
   ]);
-  setTasks(result[0]);setAssets(result[1]);
+  setTasks(result[0]);setAssets(result[1]);setStats(result[2]);
  },[projectPath,filter,query]);
  useEffect(()=>{load().catch(e=>setError(String(e)));},[load]);
  const current=useMemo(()=>tasks.find(t=>t.id===selected)||null,[tasks,selected]);
