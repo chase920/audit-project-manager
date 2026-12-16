@@ -97,7 +97,7 @@ export default function EvidenceWorkspace({ projectPath }: { projectPath: string
 
   return <section className="evidence-workspace">
     <div className="evidence-heading">
-      <div><h2>统一证据关联</h2><p>把项目资料、检查日志、异常疑点、SQL 脚本/运行记录和项目成果串联成可追溯关系。</p></div>
+      <div><h2>统一证据关联</h2><p>把项目资料、检查日志、异常疑点、审计任务、SQL 脚本/运行记录和项目成果串联成可追溯关系。</p></div>
       <button className="outline-button" onClick={()=>void refresh()} disabled={loading||busy}><RefreshCw size={14}/>{loading?"刷新中…":"刷新关联"}</button>
     </div>
     {error&&<div className="insights-error" role="alert">{error}</div>}
