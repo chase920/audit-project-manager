@@ -12,6 +12,7 @@ mod project_insights;
 mod project_reports;
 mod evidence_links;
 mod project_backup;
+mod audit_tasks;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,7 +29,9 @@ pub fn run() {
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
             get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
-            create_project_backup, restore_project_backup
+            create_project_backup, restore_project_backup,
+            list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
+            link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -284,4 +287,42 @@ fn restore_project_backup(backup_path: String, destination_parent: String) -> Re
         std::path::Path::new(&backup_path),
         std::path::Path::new(&destination_parent),
     )
+}
+
+#[tauri::command]
+fn list_audit_tasks(project_path: String, status: Option<String>, query: Option<String>) -> Result<Vec<audit_tasks::AuditTask>, String> {
+    audit_tasks::list_tasks(std::path::Path::new(&project_path), status.as_deref(), query.as_deref())
+}
+
+#[tauri::command]
+fn save_audit_task(project_path: String, id: Option<String>, code: String, title: String, category: String,
+    owner: String, priority: String, planned_start: Option<String>, planned_end: Option<String>,
+    description: String, conclusion: String) -> Result<audit_tasks::AuditTask, String> {
+    audit_tasks::save_task(std::path::Path::new(&project_path), id.as_deref(), &code, &title, &category,
+        &owner, &priority, planned_start.as_deref(), planned_end.as_deref(), &description, &conclusion)
+}
+
+#[tauri::command]
+fn change_audit_task_status(project_path: String, task_id: String, status: String, note: String) -> Result<(), String> {
+    audit_tasks::change_status(std::path::Path::new(&project_path), &task_id, &status, &note)
+}
+
+#[tauri::command]
+fn list_audit_task_events(project_path: String, task_id: String) -> Result<Vec<audit_tasks::TaskEvent>, String> {
+    audit_tasks::list_events(std::path::Path::new(&project_path), &task_id)
+}
+
+#[tauri::command]
+fn link_audit_task_evidence(project_path: String, task_id: String, asset_id: String) -> Result<(), String> {
+    audit_tasks::link_evidence(std::path::Path::new(&project_path), &task_id, &asset_id)
+}
+
+#[tauri::command]
+fn unlink_audit_task_evidence(project_path: String, task_id: String, asset_id: String) -> Result<(), String> {
+    audit_tasks::unlink_evidence(std::path::Path::new(&project_path), &task_id, &asset_id)
+}
+
+#[tauri::command]
+fn list_audit_task_evidence(project_path: String, task_id: String) -> Result<Vec<audit_tasks::TaskEvidence>, String> {
+    audit_tasks::list_evidence(std::path::Path::new(&project_path), &task_id)
 }
