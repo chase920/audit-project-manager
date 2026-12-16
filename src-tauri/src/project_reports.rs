@@ -76,29 +76,44 @@ pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
 }
 
 pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String, String> {
+    let _ = crate::deliverables::list(project)?;
     let (root, db) = open_db(project)?;
     validate_output(&root, output, "csv")?;
     let mut stmt = db.prepare(
-        "SELECT a.id,a.name,a.relative_path,COALESCE(a.sha256,''),a.size_bytes,
-                COALESCE(l.relation,'未关联'),
-                CASE WHEN l.source_type='asset' THEN l.target_type ELSE l.source_type END,
-                CASE WHEN l.source_type='asset' THEN l.target_id ELSE l.source_id END,
-                COALESCE(CASE
-                  WHEN l.source_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.source_id)
-                  WHEN l.target_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.target_id)
-                  WHEN l.source_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.source_id)
-                  WHEN l.target_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.target_id)
-                  ELSE ''
-                END,'')
-         FROM assets a LEFT JOIN links l
-           ON (l.source_type='asset' AND l.source_id=a.id)
-           OR (l.target_type='asset' AND l.target_id=a.id)
-         ORDER BY a.name,l.created_at"
+        "SELECT * FROM (
+          SELECT '项目资料' AS evidence_type,a.id,a.name,a.relative_path,COALESCE(a.sha256,''),a.size_bytes,
+                 COALESCE(l.relation,'未关联'),
+                 CASE WHEN l.source_type='asset' THEN l.target_type ELSE l.source_type END,
+                 CASE WHEN l.source_type='asset' THEN l.target_id ELSE l.source_id END,
+                 COALESCE(CASE
+                   WHEN l.source_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.source_id)
+                   WHEN l.target_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.target_id)
+                   WHEN l.source_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.source_id)
+                   WHEN l.target_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.target_id)
+                   ELSE ''
+                 END,'')
+          FROM assets a LEFT JOIN links l
+            ON (l.source_type='asset' AND l.source_id=a.id)
+            OR (l.target_type='asset' AND l.target_id=a.id)
+          UNION ALL
+          SELECT 'SQL运行结果附件',ar.id,ar.file_name,ar.relative_path,ar.sha256,ar.size_bytes,
+                 '运行结果附件','sql_run',r.id,s.title || ' / ' || r.summary
+          FROM sql_run_artifacts ar
+          JOIN sql_run_records r ON r.id=ar.run_id
+          JOIN sql_scripts s ON s.id=r.script_id
+          UNION ALL
+          SELECT '项目成果',d.id,d.title,COALESCE(d.relative_path,''),COALESCE(v.sha256,''),COALESCE(v.size_bytes,0),
+                 '成果归档','deliverable_version',COALESCE(v.id,''),d.title || ' / V' || COALESCE(v.version_number,0)
+          FROM deliverables d
+          LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id
+            AND v.version_number=(SELECT MAX(x.version_number) FROM deliverable_versions x WHERE x.deliverable_id=d.id)
+        ) ORDER BY evidence_type,title"
     ).map_err(|e| format!("准备证据清单失败：{e}"))?;
     let rows = stmt.query_map([], |r| Ok(vec![
         r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,
-        r.get::<_,i64>(4)?.to_string(),r.get::<_,String>(5)?,r.get::<_,Option<String>>(6)?.unwrap_or_default(),
-        r.get::<_,Option<String>>(7)?.unwrap_or_default(),r.get::<_,String>(8)?,
+        r.get::<_,String>(4)?,r.get::<_,i64>(5)?.to_string(),r.get::<_,String>(6)?,
+        r.get::<_,Option<String>>(7)?.unwrap_or_default(),r.get::<_,Option<String>>(8)?.unwrap_or_default(),
+        r.get::<_,String>(9)?,
     ])).map_err(|e| format!("查询证据清单失败：{e}"))?;
     let records = rows.collect::<Result<Vec<_>,_>>().map_err(|e| format!("读取证据清单失败：{e}"))?;
     let mut csv = String::from("资料ID,资料名称,项目相对路径,SHA-256,文件大小字节,关联类型,关联记录类型,关联记录ID,关联记录标题\r\n");
