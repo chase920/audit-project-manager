@@ -48,7 +48,11 @@
 - [x] Deliverables archive, status tracking, immutable versions, and restore
 - [x] Typed evidence relationships across assets, daily logs, anomalies, SQL scripts/runs, and deliverables
 - [x] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
-- [x] Audit task planning: task codes, categories, owners, priorities, planned dates, work description, conclusions, status transitions, and append-only event history\n- [x] Task-to-evidence attachment links with referential integrity and removal controls\n- [x] Include audit tasks in unified evidence relationships, project statistics, activity timeline, search, and Markdown summary export\n- [ ] File map visualization
+- [x] Audit task planning: task codes, categories, owners, priorities, planned dates, work description, conclusions, status transitions, and append-only event history
+- [x] Task-to-evidence attachment links with referential integrity and removal controls
+- [x] Include audit tasks in unified evidence relationships, project statistics, activity timeline, search, and Markdown summary export
+- [x] Global task counters for overdue and next-seven-day deadlines
+- [ ] File map visualization
 
 ## Milestone 5 — Project visibility and integrity
 - [x] Project dashboard with counts for assets, logs, anomalies, SQL scripts/runs, and deliverables
