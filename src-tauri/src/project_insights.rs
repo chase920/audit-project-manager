@@ -603,6 +603,38 @@ mod tests {
     }
 
     #[test]
+    fn task_deadline_metrics_exclude_completed_and_cancelled_items() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "任务期限统计测试").unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        let due_soon: String = db.query_row(
+            "SELECT date('now','localtime','+3 day')", [], |row| row.get(0)
+        ).unwrap();
+        drop(db);
+
+        let overdue = crate::audit_tasks::save_task(
+            &root, None, "AUD-DUE-01", "逾期任务", "核查", "负责人", "high",
+            Some("2000-01-01"), Some("2000-01-02"), "", "已形成阶段结论"
+        ).unwrap();
+        let upcoming = crate::audit_tasks::save_task(
+            &root, None, "AUD-DUE-02", "即将到期任务", "核查", "负责人", "normal",
+            None, Some(&due_soon), "", ""
+        ).unwrap();
+        let completed = crate::audit_tasks::save_task(
+            &root, None, "AUD-DUE-03", "已完成历史任务", "核查", "负责人", "normal",
+            None, Some("2000-01-02"), "", "已完成"
+        ).unwrap();
+        crate::audit_tasks::change_status(&root, &completed.id, "completed", "完成").unwrap();
+
+        let stats = stats(&root).unwrap();
+        assert_eq!(stats.audit_task_count, 3);
+        assert_eq!(stats.overdue_task_count, 1);
+        assert_eq!(stats.due_soon_task_count, 1);
+        assert!(overdue.id != upcoming.id);
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
         assert!(search(Path::new("/not/a/project"), "x", None).is_err());
         assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
