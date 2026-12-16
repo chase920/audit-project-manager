@@ -291,8 +291,8 @@ mod tests {
     fn saves_immutable_versions_and_lists_them_newest_first() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("project"); project(&root);
-        let first = save_script(&root,None,"跨境敞口核查",Some("数据核查"),Some("Oracle"),"核对跨境敞口","[]","SELECT 1;","初版").unwrap();
-        let second = save_script(&root,Some(&first.id),"跨境敞口核查",Some("数据核查"),Some("Oracle"),"核对跨境敞口","[\"跨境\"]","SELECT 2;","增加过滤条件").unwrap();
+        let first = save_script(&root,None,"跨境敞口核查",Some("数据核查"),Some("Oracle"),"核对跨境敞口","[]","SELECT 1;",Some("初版")).unwrap();
+        let second = save_script(&root,Some(&first.id),"跨境敞口核查",Some("数据核查"),Some("Oracle"),"核对跨境敞口","[\"跨境\"]","SELECT 2;",Some("增加过滤条件")).unwrap();
         assert_eq!(second.version_number,2);
         assert_ne!(first.sha256,second.sha256);
         let versions=list_versions(&root,&first.id).unwrap();
@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn records_external_execution_and_attaches_result_without_executing_sql() {
         let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("project"); project(&root);
-        let script=save_script(&root,None,"余额核对",None,None,"","[]","SELECT account FROM balances;","").unwrap();
+        let script=save_script(&root,None,"余额核对",None,None,"","[]","SELECT account FROM balances;",None).unwrap();
         let run=record_external_run(&root,&script.id,script.current_version_id.as_deref().unwrap(),Some("2026-12-16T10:00:00Z"),Some("外部审计平台"),"人工导入外部执行结果",Some("success"),Some(1200),Some(3),"返回3行").unwrap();
         let result=temp.path().join("result.csv"); fs::write(&result,"account\nA001\n").unwrap();
         let artifact=add_run_artifact(&root,&run.id,&result).unwrap();
@@ -316,9 +316,9 @@ mod tests {
     #[test]
     fn rejects_empty_script_and_wrong_script_version() {
         let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("project"); project(&root);
-        assert!(save_script(&root,None,"空脚本",None,None,"","[]","  ","").is_err());
-        let a=save_script(&root,None,"A",None,None,"","[]","SELECT 1;","").unwrap();
-        let b=save_script(&root,None,"B",None,None,"","[]","SELECT 2;","").unwrap();
+        assert!(save_script(&root,None,"空脚本",None,None,"","[]","  ",None).is_err());
+        let a=save_script(&root,None,"A",None,None,"","[]","SELECT 1;",None).unwrap();
+        let b=save_script(&root,None,"B",None,None,"","[]","SELECT 2;",None).unwrap();
         assert!(record_external_run(&root,&a.id,b.current_version_id.as_deref().unwrap(),None,None,"",None,None,None,"").is_err());
     }
 }
