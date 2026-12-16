@@ -28,10 +28,24 @@ fn resolve_pdf_path(project_path: &Path, relative_path: &str) -> Result<(PathBuf
     }
 
     let candidate = root.join(relative);
-    let metadata = fs::symlink_metadata(&candidate)
-        .map_err(|e| format!("无法读取项目 PDF 文件：{e}"))?;
-    if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err("预览目标必须是项目目录内的普通文件".into());
+    let mut current = root.clone();
+    let components: Vec<_> = relative.components().collect();
+    for (index, component) in components.iter().enumerate() {
+        let Component::Normal(part) = component else {
+            return Err("预览文件路径包含不安全的目录项".into());
+        };
+        current.push(part);
+        let metadata = fs::symlink_metadata(&current)
+            .map_err(|e| format!("无法读取项目 PDF 路径：{e}"))?;
+        if metadata.file_type().is_symlink() {
+            return Err("预览文件路径包含符号链接，拒绝读取".into());
+        }
+        if index + 1 < components.len() && !metadata.is_dir() {
+            return Err("预览文件路径中的目录项不是文件夹".into());
+        }
+        if index + 1 == components.len() && !metadata.is_file() {
+            return Err("预览目标必须是项目目录内的普通文件".into());
+        }
     }
     let canonical = candidate.canonicalize().map_err(|e| format!("无法访问 PDF 文件：{e}"))?;
     if !canonical.starts_with(&root) {
