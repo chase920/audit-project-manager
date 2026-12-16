@@ -21,8 +21,12 @@
 - [x] Initial schema version marker and foreign-key relationships
 - [x] Project folder initialization
 - [ ] Add forward-only schema migration runner and upgrade tests
-- [ ] Asset import, file signature detection, and public / specialized material categories
-- [ ] Safe file path handling for imported assets and attachments
+- [x] Public / specialized evidence import with safe filename handling
+- [x] SHA-256 streaming hash and immutable first-version snapshot
+- [x] Read-only evidence listing from the project database
+- [ ] File signature detection and format-specific metadata
+- [x] Safe destination path construction and filename sanitization for imported assets
+- [ ] Attachment path validation and import rollback stress tests
 - [ ] SHA-256 content-addressed version snapshot service
 - [ ] Full-text search indexing and query service
 
@@ -65,4 +69,4 @@
 
 ## Current validation note
 - Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- The latest Windows Actions run is in progress; do not treat these features as Windows-verified until the Rust checks, tests, and installer build succeed.
+- The latest Windows Actions run is in progress; project creation/opening and evidence import are committed but not Windows-verified until Rust checks, tests, and installer build succeed.
