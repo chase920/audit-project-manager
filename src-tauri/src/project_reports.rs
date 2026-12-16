@@ -1,0 +1,156 @@
+use rusqlite::{params, Connection};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use crate::project_insights;
+
+fn open_db(project: &Path) -> Result<(PathBuf, Connection), String> {
+    if !project.is_absolute() { return Err("项目路径必须是绝对路径".into()); }
+    let root = project.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
+    let path = root.join(".audit").join("project.db");
+    if !path.is_file() { return Err("该目录不是有效的审计项目".into()); }
+    let db = Connection::open(path).map_err(|e| format!("无法打开项目数据库：{e}"))?;
+    db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
+    Ok((root, db))
+}
+
+fn validate_output(root: &Path, output: &Path, extension: &str) -> Result<(), String> {
+    if !output.is_absolute() { return Err("导出路径必须是绝对路径".into()); }
+    if output.extension().and_then(|v| v.to_str()).map(|v| v.eq_ignore_ascii_case(extension)) != Some(true) {
+        return Err(format!("导出文件必须使用 .{extension} 扩展名"));
+    }
+    let parent = output.parent().ok_or("导出文件路径无效")?;
+    let canonical_parent = parent.canonicalize().map_err(|e| format!("导出目录不存在：{e}"))?;
+    let candidate = canonical_parent.join(output.file_name().ok_or("导出文件名无效")?);
+    let audit_dir = root.join(".audit").canonicalize().map_err(|e| format!("项目元数据目录不存在：{e}"))?;
+    if candidate.starts_with(&audit_dir) { return Err("不能将导出文件写入项目内部元数据目录".into()); }
+    if candidate == root.join(".audit").join("project.db") { return Err("不能覆盖项目数据库".into()); }
+    Ok(())
+}
+
+fn write_export(output: &Path, content: &str) -> Result<(), String> {
+    std::fs::write(output, content.as_bytes()).map_err(|e| format!("写入导出文件失败：{e}"))
+}
+
+fn csv_cell(value: &str) -> String {
+    if value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r') {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else { value.to_string() }
+}
+
+pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
+    let (root, db) = open_db(project)?;
+    validate_output(&root, output, "md")?;
+    let project_name: String = db.query_row("SELECT name FROM projects ORDER BY created_at LIMIT 1", [], |r| r.get(0))
+        .map_err(|e| format!("读取项目名称失败：{e}"))?;
+    let stats = project_insights::stats(project)?;
+    let integrity = project_insights::integrity(project)?;
+    let recent = project_insights::recent_activity(project, 20)?;
+    let mut status_stmt = db.prepare("SELECT status,COUNT(*) FROM anomalies GROUP BY status ORDER BY status")
+        .map_err(|e| format!("准备疑点状态统计失败：{e}"))?;
+    let status_rows = status_stmt.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?)))
+        .map_err(|e| format!("查询疑点状态统计失败：{e}"))?;
+    let statuses = status_rows.collect::<Result<Vec<_>,_>>().map_err(|e| format!("读取疑点状态统计失败：{e}"))?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let mut report = String::new();
+    report.push_str(&format!("# 审计项目汇总报告\n\n- 项目名称：{}\n- 生成时间（Unix 时间戳）：{}\n\n", project_name, now));
+    report.push_str("## 项目业务统计\n\n| 指标 | 数量 |\n|---|---:|\n");
+    report.push_str(&format!("| 调阅资料 | {} |\n| 检查日志 | {} |\n| 待核实疑点 | {} |\n| 整改中疑点 | {} |\n| 已解决/关闭疑点 | {} |\n| SQL 脚本 | {} |\n| SQL 外部运行记录 | {} |\n| 项目成果 | {} |\n",
+        stats.asset_count,stats.daily_log_count,stats.open_anomaly_count,stats.in_progress_anomaly_count,stats.resolved_anomaly_count,stats.sql_script_count,stats.sql_run_count,stats.deliverable_count));
+    report.push_str("\n## 疑点状态分布\n\n| 状态代码 | 数量 |\n|---|---:|\n");
+    for (status,count) in statuses { report.push_str(&format!("| {} | {} |\n", status, count)); }
+    report.push_str(&format!("\n## 项目完整性检查\n\n- SQLite 检查：{}\n- 缺失资料文件：{}\n- 缺失成果文件：{}\n- 悬空证据关联：{}\n",
+        integrity.database_status,integrity.missing_asset_count,integrity.missing_deliverable_count,integrity.orphan_link_count));
+    if integrity.issues.is_empty() { report.push_str("- 检查结论：未发现当前检查范围内的异常。\n"); }
+    else { report.push_str("\n检查发现：\n"); for issue in integrity.issues { report.push_str(&format!("- {}\n", issue)); } }
+    report.push_str("\n## 最近项目活动\n\n| 类型 | 事项 | 更新时间 |\n|---|---|---|\n");
+    for item in recent { report.push_str(&format!("| {} | {} | {} |\n", item.entity_label.replace('|', "\\|"), item.title.replace('|', "\\|").replace('\n'," "), item.updated_at)); }
+    report.push_str("\n---\n本报告由审计项目管理器在本机生成；不包含 SQL 执行能力，也不会连接外部数据库。完整性检查为只读检查，不会自动修复或修改项目证据。\n");
+    write_export(output, &report)?;
+    Ok(format!("已导出项目汇总报告（{} 字节）", report.len()))
+}
+
+pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String, String> {
+    let (root, db) = open_db(project)?;
+    validate_output(&root, output, "csv")?;
+    let mut stmt = db.prepare(
+        "SELECT a.id,a.name,a.relative_path,COALESCE(a.sha256,''),a.size_bytes,
+                COALESCE(l.relation,'未关联'),
+                CASE WHEN l.source_type='asset' THEN l.target_type ELSE l.source_type END,
+                CASE WHEN l.source_type='asset' THEN l.target_id ELSE l.source_id END,
+                CASE
+                  WHEN l.source_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.source_id)
+                  WHEN l.target_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.target_id)
+                  WHEN l.source_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.source_id)
+                  WHEN l.target_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.target_id)
+                  ELSE ''
+                END
+         FROM assets a LEFT JOIN links l
+           ON (l.source_type='asset' AND l.source_id=a.id)
+           OR (l.target_type='asset' AND l.target_id=a.id)
+         ORDER BY a.name,l.created_at"
+    ).map_err(|e| format!("准备证据清单失败：{e}"))?;
+    let rows = stmt.query_map([], |r| Ok(vec![
+        r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,
+        r.get::<_,i64>(4)?.to_string(),r.get::<_,String>(5)?,r.get::<_,Option<String>>(6)?.unwrap_or_default(),
+        r.get::<_,Option<String>>(7)?.unwrap_or_default(),r.get::<_,String>(8)?,
+    ])).map_err(|e| format!("查询证据清单失败：{e}"))?;
+    let records = rows.collect::<Result<Vec<_>,_>>().map_err(|e| format!("读取证据清单失败：{e}"))?;
+    let mut csv = String::from("资料ID,资料名称,项目相对路径,SHA-256,文件大小字节,关联类型,关联记录类型,关联记录ID,关联记录标题\r\n");
+    for record in &records {
+        csv.push_str(&record.iter().map(|v|csv_cell(v)).collect::<Vec<_>>().join(","));
+        csv.push_str("\r\n");
+    }
+    write_export(output, &csv)?;
+    Ok(format!("已导出证据清单，共 {} 条资料关联记录（{} 字节）", records.len(), csv.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{asset_import,daily_logs,project_store};
+    use std::fs;
+
+    #[test]
+    fn exports_markdown_summary_with_integrity_and_activity() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("project");
+        project_store::create_project(&root,"报告导出测试").unwrap();
+        daily_logs::save_daily_log(&root,None,"2026-12-16","RWA核查","已完成核验").unwrap();
+        let output=temp.path().join("summary.md");
+        let message=export_summary(&root,&output).unwrap();
+        let report=fs::read_to_string(output).unwrap();
+        assert!(message.contains("已导出"));
+        assert!(report.contains("报告导出测试"));
+        assert!(report.contains("RWA核查"));
+        assert!(report.contains("项目完整性检查"));
+    }
+
+    #[test]
+    fn exports_evidence_register_with_unlinked_and_linked_assets() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("project");
+        project_store::create_project(&root,"证据清单导出测试").unwrap();
+        let file=temp.path().join("证据,一.csv");
+        fs::write(&file,"value\n1").unwrap();
+        let asset=asset_import::import_asset(&root,&file,"public",None).unwrap();
+        let log=daily_logs::save_daily_log(&root,None,"2026-12-16","证据核查","").unwrap();
+        daily_logs::link_asset_to_log(&root,&log.id,&asset.id).unwrap();
+        let output=temp.path().join("evidence.csv");
+        let message=export_evidence_register(&root,&output).unwrap();
+        let csv=fs::read_to_string(output).unwrap();
+        assert!(message.contains("1 条"));
+        assert!(csv.contains("\"证据,一.csv\""));
+        assert!(csv.contains("检查日志"));
+        assert!(csv.contains(&asset.sha256));
+    }
+
+    #[test]
+    fn rejects_unsafe_export_destinations() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("project");
+        project_store::create_project(&root,"导出路径安全测试").unwrap();
+        assert!(export_summary(&root,Path::new("relative.md")).is_err());
+        assert!(export_evidence_register(&root,&root.join(".audit").join("evidence.csv")).is_err());
+        assert!(export_summary(&root,&temp.path().join("summary.csv")).is_err());
+    }
+}
