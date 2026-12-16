@@ -46,6 +46,7 @@ pub struct IntegrityReport {
     pub deliverable_snapshot_hash_mismatch_count: i64,
     pub sql_script_hash_mismatch_count: i64,
     pub sql_artifact_hash_mismatch_count: i64,
+    pub foreign_key_violation_count: i64,
     pub orphan_link_count: i64,
     pub checked_at: String,
     pub issues: Vec<String>,
@@ -230,6 +231,18 @@ fn count_sql_script_hash_mismatches(db: &Connection) -> Result<i64, String> {
     Ok(mismatches)
 }
 
+fn count_foreign_key_violations(db: &Connection) -> Result<i64, String> {
+    let mut stmt = db.prepare("PRAGMA foreign_key_check")
+        .map_err(|e| format!("准备数据库外键完整性检查失败：{e}"))?;
+    let mut rows = stmt.query([])
+        .map_err(|e| format!("执行数据库外键完整性检查失败：{e}"))?;
+    let mut violations = 0_i64;
+    while rows.next().map_err(|e| format!("读取数据库外键检查结果失败：{e}"))?.is_some() {
+        violations += 1;
+    }
+    Ok(violations)
+}
+
 pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
     let (root, db) = open_db(project)?;
     let database_status: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))
@@ -242,6 +255,7 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
     let deliverable_snapshot_hash_mismatch_count = count_hash_mismatches(&db, &root, "deliverable_versions")?;
     let sql_script_hash_mismatch_count = count_sql_script_hash_mismatches(&db)?;
     let sql_artifact_hash_mismatch_count = count_hash_mismatches(&db, &root, "sql_run_artifacts")?;
+    let foreign_key_violation_count = count_foreign_key_violations(&db)?;
     let orphan_link_count: i64 = db.query_row(
         "SELECT COUNT(*) FROM links l
          WHERE (l.source_type='asset' AND NOT EXISTS(SELECT 1 FROM assets a WHERE a.id=l.source_id))
@@ -268,12 +282,14 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
     if deliverable_snapshot_hash_mismatch_count > 0 { issues.push(format!("有 {deliverable_snapshot_hash_mismatch_count} 个成果历史快照的 SHA-256 校验失败")); }
     if sql_script_hash_mismatch_count > 0 { issues.push(format!("有 {sql_script_hash_mismatch_count} 个 SQL 脚本版本的内容哈希不一致")); }
     if sql_artifact_hash_mismatch_count > 0 { issues.push(format!("有 {sql_artifact_hash_mismatch_count} 个 SQL 运行结果附件的 SHA-256 校验失败")); }
+    if foreign_key_violation_count > 0 { issues.push(format!("SQLite 检测到 {foreign_key_violation_count} 条外键约束违规")); }
     if orphan_link_count > 0 { issues.push(format!("有 {orphan_link_count} 条证据关联指向不存在的记录")); }
     Ok(IntegrityReport {
         database_status, missing_asset_count, missing_deliverable_count,
         asset_hash_mismatch_count, deliverable_hash_mismatch_count,
         asset_snapshot_hash_mismatch_count, deliverable_snapshot_hash_mismatch_count,
-        sql_script_hash_mismatch_count, sql_artifact_hash_mismatch_count, orphan_link_count,
+        sql_script_hash_mismatch_count, sql_artifact_hash_mismatch_count,
+        foreign_key_violation_count, orphan_link_count,
         checked_at: chrono_free_timestamp(), issues,
     })
 }
@@ -468,6 +484,24 @@ mod tests {
         assert_eq!(report.deliverable_snapshot_hash_mismatch_count, 1);
         assert_eq!(report.sql_script_hash_mismatch_count, 1);
         assert_eq!(report.sql_artifact_hash_mismatch_count, 1);
+    }
+
+    #[test]
+    fn integrity_detects_foreign_key_violations_in_legacy_or_corrupt_rows() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "外键完整性测试").unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        // This test connection intentionally leaves FK enforcement disabled to simulate legacy corruption.
+        db.execute(
+            "INSERT INTO sql_run_records(id,script_id,script_version_id,context,summary)
+             VALUES ('orphan-run','missing-script','missing-version','test','orphan')",
+            []
+        ).unwrap();
+
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.foreign_key_violation_count, 2);
+        assert!(report.issues.iter().any(|issue| issue.contains("外键约束违规")));
     }
 
     #[test]
