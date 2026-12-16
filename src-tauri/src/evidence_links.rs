@@ -171,12 +171,13 @@ pub fn create_link(
         "SELECT id FROM links WHERE source_type=?1 AND source_id=?2 AND target_type=?3 AND target_id=?4 AND relation=?5",
         params![source_type,source_id,target_type,target_id,relation],|r|r.get(0)
     ).map_err(|e|format!("读取已创建证据关联失败：{e}"))?;
+    let created_at:String=db.query_row("SELECT created_at FROM links WHERE id=?1",params![link_id],|r|r.get(0))
+        .map_err(|e|format!("读取证据关联时间失败：{e}"))?;
     Ok(EvidenceLink{
         id:link_id,source_type:source_type.into(),source_id:source_id.into(),source_label:label(source_type).into(),
         source_title:entity_title(&db,source_type,source_id)?,target_type:target_type.into(),target_id:target_id.into(),
         target_label:label(target_type).into(),target_title:entity_title(&db,target_type,target_id)?,
-        relation:relation.into(),created_at:db.query_row("SELECT created_at FROM links WHERE id=?1",params![link_id],|r|r.get(0))
-            .map_err(|e|format!("读取证据关联时间失败：{e}"))?,
+        relation:relation.into(),created_at,
     })
 }
 
