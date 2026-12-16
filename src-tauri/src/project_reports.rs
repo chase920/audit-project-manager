@@ -296,11 +296,15 @@ mod tests {
         let temp=tempfile::tempdir().unwrap();
         let root=temp.path().join("project");
         project_store::create_project(&root,"审计任务清单导出测试").unwrap();
-        crate::audit_tasks::save_task(
+        let task=crate::audit_tasks::save_task(
             &root,None,"AUD-CSV-01","=HYPERLINK(\\\"https://example.invalid\\\")",
             "数据质量","@负责人","high",None,Some("2099-12-31"),
             "核对源系统与报表","已形成检查结论"
         ).unwrap();
+        let evidence_source=temp.path().join("task-evidence.txt");
+        fs::write(&evidence_source,"审计任务证据").unwrap();
+        let asset=asset_import::import_asset(&root,&evidence_source,"specialized",None).unwrap();
+        crate::audit_tasks::link_evidence(&root,&task.id,&asset.id).unwrap();
         let output=temp.path().join("audit-tasks.csv");
         let message=export_audit_task_register(&root,&output).unwrap();
         let csv=fs::read_to_string(output).unwrap();
@@ -309,6 +313,7 @@ mod tests {
         assert!(csv.contains("'=HYPERLINK"));
         assert!(csv.contains("'@负责人"));
         assert!(csv.contains("已形成检查结论"));
+        assert!(csv.lines().nth(1).unwrap().contains(",1,"));
     }
 
     #[test]
