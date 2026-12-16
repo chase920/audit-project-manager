@@ -298,6 +298,24 @@ mod tests {
     }
 
     #[test]
+    fn upgrades_v4_task_history_to_append_only_v5() {
+        let temp=tempfile::tempdir().unwrap();let root=temp.path().join("v4-history");
+        project_store::create_project(&root,"v4升级测试").unwrap();
+        let task=save_task(&root,None,"AUD-V4-01","旧版任务","核查","负责人","normal",None,None,"","").unwrap();
+        let db=Connection::open(root.join(".audit/project.db")).unwrap();
+        db.execute_batch("DROP TRIGGER IF EXISTS audit_task_events_no_update; DROP TRIGGER IF EXISTS audit_task_events_no_delete; DELETE FROM schema_migrations WHERE version=5;").unwrap();
+        let version:i64=db.query_row("SELECT MAX(version) FROM schema_migrations",[],|r|r.get(0)).unwrap();
+        assert_eq!(version,4);
+        drop(db);
+        ensure_schema(&root).unwrap();
+        let db=Connection::open(root.join(".audit/project.db")).unwrap();
+        let update=db.execute("UPDATE audit_task_events SET note='not allowed' WHERE task_id=?1",params![task.id]);
+        assert!(update.is_err());
+        let version:i64=db.query_row("SELECT MAX(version) FROM schema_migrations",[],|r|r.get(0)).unwrap();
+        assert_eq!(version,5);
+    }
+
+    #[test]
     fn task_event_history_rejects_updates_and_deletes() {
         let temp=tempfile::tempdir().unwrap();
         let root=temp.path().join("append-only-history");
