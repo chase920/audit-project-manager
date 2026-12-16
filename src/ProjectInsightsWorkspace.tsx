@@ -84,11 +84,12 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
 
   async function exportSummary() {
     if (exporting || !projectPath) return;
-    const outputPath = await save({ defaultPath: "审计项目汇总报告.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
-    if (!outputPath) return;
     setExporting(true);
     setExportMessage("");
+    setError("");
     try {
+      const outputPath = await save({ defaultPath: "审计项目汇总报告.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
+      if (!outputPath) return;
       setExportMessage(await invoke<string>("export_project_summary", { projectPath, outputPath }));
     } catch (e) {
       setError(String(e));
@@ -99,11 +100,12 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
 
   async function exportEvidence() {
     if (exporting || !projectPath) return;
-    const outputPath = await save({ defaultPath: "审计证据清单.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
-    if (!outputPath) return;
     setExporting(true);
     setExportMessage("");
+    setError("");
     try {
+      const outputPath = await save({ defaultPath: "审计证据清单.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
+      if (!outputPath) return;
       setExportMessage(await invoke<string>("export_evidence_register", { projectPath, outputPath }));
     } catch (e) {
       setError(String(e));
