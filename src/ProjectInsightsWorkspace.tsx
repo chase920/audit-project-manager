@@ -8,6 +8,7 @@ type Stats = {
   in_progress_anomaly_count: number; resolved_anomaly_count: number;
   sql_script_count: number; sql_run_count: number; deliverable_count: number;
   audit_task_count: number; active_task_count: number; blocked_task_count: number; completed_task_count: number;
+  overdue_task_count: number; due_soon_task_count: number; unassigned_task_count: number; tasks_without_evidence_count: number;
 };
 type SearchResult = { id: string; entity_type: string; entity_label: string; title: string; snippet: string; updated_at: string };
 type Activity = { id: string; entity_type: string; entity_label: string; title: string; updated_at: string };
@@ -24,6 +25,7 @@ const emptyStats: Stats = {
   asset_count: 0, daily_log_count: 0, open_anomaly_count: 0, in_progress_anomaly_count: 0,
   resolved_anomaly_count: 0, sql_script_count: 0, sql_run_count: 0, deliverable_count: 0,
   audit_task_count: 0, active_task_count: 0, blocked_task_count: 0, completed_task_count: 0,
+  overdue_task_count: 0, due_soon_task_count: 0, unassigned_task_count: 0, tasks_without_evidence_count: 0,
 };
 
 export default function ProjectInsightsWorkspace({ projectPath }: { projectPath: string }) {
@@ -155,6 +157,10 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     { label: "进行中任务", value: stats.active_task_count, icon: Activity },
     { label: "受阻任务", value: stats.blocked_task_count, icon: AlertTriangle },
     { label: "已完成任务", value: stats.completed_task_count, icon: ShieldCheck },
+    { label: "逾期任务", value: stats.overdue_task_count, icon: AlertTriangle },
+    { label: "7天内到期", value: stats.due_soon_task_count, icon: Activity },
+    { label: "未分配负责人", value: stats.unassigned_task_count, icon: ClipboardList },
+    { label: "缺少证据任务", value: stats.tasks_without_evidence_count, icon: FileSearch },
     { label: "已解决/关闭", value: stats.resolved_anomaly_count, icon: ShieldCheck },
   ];
 
