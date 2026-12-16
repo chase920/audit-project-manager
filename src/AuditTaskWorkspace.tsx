@@ -19,7 +19,6 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const loadSequence=useRef(0);
  const detailSequence=useRef(0);
- const detailSequence=useRef(0);
  const load=useCallback(async()=>{
   const request=++loadSequence.current;
   if(!projectPath){setTasks([]);setAssets([]);setStats(null);return;}
