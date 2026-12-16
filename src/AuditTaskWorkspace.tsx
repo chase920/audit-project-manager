@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ClipboardList, Plus, Save, History, Paperclip } from "lucide-react";
+import { save } from "@tauri-apps/plugin-dialog";
+import { ClipboardList, Plus, Save, History, Paperclip, FileDown } from "lucide-react";
 
 type Task = { id:string; code:string; title:string; category:string; owner:string; priority:string; status:string; planned_start:string|null; planned_end:string|null; description:string; conclusion:string; created_at:string; updated_at:string; evidence_count:number };
 type Asset = { id:string; name:string; relative_path:string; sha256:string };
@@ -61,6 +62,18 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   try{await invoke("unlink_audit_task_evidence",{projectPath,taskId:current.id,assetId});setEvidence(await invoke<Evidence[]>("list_audit_task_evidence",{projectPath,taskId:current.id}));await load();setNotice("已解除证据关联。");}
   catch(e){setError(String(e));}
  }
+
+ async function exportRegister(){
+  if(!projectPath||busy)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const outputPath=await save({defaultPath:"审计任务清单.csv",filters:[{name:"CSV 文件",extensions:["csv"]}]});
+   if(!outputPath)return;
+   const result=await invoke<string>("export_audit_task_register",{projectPath,outputPath});
+   setNotice(result);
+  }catch(e){setError(String(e));}
+  finally{setBusy(false);}
+ }
  async function attachEvidence(){
   if(!current||!evidenceAssetId)return;
   const asset=assets.find(a=>a.id===evidenceAssetId);if(!asset)return;
@@ -76,7 +89,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
    <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索任务编号、名称或负责人" style={{flex:"1 1 220px",minWidth:0}}/>
    <select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">全部状态</option>{Object.entries(statusLabels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-   <button className="subtle-button" onClick={()=>editTask()}><Plus size={15}/>新增任务</button>
+   <button className="subtle-button" onClick={exportRegister} disabled={busy}><FileDown size={15}/>导出任务清单</button><button className="subtle-button" onClick={()=>editTask()}><Plus size={15}/>新增任务</button>
   </div>
   {editing&&<div style={{border:"1px solid var(--border)",borderRadius:10,padding:14,marginBottom:14}}>
    <h3 style={{marginTop:0}}>{draft.id?"编辑审计任务":"新增审计任务"}</h3>
