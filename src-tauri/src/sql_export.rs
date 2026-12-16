@@ -86,8 +86,8 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("project");
         project_store::create_project(&root, "导出测试").unwrap();
-        sql_scripts::save_script(&root,None,"跨境敞口",Some("数据核查"),Some("Oracle"),"核对跨境业务","[]","SELECT 1;","初版").unwrap();
-        sql_scripts::save_script(&root,None,"余额核对",None,None,"","[]","SELECT 2;","初版").unwrap();
+        sql_scripts::save_script(&root,None,"跨境敞口",Some("数据核查"),Some("Oracle"),"核对跨境业务","[]","SELECT 1;",Some("初版")).unwrap();
+        sql_scripts::save_script(&root,None,"余额核对",None,None,"","[]","SELECT 2;",Some("初版")).unwrap();
         let output = temp.path().join("汇总.sql");
         let message = export_bundle(&root,&output).unwrap();
         let content = std::fs::read_to_string(output).unwrap();
