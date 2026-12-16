@@ -16,19 +16,22 @@ const priorityLabels:Record<string,string>={low:"低",normal:"普通",high:"高"
 export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  const [tasks,setTasks]=useState<Task[]>([]),[assets,setAssets]=useState<Asset[]>([]),[events,setEvents]=useState<Event[]>([]),[evidence,setEvidence]=useState<Evidence[]>([]),[stats,setStats]=useState<ProjectStats|null>(null);
  const [selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Draft>(emptyDraft()),[editing,setEditing]=useState(false),[evidenceAssetId,setEvidenceAssetId]=useState("");
- const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const loadSequence=useRef(0);
  const detailSequence=useRef(0);
  const load=useCallback(async()=>{
   const request=++loadSequence.current;
-  if(!projectPath){setTasks([]);setAssets([]);setStats(null);return;}
-  const result=await Promise.all([
-   invoke<Task[]>("list_audit_tasks",{projectPath,status:filter==="all"?null:filter,query:query.trim()||null}),
-   invoke<Asset[]>("list_assets",{projectPath}),
-   invoke<ProjectStats>("get_project_stats",{projectPath})
-  ]);
-  if(request!==loadSequence.current)return;
-  setTasks(result[0]);setAssets(result[1]);setStats(result[2]);
+  if(!projectPath){setTasks([]);setAssets([]);setStats(null);setLoading(false);return;}
+  setLoading(true);
+  try{
+   const result=await Promise.all([
+    invoke<Task[]>("list_audit_tasks",{projectPath,status:filter==="all"?null:filter,query:query.trim()||null}),
+    invoke<Asset[]>("list_assets",{projectPath}),
+    invoke<ProjectStats>("get_project_stats",{projectPath})
+   ]);
+   if(request!==loadSequence.current)return;
+   setTasks(result[0]);setAssets(result[1]);setStats(result[2]);
+  }finally{if(request===loadSequence.current)setLoading(false);}
  },[projectPath,filter,query]);
  useEffect(()=>{load().catch(e=>setError(String(e)));return()=>{loadSequence.current+=1;};},[load]);
  useEffect(()=>{detailSequence.current+=1;setSelected(null);setEvents([]);setEvidence([]);setEditing(false);return()=>{detailSequence.current+=1;};},[projectPath]);
@@ -126,7 +129,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   </div>}
   <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(0,1fr)",gap:12}}>
    <div style={{minWidth:0}}>
-    {tasks.length===0?<p style={{color:"var(--muted)",fontSize:13}}>暂无任务，可新增审计任务建立计划。</p>:tasks.map(task=><button key={task.id} onClick={()=>chooseTask(task)} style={{display:"block",width:"100%",textAlign:"left",padding:11,marginBottom:7,border:"1px solid var(--border)",borderRadius:9,background:selected===task.id?"var(--surface-hover)":"transparent",color:"inherit"}}>
+    {loading?<p style={{color:"var(--muted)",fontSize:13}}>正在读取审计任务…</p>:tasks.length===0?<p style={{color:"var(--muted)",fontSize:13}}>暂无任务，可新增审计任务建立计划。</p>:tasks.map(task=><button key={task.id} onClick={()=>chooseTask(task)} style={{display:"block",width:"100%",textAlign:"left",padding:11,marginBottom:7,border:"1px solid var(--border)",borderRadius:9,background:selected===task.id?"var(--surface-hover)":"transparent",color:"inherit"}}>
      <div style={{display:"flex",justifyContent:"space-between",gap:8}}><strong>{task.code} · {task.title}</strong><span style={{fontSize:11,color:"var(--muted)",whiteSpace:"nowrap"}}>{statusLabels[task.status]}</span></div>
      <div style={{fontSize:11,color:"var(--muted)",marginTop:5}}>{task.owner||"未分配"} · {priorityLabels[task.priority]}优先级 · {task.planned_end||"未设期限"} · {task.evidence_count}项证据</div>
     </button>)}
