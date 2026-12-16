@@ -181,6 +181,8 @@ mod tests {
         assert!(csv.contains("检查日志"));
         assert!(csv.contains("SQL运行结果附件"));
         assert!(csv.contains("项目成果"));
+        assert!(csv.contains("余额核对"));
+        assert!(csv.contains("正式报告"));
         assert!(csv.contains(&asset.sha256));
     }
 
