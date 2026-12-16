@@ -113,7 +113,10 @@ fn entity_title(db: &Connection, entity_type: &str, entity_id: &str) -> Result<S
         .map_err(|e| format!("读取证据对象名称失败：{e}"))
 }
 
+pub fn ensure_legacy_schema(project: &Path) -> Result<(), String> { let (_root, db) = open_db(project)?; drop(db); Ok(()) }
+
 pub fn list_entities(project: &Path) -> Result<Vec<EvidenceEntity>, String> {
+    crate::audit_tasks::ensure_schema(project)?;
     let (_root, db) = open_db(project)?;
     let mut stmt = db.prepare(
         "SELECT id,entity_type,entity_label,title FROM (
@@ -134,6 +137,7 @@ pub fn list_entities(project: &Path) -> Result<Vec<EvidenceEntity>, String> {
 }
 
 pub fn list_links(project: &Path) -> Result<Vec<EvidenceLink>, String> {
+    crate::audit_tasks::ensure_schema(project)?;
     let (_root, db) = open_db(project)?;
     let mut stmt = db.prepare(
         "SELECT id,source_type,source_id,target_type,target_id,relation,created_at
@@ -159,6 +163,7 @@ pub fn list_links(project: &Path) -> Result<Vec<EvidenceLink>, String> {
 pub fn create_link(
     project: &Path, source_type: &str, source_id: &str, target_type: &str, target_id: &str, relation: &str,
 ) -> Result<EvidenceLink, String> {
+    crate::audit_tasks::ensure_schema(project)?;
     if !valid_type(source_type) || !valid_type(target_type) { return Err("证据对象类型无效".into()); }
     if !valid_id(source_id) || !valid_id(target_id) { return Err("证据对象标识格式无效".into()); }
     if source_type == target_type && source_id == target_id { return Err("不能将记录关联到自身".into()); }
@@ -188,6 +193,7 @@ pub fn create_link(
 }
 
 pub fn delete_link(project: &Path, link_id: &str) -> Result<(), String> {
+    crate::audit_tasks::ensure_schema(project)?;
     if !valid_id(link_id) { return Err("证据关联标识格式无效".into()); }
     let (_root, db) = open_db(project)?;
     let changed = db.execute("DELETE FROM links WHERE id=?1",params![link_id])
