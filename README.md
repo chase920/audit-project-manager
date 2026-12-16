@@ -17,7 +17,7 @@
 - PDF.js：PDF 预览
 - Cytoscape.js：文件关系地图
 
-具体架构和阶段计划见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) 和 [docs/ROADMAP.md](docs/ROADMAP.md)。
+具体架构和阶段计划见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) 和 [docs/ROADMAP.md](docs/ROADMAP.md)。代码质量规范与历史问题复盘见 [docs/ENGINEERING_QUALITY.md](docs/ENGINEERING_QUALITY.md)。
 
 ## 安全原则
 
