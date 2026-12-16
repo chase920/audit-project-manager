@@ -75,10 +75,10 @@
 - [ ] Exportable integrity report and project progress summary
 
 ## Milestone 6 — Windows feature completion and release readiness
-- [ ] PDF / DOCX / XLSX preview
+- [x] Read-only PDF preview using PDF.js: project-relative path validation, symlink/traversal rejection, 50 MB limit, binary IPC, page navigation and zoom (Windows runtime validation pending)\n- [ ] DOCX / XLSX preview
 - [ ] OFD and 7z compatibility evaluation on Windows
 - [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
-- [ ] Complete all planned core modules and freeze feature scope
+- [ ] Complete DOCX / XLSX preview and remaining core modules, then freeze feature scope
 - [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
 - [ ] Resolve all CI / build blockers, including the Windows icon asset
 - [ ] Build Windows installer(s), verify artifacts, and test clean install / upgrade / launch
