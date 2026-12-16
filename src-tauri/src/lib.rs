@@ -1,12 +1,13 @@
 mod project_store;
 mod project_open;
 mod asset_import;
+mod asset_versions;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets])
+        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset, list_assets, search_assets, list_asset_versions])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
@@ -100,4 +101,10 @@ fn list_assets(project_path: String) -> Result<Vec<asset_import::ImportedAsset>,
 fn search_assets(project_path: String, query: String) -> Result<Vec<asset_import::ImportedAsset>, String> {
     let project = std::path::PathBuf::from(project_path);
     asset_import::search_assets(&project, &query)
+}
+
+#[tauri::command]
+fn list_asset_versions(project_path: String, asset_id: String) -> Result<Vec<asset_versions::AssetVersion>, String> {
+    let project = std::path::PathBuf::from(project_path);
+    asset_versions::list_asset_versions(&project, &asset_id)
 }
