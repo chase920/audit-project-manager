@@ -1,11 +1,12 @@
 mod project_store;
 mod project_open;
+mod asset_import;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![create_project, open_project])
+        .invoke_handler(tauri::generate_handler![create_project, open_project, import_asset])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
@@ -51,5 +52,40 @@ fn open_project(project_path: String) -> Result<ProjectOpened, String> {
         name: opened.name,
         path: opened.path.to_string_lossy().into_owned(),
         database_path: opened.database_path.to_string_lossy().into_owned(),
+    })
+}
+
+#[derive(serde::Serialize)]
+struct AssetImported {
+    id: String,
+    name: String,
+    relative_path: String,
+    sha256: String,
+    size_bytes: u64,
+    version_number: i64,
+}
+
+#[tauri::command]
+fn import_asset(
+    project_path: String,
+    source_path: String,
+    category: String,
+    change_note: Option<String>,
+) -> Result<AssetImported, String> {
+    let project = std::path::PathBuf::from(project_path);
+    let source = std::path::PathBuf::from(source_path);
+    let imported = asset_import::import_asset(
+        &project,
+        &source,
+        &category,
+        change_note.as_deref(),
+    )?;
+    Ok(AssetImported {
+        id: imported.id,
+        name: imported.name,
+        relative_path: imported.relative_path,
+        sha256: imported.sha256,
+        size_bytes: imported.size_bytes,
+        version_number: imported.version_number,
     })
 }
