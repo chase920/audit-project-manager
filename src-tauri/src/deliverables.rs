@@ -149,6 +149,43 @@ mod tests{
   assert_eq!(versions(&root,&a.id).unwrap().len(),3);
  }
  #[test]
+ fn upgrades_legacy_pathless_deliverable_on_first_save(){
+  let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
+  project_store::create_project(&root,"旧版成果兼容测试").unwrap();
+  let db=Connection::open(root.join(".audit").join("project.db")).unwrap();
+  db.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES ('legacy','历史报告','draft',NULL,'旧记录')",[]).unwrap();
+  let source=temp.path().join("new-report.docx");std::fs::write(&source,b"new report").unwrap();
+  let saved=save(&root,Some("legacy"),"历史报告","review","补充归档",&source,None).unwrap();
+  assert!(!saved.relative_path.is_empty());
+  assert_eq!(std::fs::read(root.join(&saved.relative_path)).unwrap(),b"new report");
+  let stored: String=db.query_row("SELECT relative_path FROM deliverables WHERE id='legacy'",[],|r|r.get(0)).unwrap();
+  assert_eq!(stored,saved.relative_path);
+ }
+
+ #[test]
+ fn rejects_tampered_or_escaped_historical_snapshots(){
+  let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
+  project_store::create_project(&root,"成果快照安全测试").unwrap();
+  let source=temp.path().join("report.docx");std::fs::write(&source,b"verified").unwrap();
+  let saved=save(&root,None,"报告","draft","",&source,None).unwrap();
+  let version=versions(&root,&saved.id).unwrap().remove(0);
+  let db=Connection::open(root.join(".audit").join("project.db")).unwrap();
+  db.execute("UPDATE deliverable_versions SET snapshot_path=?1 WHERE id=?2",params!["../../outside.bin",version.id]).unwrap();
+  assert!(restore(&root,&saved.id,&version.id).unwrap_err().contains("路径不安全"));
+ }
+
+ #[test]
+ fn rejects_modified_snapshot_hash(){
+  let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
+  project_store::create_project(&root,"成果哈希校验测试").unwrap();
+  let source=temp.path().join("report.docx");std::fs::write(&source,b"verified").unwrap();
+  let saved=save(&root,None,"报告","draft","",&source,None).unwrap();
+  let version=versions(&root,&saved.id).unwrap().remove(0);
+  std::fs::write(root.join(&version.snapshot_path),b"tampered").unwrap();
+  assert!(restore(&root,&saved.id,&version.id).unwrap_err().contains("SHA-256"));
+ }
+
+ #[test]
  fn rejects_invalid_status_and_missing_file(){
   let temp=tempfile::tempdir().unwrap();let root=temp.path().join("project");
   project_store::create_project(&root,"成果校验测试").unwrap();
