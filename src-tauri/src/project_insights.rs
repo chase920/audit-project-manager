@@ -207,18 +207,25 @@ mod tests {
         let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
         db.execute("INSERT INTO anomalies(id,title,category,status,description) VALUES ('a-1','RWA 口径差异','数据质量','open','资本计量数据差异')", []).unwrap();
         db.execute("INSERT INTO sql_scripts(id,title,purpose) VALUES ('s-1','RWA 取数脚本','核对风险加权资产')", []).unwrap();
+        db.execute("INSERT INTO sql_script_versions(id,script_id,version_number,content,sha256) VALUES ('sv-1','s-1',1,'SELECT RWA FROM exposure','test-hash')", []).unwrap();
+        db.execute("UPDATE sql_scripts SET current_version_id='sv-1' WHERE id='s-1'", []).unwrap();
+        db.execute("INSERT INTO sql_run_records(id,script_id,script_version_id,outcome,summary) VALUES ('run-1','s-1','sv-1','success','RWA 外部执行成功')", []).unwrap();
         db.execute("INSERT INTO deliverables(id,title,status,relative_path,description) VALUES ('d-1','RWA 专项报告','draft','05_项目成果/rwa.docx','资本计量专项报告')", []).unwrap();
         let stats = stats(&root).unwrap();
         assert_eq!(stats.asset_count, 1);
         assert_eq!(stats.daily_log_count, 1);
         assert_eq!(stats.open_anomaly_count, 1);
         assert_eq!(stats.sql_script_count, 1);
+        assert_eq!(stats.sql_run_count, 1);
         assert_eq!(stats.deliverable_count, 1);
         let results = search(&root, "RWA", None).unwrap();
         for kind in ["asset", "daily_log", "anomaly", "sql_script", "sql_run", "deliverable"] {
             assert!(results.iter().any(|r| r.entity_type == kind), "missing search category: {kind}");
         }
         assert!(results.iter().any(|r| r.entity_type == "asset" && r.id == asset.id));
+        let run_results = search(&root, "RWA", Some("sql_run")).unwrap();
+        assert_eq!(run_results.len(), 1);
+        assert_eq!(run_results[0].id, "run-1");
         let activity = recent_activity(&root, 50).unwrap();
         assert!(activity.iter().any(|item| item.entity_type == "anomaly"));
         assert!(activity.iter().any(|item| item.entity_type == "sql_run"));
