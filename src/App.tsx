@@ -3,7 +3,6 @@ import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Co
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string };
-const initialProjects: Project[] = [];
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("apm-theme") as Theme) || "light");
