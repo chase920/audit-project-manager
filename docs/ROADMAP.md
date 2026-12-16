@@ -27,6 +27,8 @@
 - [ ] File signature detection and format-specific metadata
 - [x] Safe destination path construction and filename sanitization for imported assets
 - [ ] Attachment path validation and import rollback stress tests
+- [x] Project backup manifest with per-file SHA-256, size inventory, and atomic directory commit
+- [x] Backup restore preflight, file inventory comparison, database integrity check, and no-overwrite restore
 - [ ] SHA-256 content-addressed version snapshot service
 - [x] Six-category project search for assets, daily logs, anomalies, SQL scripts, SQL run records, and deliverables (literal matching; capped results)
 
@@ -66,7 +68,7 @@
 ## Milestone 6 — Windows feature completion and release readiness
 - [ ] PDF / DOCX / XLSX preview
 - [ ] OFD and 7z compatibility evaluation on Windows
-- [ ] Backup / restore including SQL run history and attachments
+- [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
 - [ ] Complete all planned core modules and freeze feature scope
 - [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
 - [ ] Resolve all CI / build blockers, including the Windows icon asset
@@ -84,4 +86,12 @@
 
 ## Current validation note
 - Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- The latest Actions runs fail before any step starts: the Ubuntu verification job reports runner_id=0 and has an empty step list; the Windows packaging job is skipped because verification never starts. This is a runner/service scheduling blocker, not a compiler/test result. No CI pass or Windows installer is claimed.
+- The latest Actions run (49796630456) completed the Ubuntu verification job with failure before any step started: runner_id=0 and an empty step list; the dependent Windows packaging job was skipped. This is a GitHub-hosted runner allocation/startup failure signal, not a Rust compiler or test result. No CI pass or Windows installer is claimed.
+
+
+## Project backup / restore
+- Backups are created outside the active project directory and contain the SQLite database, project files, immutable history snapshots, SQL run artifacts, and attachments.
+- A full WAL checkpoint is requested before copying the project database.
+- Each file is listed with a relative path, byte size, and SHA-256 digest in a versioned manifest.
+- Restore verifies the manifest, rejects path traversal, symlinks, missing/extra/tampered files, checks SQLite integrity, and creates a new project directory without overwriting an existing project.
+- The backup manifest is a corruption/integrity check, not a digital signature; it does not prove who created the backup.
