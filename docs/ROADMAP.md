@@ -53,6 +53,7 @@
 - [x] Project dashboard with counts for assets, logs, anomalies, SQL scripts/runs, and deliverables
 - [x] Unified cross-module search with bounded results and input validation
 - [x] Read-only integrity scan for SQLite, missing files, and orphan evidence links
+- [x] Recent activity timeline across five project entity types
 - [ ] Search result deep links and advanced filters
 - [ ] Exportable integrity report and project progress summary
 
