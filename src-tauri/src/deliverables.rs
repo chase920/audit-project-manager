@@ -92,8 +92,15 @@ pub fn save(project:&Path,id_value:Option<&str>,title:&str,status:&str,descripti
   Some(path)
  }else{None};
  let temp=destination.with_file_name(format!(".{}.{}.tmp",item_id,version));
- std::fs::write(&temp,&bytes).map_err(|e|format!("写入成果临时文件失败：{e}"))?;
- if let Err(e)=std::fs::write(&snapshot,&bytes){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);return Err(format!("保存成果版本快照失败：{e}"))}
+ if let Err(e)=std::fs::write(&temp,&bytes){
+  if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
+  return Err(format!("写入成果临时文件失败：{e}"))
+ }
+ if let Err(e)=std::fs::write(&snapshot,&bytes){
+  let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);
+  if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}
+  return Err(format!("保存成果版本快照失败：{e}"))
+ }
  if let Err(e)=std::fs::copy(&temp,&destination){let _=std::fs::remove_file(&temp);let _=std::fs::remove_file(&snapshot);rollback_destination(&destination,backup.as_deref());if let Some(path)=backup.as_ref(){let _=std::fs::remove_file(path);}return Err(format!("更新项目成果文件失败：{e}"))}
  let _=std::fs::remove_file(&temp);
  let tx=match db.unchecked_transaction(){
