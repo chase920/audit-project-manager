@@ -20,6 +20,8 @@ pub struct ProjectStats {
     pub completed_task_count: i64,
     pub overdue_task_count: i64,
     pub due_soon_task_count: i64,
+    pub unassigned_task_count: i64,
+    pub tasks_without_evidence_count: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -92,6 +94,8 @@ pub fn stats(project: &Path) -> Result<ProjectStats, String> {
         completed_task_count: count("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='audit_tasks'").and_then(|n| if n==0 { Ok(0) } else { count("SELECT COUNT(*) FROM audit_tasks WHERE status='completed'") })?,
         overdue_task_count: count("SELECT COUNT(*) FROM audit_tasks WHERE planned_end IS NOT NULL AND date(planned_end)<date('now','localtime') AND status NOT IN ('completed','cancelled')")?,
         due_soon_task_count: count("SELECT COUNT(*) FROM audit_tasks WHERE planned_end IS NOT NULL AND date(planned_end)>=date('now','localtime') AND date(planned_end)<=date('now','localtime','+7 day') AND status NOT IN ('completed','cancelled')")?,
+        unassigned_task_count: count("SELECT COUNT(*) FROM audit_tasks WHERE length(trim(owner))=0")?,
+        tasks_without_evidence_count: count("SELECT COUNT(*) FROM audit_tasks t WHERE NOT EXISTS (SELECT 1 FROM audit_task_evidence e WHERE e.task_id=t.id)")?,
     })
 }
 
@@ -626,11 +630,21 @@ mod tests {
             None, Some("2000-01-02"), "", "已完成"
         ).unwrap();
         crate::audit_tasks::change_status(&root, &completed.id, "completed", "完成").unwrap();
+        let unassigned = crate::audit_tasks::save_task(
+            &root, None, "AUD-DUE-04", "未分配任务", "核查", "", "low",
+            None, None, "", ""
+        ).unwrap();
+        let evidence_source = temp.path().join("task-evidence.txt");
+        fs::write(&evidence_source, "任务证据").unwrap();
+        let asset = asset_import::import_asset(&root, &evidence_source, "specialized", None).unwrap();
+        crate::audit_tasks::link_evidence(&root, &unassigned.id, &asset.id).unwrap();
 
         let stats = stats(&root).unwrap();
-        assert_eq!(stats.audit_task_count, 3);
+        assert_eq!(stats.audit_task_count, 4);
         assert_eq!(stats.overdue_task_count, 1);
         assert_eq!(stats.due_soon_task_count, 1);
+        assert_eq!(stats.unassigned_task_count, 1);
+        assert_eq!(stats.tasks_without_evidence_count, 3);
         assert!(overdue.id != upcoming.id);
     }
 
