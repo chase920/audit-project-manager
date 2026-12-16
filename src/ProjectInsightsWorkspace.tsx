@@ -13,6 +13,8 @@ type Activity = { id: string; entity_type: string; entity_label: string; title: 
 type Integrity = {
   database_status: string; missing_asset_count: number; missing_deliverable_count: number;
   asset_hash_mismatch_count: number; deliverable_hash_mismatch_count: number;
+  asset_snapshot_hash_mismatch_count: number; deliverable_snapshot_hash_mismatch_count: number;
+  sql_script_hash_mismatch_count: number; sql_artifact_hash_mismatch_count: number;
   orphan_link_count: number; checked_at: string; issues: string[];
 };
 const emptyStats: Stats = {
@@ -190,13 +192,13 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
 
       <section className="insights-panel">
         <div className="insights-panel-heading"><div><Database size={16} /><h3>项目完整性检查</h3></div><span>只读检查，不修改项目数据</span></div>
-        <p className="insights-check-desc">检查 SQLite 数据库、资料/成果文件存在性与 SHA-256 完整性，以及证据关联是否指向有效记录。</p>
+        <p className="insights-check-desc">检查 SQLite 数据库、资料、成果、历史快照、SQL 脚本及运行结果附件的 SHA-256 完整性，以及证据关联是否指向有效记录。</p>
         <button className="outline-button" onClick={() => void runIntegrityCheck()} disabled={checking}><ShieldCheck size={14} />{checking ? "正在检查…" : "立即执行完整性检查"}</button>
         {integrity && <div className="integrity-result">
           <div className="integrity-summary"><b>{integrity.database_status === "ok" && integrity.issues.length === 0 ? "检查通过" : "发现需要关注的项目"}</b><small>检查时间标识：{integrity.checked_at}</small></div>
-          <div className="integrity-metrics"><span>数据库：{integrity.database_status}</span><span>缺失资料：{integrity.missing_asset_count}</span><span>缺失成果：{integrity.missing_deliverable_count}</span><span>资料哈希异常：{integrity.asset_hash_mismatch_count}</span><span>成果哈希异常：{integrity.deliverable_hash_mismatch_count}</span><span>异常关联：{integrity.orphan_link_count}</span></div>
+          <div className="integrity-metrics"><span>数据库：{integrity.database_status}</span><span>缺失资料：{integrity.missing_asset_count}</span><span>缺失成果：{integrity.missing_deliverable_count}</span><span>资料哈希异常：{integrity.asset_hash_mismatch_count}</span><span>成果哈希异常：{integrity.deliverable_hash_mismatch_count}</span><span>资料快照异常：{integrity.asset_snapshot_hash_mismatch_count}</span><span>成果快照异常：{integrity.deliverable_snapshot_hash_mismatch_count}</span><span>SQL 脚本哈希异常：{integrity.sql_script_hash_mismatch_count}</span><span>SQL 结果附件异常：{integrity.sql_artifact_hash_mismatch_count}</span><span>异常关联：{integrity.orphan_link_count}</span></div>
           {integrity.issues.length > 0 && <ul>{integrity.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
-          {integrity.issues.length === 0 && <p>未发现数据库、文件路径、文件哈希或证据关联异常。</p>}
+          {integrity.issues.length === 0 && <p>未发现数据库、文件路径、文件、历史快照、SQL 内容哈希或证据关联异常。</p>}
         </div>}
       </section>
     </div>
