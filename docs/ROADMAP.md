@@ -96,7 +96,7 @@
 
 ## Current validation note
 - Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- The latest Actions run checked for this milestone is 49807932572 on windows-latest. Its verification job ended with runner_id=0 and steps=[]; the dependent Windows installer job was skipped. This is a runner allocation/startup failure signal, not a compiler or test result. No Rust tests, frontend build, Windows installer, or Windows 10 runtime validation are claimed as passed.
+- The latest Actions run checked for this milestone is 49808446005 on windows-latest. Its verification job ended with runner_id=0 and steps=[]; the dependent Windows installer job was skipped. This is a runner allocation/startup failure signal, not a compiler or test result. No Rust tests, frontend build, Windows installer, or Windows 10 runtime validation are claimed as passed.
 
 
 ## Project backup / restore
