@@ -29,10 +29,8 @@ export default function EvidenceWorkspace({ projectPath }: { projectPath: string
     setLoading(true);
     setError("");
     try {
-      const [entityRows,linkRows] = await Promise.all([
-        invoke<Entity[]>("list_evidence_entities",{projectPath}),
-        invoke<EvidenceLink[]>("list_evidence_links",{projectPath}),
-      ]);
+      const entityRows = await invoke<Entity[]>("list_evidence_entities",{projectPath});
+      const linkRows = await invoke<EvidenceLink[]>("list_evidence_links",{projectPath});
       setEntities(entityRows);
       setLinks(linkRows);
       setSourceKey(current => entityRows.some(e=>entityKey(e)===current) ? current : "");
@@ -47,14 +45,18 @@ export default function EvidenceWorkspace({ projectPath }: { projectPath: string
   useEffect(() => {
     let cancelled=false;
     setLoading(true);setError("");setMessage("");setEntities([]);setLinks([]);setSourceKey("");setTargetKey("");
-    Promise.all([
-      invoke<Entity[]>("list_evidence_entities",{projectPath}),
-      invoke<EvidenceLink[]>("list_evidence_links",{projectPath}),
-    ]).then(([entityRows,linkRows])=>{
-      if(cancelled)return;
-      setEntities(entityRows);setLinks(linkRows);
-    }).catch(e=>{if(!cancelled)setError(String(e));})
-      .finally(()=>{if(!cancelled)setLoading(false);});
+    (async()=>{
+      try {
+        const entityRows=await invoke<Entity[]>("list_evidence_entities",{projectPath});
+        const linkRows=await invoke<EvidenceLink[]>("list_evidence_links",{projectPath});
+        if(cancelled)return;
+        setEntities(entityRows);setLinks(linkRows);
+      } catch(e) {
+        if(!cancelled)setError(String(e));
+      } finally {
+        if(!cancelled)setLoading(false);
+      }
+    })();
     return ()=>{cancelled=true;};
   },[projectPath]);
 
