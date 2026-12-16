@@ -7,12 +7,13 @@
 - [x] Add workspace scaffold and CI workflow (execution pending)
 - [ ] Add contribution guidance
 
-## Milestone 1 — Desktop shell
+## Milestone 1 — Windows desktop shell
 - [x] Tauri 2 + React + TypeScript scaffold
 - [x] Apple-inspired responsive workspace shell (initial shell)
 - [x] Light / dark / graphite themes
-- [ ] Project create, open, switch
-- [ ] Windows 10 build artifact
+- [ ] Project create, open, switch (real filesystem-backed implementation)
+- [ ] Windows 10 CI build and installer artifact
+- [ ] Windows launch, upgrade, and basic usability regression
 
 ## Milestone 2 — Project storage foundation
 - [ ] SQLite schema and migrations
@@ -25,8 +26,9 @@
 - [ ] Markdown editor
 - [ ] Wikilinks and backlinks
 - [ ] Daily logs
-- [ ] SQL library and dialect metadata
+- [ ] SQL script library: storage, organization, comments, dialect metadata, syntax highlighting and optional static validation only
 - [ ] Text asset version history
+- [ ] Confirm no database connectivity, SQL execution, or browser automation is introduced
 
 ## Milestone 4 — Audit evidence workflow
 - [ ] Anomaly register and categories
@@ -35,10 +37,13 @@
 - [ ] File map visualization
 - [ ] Search and indexing
 
-## Milestone 5 — Preview, resilience, and release
+## Milestone 5 — Windows release hardening
 - [ ] PDF / DOCX / XLSX preview
-- [ ] OFD and 7z compatibility evaluation
+- [ ] OFD and 7z compatibility evaluation on Windows
 - [ ] Backup / restore
 - [ ] Large project and malformed-file tests
-- [ ] Windows release candidate
+- [ ] Windows release candidate and stable release
+
+## Later platform phase — UOS
+- [ ] Evaluate UOS toolchain and dependencies after Windows stability
 - [ ] UOS build and compatibility validation
