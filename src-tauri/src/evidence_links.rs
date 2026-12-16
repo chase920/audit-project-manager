@@ -203,9 +203,13 @@ mod tests {
         assert_eq!(duplicate.id,link.id);
         create_link(&root,"anomaly",&anomaly.id,"asset",&asset.id,"supports").unwrap();
         create_link(&root,"daily_log",&log.id,"deliverable",&deliverable.id,"references").unwrap();
-        assert_eq!(list_links(&root).unwrap().len(),3);
+        daily_logs::link_asset_to_log(&root,&log.id,&asset.id).unwrap();
+        anomalies::link_evidence(&root,&anomaly.id,&asset.id).unwrap();
+        let all_links=list_links(&root).unwrap();
+        assert_eq!(all_links.len(),5);
+        assert!(all_links.iter().all(|item|!item.id.is_empty()));
         delete_link(&root,&link.id).unwrap();
-        assert_eq!(list_links(&root).unwrap().len(),2);
+        assert_eq!(list_links(&root).unwrap().len(),4);
     }
 
     #[test]
