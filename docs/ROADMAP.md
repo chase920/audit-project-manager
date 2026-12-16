@@ -21,26 +21,32 @@
 - [ ] Asset import and signature detection
 - [ ] Public / Specialized material categories
 - [ ] Safe file path handling
+- [ ] Content-addressed version snapshot service
 
-## Milestone 3 — Knowledge and links
+## Milestone 3 — Knowledge and SQL workflow
 - [ ] Markdown editor
 - [ ] Wikilinks and backlinks
 - [ ] Daily logs
 - [ ] SQL script library: storage, organization, comments, dialect metadata, syntax highlighting and optional static validation only
-- [ ] Text asset version history
-- [ ] Confirm no database connectivity, SQL execution, or browser automation is introduced
+- [ ] Immutable SQL script versions and text diff
+- [ ] Manual SQL run records linked to exact script versions
+- [ ] Import and preserve original SQL result attachments
+- [ ] SQL run history search, filters, and project/topic/date summaries
+- [ ] One-click local ZIP export: scripts, versions, run CSV, JSON manifest, and original result files
+- [ ] Confirm no database connectivity, SQL execution, credential storage, or browser automation is introduced
 
 ## Milestone 4 — Audit evidence workflow
 - [ ] Anomaly register and categories
 - [ ] Deliverables and tags
 - [ ] Typed evidence relationships
+- [ ] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
 - [ ] File map visualization
 - [ ] Search and indexing
 
 ## Milestone 5 — Windows release hardening
 - [ ] PDF / DOCX / XLSX preview
 - [ ] OFD and 7z compatibility evaluation on Windows
-- [ ] Backup / restore
+- [ ] Backup / restore including SQL run history and attachments
 - [ ] Large project and malformed-file tests
 - [ ] Windows release candidate and stable release
 
