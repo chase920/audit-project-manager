@@ -210,6 +210,9 @@ mod tests {
         let report_file=temp.path().join("report.docx");fs::write(&report_file,b"report").unwrap();
         let deliverable=deliverables::save(&root,None,"审计报告","draft","",&report_file,None).unwrap();
         let entities=list_entities(&root).unwrap();
+        for entity_type in ["asset","daily_log","anomaly","sql_script","sql_run","deliverable"] {
+            assert!(entities.iter().any(|v|v.entity_type==entity_type), "missing entity type: {entity_type}");
+        }
         assert!(entities.iter().any(|v|v.entity_type=="sql_run"&&v.id==run.id));
         let link=create_link(&root,"asset",&asset.id,"sql_run",&run.id,"evidence").unwrap();
         assert_eq!(link.source_title,asset.name);
