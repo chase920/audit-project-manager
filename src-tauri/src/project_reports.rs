@@ -23,6 +23,9 @@ fn validate_output(root: &Path, output: &Path, extension: &str) -> Result<(), St
     let candidate = canonical_parent.join(output.file_name().ok_or("导出文件名无效")?);
     let audit_dir = root.join(".audit").canonicalize().map_err(|e| format!("项目元数据目录不存在：{e}"))?;
     if candidate.starts_with(&audit_dir) { return Err("不能将导出文件写入项目内部元数据目录".into()); }
+    if std::fs::symlink_metadata(&candidate).map(|m|m.file_type().is_symlink()).unwrap_or(false) {
+        return Err("导出目标不能是符号链接".into());
+    }
     if candidate.exists() {
         let resolved = candidate.canonicalize().map_err(|e| format!("校验导出目标失败：{e}"))?;
         if resolved.starts_with(&audit_dir) || resolved == root.join(".audit").join("project.db") {
