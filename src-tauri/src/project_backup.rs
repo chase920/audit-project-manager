@@ -87,7 +87,7 @@ fn collect_files(root: &Path, current: &Path, output: &mut Vec<BackupFile>) -> R
             let relative = path.strip_prefix(root).map_err(|_| "备份文件路径越界")?;
             let relative_text = relative.to_str().ok_or("项目包含无法表示的文件名，无法生成跨平台备份")?;
             let (size_bytes, sha256) = hash_file(&path)?;
-            output.push(BackupFile { path: relative_text.replace("\\\\", "/"), size_bytes, sha256 });
+            output.push(BackupFile { path: relative_text.replace("\\", "/"), size_bytes, sha256 });
         } else {
             return Err(format!("项目包含不支持的特殊文件：{}", path.display()));
         }
@@ -188,6 +188,10 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
     let backup = backup_path.canonicalize().map_err(|e| format!("无法访问备份目录：{e}"))?;
     if !backup.is_dir() || !backup.join(MANIFEST_NAME).is_file() {
         return Err("所选目录不是有效的审计项目备份".into());
+    }
+    let manifest_kind = fs::symlink_metadata(backup.join(MANIFEST_NAME)).map_err(|e| format!("无法读取备份清单属性：{e}"))?;
+    if manifest_kind.file_type().is_symlink() || !manifest_kind.is_file() {
+        return Err("备份清单不能是符号链接或特殊文件".into());
     }
     if !destination_parent.is_dir() {
         return Err("请选择一个已存在的恢复目标父文件夹".into());
