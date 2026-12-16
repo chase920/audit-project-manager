@@ -170,6 +170,61 @@ pub fn update_asset(
     })
 }
 
+
+/// Restore a recorded snapshot by creating a new version; historical snapshots remain immutable.
+pub fn restore_asset_version(
+    project_path: &Path,
+    asset_id: &str,
+    version_id: &str,
+) -> Result<crate::asset_import::ImportedAsset, String> {
+    use rusqlite::OptionalExtension;
+
+    if !project_path.is_absolute() {
+        return Err("项目路径必须是绝对路径".into());
+    }
+    let root = project_path.canonicalize()
+        .map_err(|e| format!("无法访问项目目录：{e}"))?;
+    let database_path = root.join(".audit").join("project.db");
+    if !database_path.is_file() {
+        return Err("该目录不是有效的审计项目".into());
+    }
+    let connection = Connection::open_with_flags(
+        &database_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).map_err(|e| format!("无法读取项目数据库：{e}"))?;
+    let recorded: Option<(String, i64)> = connection.query_row(
+        "SELECT snapshot_path, version_number FROM asset_versions
+         WHERE id = ?1 AND asset_id = ?2",
+        params![version_id, asset_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ).optional().map_err(|e| format!("查询历史版本失败：{e}"))?;
+    let (snapshot_relative, version_number) = recorded
+        .ok_or_else(|| "找不到指定的资料历史版本".to_string())?;
+
+    let relative = Path::new(&snapshot_relative);
+    if relative.components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
+        return Err("历史版本路径不安全，已拒绝恢复".into());
+    }
+    let expected_prefix = Path::new(".audit").join("versions").join("assets").join(asset_id);
+    if !relative.starts_with(&expected_prefix) {
+        return Err("历史版本不在该资料的受控快照目录中".into());
+    }
+    let versions_root = root.join(".audit").join("versions").join("assets")
+        .canonicalize().map_err(|e| format!("历史版本目录不存在：{e}"))?;
+    let snapshot = root.join(relative).canonicalize()
+        .map_err(|e| format!("历史版本快照不可用：{e}"))?;
+    if !snapshot.is_file() || !snapshot.starts_with(&versions_root) {
+        return Err("历史版本快照路径校验失败".into());
+    }
+
+    update_asset(
+        &root,
+        asset_id,
+        &snapshot,
+        Some(&format!("恢复自 V{version_number}")),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,6 +270,32 @@ mod tests {
         assert_eq!(versions[1].version_number, 1);
         assert_eq!(fs::read(root.join(&versions[1].snapshot_path)).unwrap(), b"original evidence");
         assert_eq!(fs::read(root.join(&versions[0].snapshot_path)).unwrap(), b"updated evidence");
+    }
+
+    #[test]
+    fn restoring_history_creates_a_new_version_without_mutating_snapshots() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let original = temp.path().join("original.txt");
+        let replacement = temp.path().join("replacement.txt");
+        fs::write(&original, b"version one").unwrap();
+        fs::write(&replacement, b"version two").unwrap();
+        project_store::create_project(&root, "历史版本恢复测试").unwrap();
+        let asset = asset_import::import_asset(&root, &original, "public", None).unwrap();
+        update_asset(&root, &asset.id, &replacement, Some("第二版")).unwrap();
+
+        let before = list_asset_versions(&root, &asset.id).unwrap();
+        let first_version_id = before.iter().find(|v| v.version_number == 1).unwrap().id.clone();
+        let restored = restore_asset_version(&root, &asset.id, &first_version_id).unwrap();
+
+        assert_eq!(restored.version_number, 3);
+        assert_eq!(fs::read(root.join(&asset.relative_path)).unwrap(), b"version one");
+        let after = list_asset_versions(&root, &asset.id).unwrap();
+        assert_eq!(after.len(), 3);
+        assert_eq!(after[0].version_number, 3);
+        assert_eq!(after[0].change_note.as_deref(), Some("恢复自 V1"));
+        assert_eq!(fs::read(root.join(&after[1].snapshot_path)).unwrap(), b"version two");
+        assert_eq!(fs::read(root.join(&after[2].snapshot_path)).unwrap(), b"version one");
     }
 
     #[test]
