@@ -180,6 +180,7 @@ mod tests {
         let asset = asset_import::import_asset(&root, &source, "public", None).unwrap();
         link_asset_to_log(&root, &log.id, &asset.id).unwrap();
         assert_eq!(list_log_assets(&root, &log.id).unwrap().len(), 1);
+        assert_eq!(list_asset_logs(&root, &asset.id).unwrap().len(), 1);
         unlink_asset_from_log(&root, &log.id, &asset.id).unwrap();
         assert!(list_log_assets(&root, &log.id).unwrap().is_empty());
     }
