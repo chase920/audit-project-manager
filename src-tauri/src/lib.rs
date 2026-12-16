@@ -7,6 +7,7 @@ mod sql_scripts;
 mod sql_export;
 mod anomalies;
 mod sql_validation;
+mod deliverables;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -20,7 +21,8 @@ pub fn run() {
             list_sql_script_versions, record_sql_external_run, list_sql_run_records,
             add_sql_run_artifact, list_sql_run_artifacts, amend_sql_run,
             list_sql_run_amendments, export_sql_bundle,
-            list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure
+            list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
+            list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -193,4 +195,21 @@ fn unlink_anomaly_evidence(project_path: String, anomaly_id: String, asset_id: S
 #[tauri::command]
 fn validate_sql_structure(content: String) -> sql_validation::SqlValidationReport {
     sql_validation::validate_sql_text(&content)
+}
+
+#[tauri::command]
+fn list_deliverables(project_path: String) -> Result<Vec<deliverables::Deliverable>, String> {
+    deliverables::list(std::path::Path::new(&project_path))
+}
+#[tauri::command]
+fn list_deliverable_versions(project_path: String, deliverable_id: String) -> Result<Vec<deliverables::DeliverableVersion>, String> {
+    deliverables::versions(std::path::Path::new(&project_path), &deliverable_id)
+}
+#[tauri::command]
+fn save_deliverable(project_path: String, id: Option<String>, title: String, status: String, description: String, source_path: String, change_note: Option<String>) -> Result<deliverables::Deliverable, String> {
+    deliverables::save(std::path::Path::new(&project_path), id.as_deref(), &title, &status, &description, std::path::Path::new(&source_path), change_note.as_deref())
+}
+#[tauri::command]
+fn restore_deliverable_version(project_path: String, deliverable_id: String, version_id: String) -> Result<deliverables::Deliverable, String> {
+    deliverables::restore(std::path::Path::new(&project_path), &deliverable_id, &version_id)
 }
