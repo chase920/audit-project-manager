@@ -75,3 +75,43 @@ SQL 模块只负责脚本保存、分类、注释、离线静态结构检查、�
 - **实机验收通过**：目标 Windows 环境完成安装及业务流程验证。
 
 不得把前两类表述成后两类。任何未验证的改动都应明确列为待验收项。
+
+## 八、Rust 技能与效率工作流
+
+参考并吸收以下公开项目的工程思想，不直接复制其整套规则或未经评估的配置：
+
+- [BeautifulRust](https://github.com/morganlinton/BeautifulRust)：所有权、类型设计、错误处理、测试和 Clippy 日常规范。
+- [huiali/rust-skills](https://github.com/huiali/rust-skills)：按错误类别拆解 Rust 诊断任务。
+- [navikt/copilot Rust Development](https://github.com/navikt/copilot/tree/main/skills/rust-development)：Cargo、Clippy、错误处理和测试流程。
+- [SOTA-skills](https://github.com/martinholovsky/SOTA-skills)：先设计类型与不变量，再实现；审查时按风险分级。
+- [Trail of Bits Skills](https://github.com/trailofbits/skills/tree/main/plugins/rust-review)：重点审查安全边界、panic、并发和 FFI。
+
+### 本项目采用的工作循环
+
+1. **Recon**：检查分支 head、PR、Actions、Cargo manifest、依赖和本轮未完成项。
+2. **Design**：先写出数据不变量、迁移前后状态、失败回滚行为和 Tauri 输入输出，再写实现。
+3. **Implement**：小步修改，参数化 SQL；优先使用明确类型、借用和 `Result`，避免用默认值吞掉错误。
+4. **Test first**：每个已确认缺陷配一个回归测试；迁移测试至少覆盖旧版与当前版；文件测试覆盖篡改、缺失和回滚。
+5. **Review**：检查所有权移动、SQL UNION 列结构、路径边界、文件系统与 SQLite 事务一致性、前后端字段兼容。
+6. **Verify**：依次运行格式检查、Clippy、cargo check、cargo test、前端 build 和 Windows bundle。每项单独记录真实执行结果。
+7. **Deliver**：提交后检查 PR head 和 Actions；Runner 未分配时只报告阻塞，不把静态审查冒充测试通过。
+
+### 当前 CI 质量门
+
+- Cargo lint 配置禁止在应用 crate 中使用 `unsafe`。
+- Clippy 对 `dbg!` 和 `todo!` 设为硬性错误。
+- CI 增加 Clippy 全目标检查；现有 Rust 文件尚未统一格式化，因此格式检查暂不设为阻断门，待完成格式化基线后再启用。
+- 未来可逐步引入 `unwrap_used`、`expect_used`、依赖审计和更严格的 lint；必须先区分生产代码与测试代码，避免一次性引入大量噪声。
+
+### 推荐本地命令
+
+```bash
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
+cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
+npm run build
+npm run tauri -- build
+```
+
+这些命令已纳入研发标准；除非有对应执行日志或 CI 成功记录，否则不能标注为已通过。
