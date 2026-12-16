@@ -39,7 +39,7 @@
 - [x] Import and preserve original SQL result attachments
 - [x] SQL run history included in unified search, activity timeline, and project statistics (advanced filters/date summaries remain planned)
 - [x] One-click local SQL script bundle export (ZIP archive with versions/run attachments remains planned)
-- [ ] Keep SQL strictly as managed text and externally supplied run records: no database connectivity, SQL execution, credential storage, or browser automation
+- [x] Keep SQL strictly as managed text and externally supplied run records: no database connectivity, SQL execution, credential storage, or browser automation
 
 ## Milestone 4 — Audit evidence workflow
 - [x] Anomaly register, categories, and status tracking
