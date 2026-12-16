@@ -43,7 +43,7 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
             |row| row.get(0),
         )
         .map_err(|_| "项目数据库结构不完整或尚未初始化".to_string())?;
-    if !(1..=3).contains(&version) {
+    if !(1..=4).contains(&version) {
         return Err(format!("暂不支持该项目数据库版本：{version}"));
     }
 
@@ -118,16 +118,16 @@ mod tests {
         assert!(error.contains("绝对路径"));
     }
     #[test]
-    fn opens_a_project_after_evidence_link_schema_v3_migration() {
+    fn opens_a_project_after_audit_task_schema_v4_migration() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("links-v3-project");
         project_store::create_project(&root, "证据关联迁移测试").unwrap();
-        crate::evidence_links::list_links(&root).unwrap();
+        crate::audit_tasks::list_tasks(&root, None, None).unwrap();
         let opened = open_project(&root).unwrap();
         assert_eq!(opened.name, "证据关联迁移测试");
         let db = Connection::open_with_flags(&opened.database_path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         let version: i64 = db.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         let v2: i64 = db.query_row("SELECT COUNT(*) FROM schema_migrations WHERE version=2", [], |r| r.get(0)).unwrap();
         assert_eq!(v2, 1);
     }
