@@ -586,6 +586,23 @@ mod tests {
     }
 
     #[test]
+    fn dashboard_search_and_activity_include_audit_tasks() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("task-dashboard");
+        project_store::create_project(&root,"任务驾驶舱测试").unwrap();
+        let task=crate::audit_tasks::save_task(&root,None,"AUD-DASH-01","核查衍生品估值","数据质量","审计员","high",None,None,"检查估值来源","发现口径差异").unwrap();
+        crate::audit_tasks::change_status(&root,&task.id,"in_progress","开始执行").unwrap();
+        let stats=stats(&root).unwrap();
+        assert_eq!(stats.audit_task_count,1);
+        assert_eq!(stats.active_task_count,1);
+        let found=search(&root,"衍生品",Some("audit_task")).unwrap();
+        assert_eq!(found.len(),1);
+        assert_eq!(found[0].id,task.id);
+        let activity=recent_activity(&root,10).unwrap();
+        assert!(activity.iter().any(|item|item.entity_type=="audit_task"&&item.id==task.id));
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
         assert!(search(Path::new("/not/a/project"), "x", None).is_err());
         assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
