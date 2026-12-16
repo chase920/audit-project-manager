@@ -23,6 +23,12 @@ fn validate_output(root: &Path, output: &Path, extension: &str) -> Result<(), St
     let candidate = canonical_parent.join(output.file_name().ok_or("导出文件名无效")?);
     let audit_dir = root.join(".audit").canonicalize().map_err(|e| format!("项目元数据目录不存在：{e}"))?;
     if candidate.starts_with(&audit_dir) { return Err("不能将导出文件写入项目内部元数据目录".into()); }
+    if candidate.exists() {
+        let resolved = candidate.canonicalize().map_err(|e| format!("校验导出目标失败：{e}"))?;
+        if resolved.starts_with(&audit_dir) || resolved == root.join(".audit").join("project.db") {
+            return Err("不能通过符号链接覆盖项目内部元数据".into());
+        }
+    }
     if candidate == root.join(".audit").join("project.db") { return Err("不能覆盖项目数据库".into()); }
     Ok(())
 }
@@ -77,13 +83,13 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
                 COALESCE(l.relation,'未关联'),
                 CASE WHEN l.source_type='asset' THEN l.target_type ELSE l.source_type END,
                 CASE WHEN l.source_type='asset' THEN l.target_id ELSE l.source_id END,
-                CASE
+                COALESCE(CASE
                   WHEN l.source_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.source_id)
                   WHEN l.target_type='daily_log' THEN (SELECT title FROM daily_logs WHERE id=l.target_id)
                   WHEN l.source_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.source_id)
                   WHEN l.target_type='anomaly' THEN (SELECT title FROM anomalies WHERE id=l.target_id)
                   ELSE ''
-                END
+                END,'')
          FROM assets a LEFT JOIN links l
            ON (l.source_type='asset' AND l.source_id=a.id)
            OR (l.target_type='asset' AND l.target_id=a.id)
