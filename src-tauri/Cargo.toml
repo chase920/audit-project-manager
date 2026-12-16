@@ -5,7 +5,11 @@ description = "本地优先的审计项目管理工具"
 authors = ["Audit Project Manager Contributors"]
 edition = "2021"
 
-[lib]\nname = "audit_project_manager_lib"\ncrate-type = ["staticlib", "cdylib", "rlib"]\n\n[build-dependencies]
+[lib]
+name = "audit_project_manager_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
