@@ -86,6 +86,9 @@ fn collect_files(root: &Path, current: &Path, output: &mut Vec<BackupFile>) -> R
         } else if kind.is_file() {
             let relative = path.strip_prefix(root).map_err(|_| "备份文件路径越界")?;
             let relative_text = relative.to_str().ok_or("项目包含无法表示的文件名，无法生成跨平台备份")?;
+            if relative.components().any(|part| part.as_os_str().to_string_lossy().contains('\\')) {
+                return Err("项目文件名包含反斜杠，无法生成跨平台备份".into());
+            }
             let (size_bytes, sha256) = hash_file(&path)?;
             output.push(BackupFile { path: relative_text.replace("\\", "/"), size_bytes, sha256 });
         } else {
@@ -260,6 +263,14 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
 mod tests {
     use super::*;
     use crate::{daily_logs, project_store};
+
+    #[test]
+    fn rejects_backup_manifest_path_traversal() {
+        assert!(safe_relative_path("../outside.txt").is_err());
+        assert!(safe_relative_path(".audit/../../outside.txt").is_err());
+        assert!(safe_relative_path("/absolute/path").is_err());
+        assert!(safe_relative_path(".audit/project.db").is_ok());
+    }
 
     #[test]
     fn backup_and_restore_preserve_project_database_and_files() {
