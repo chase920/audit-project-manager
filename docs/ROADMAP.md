@@ -58,6 +58,9 @@
 - [x] Markdown project summary export with integrity findings and recent activity
 - [x] CSV evidence register export for assets, SQL run attachments, and deliverable versions
 - [x] CSV formula-injection mitigation and protected export destinations
+- [x] Unified evidence relationship manager across assets, logs, anomalies, SQL scripts/runs, and deliverables
+- [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs
+- [x] Integrity checks for dangling relationships across all six entity types
 - [ ] Search result deep links and advanced filters
 - [ ] Exportable integrity report and project progress summary
 
