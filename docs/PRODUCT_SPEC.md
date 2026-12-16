@@ -27,7 +27,7 @@ A local-first audit project workspace combining document management, SQL knowled
 - Browser-based audit workflow: users perform actual SQL queries in their existing browser-based business/audit platforms. The desktop app records the scripts and results after the user returns from that workflow; it does not automate or replace those web workflows.
 - Daily inspection logs with Markdown and backlinks
 - Anomaly register with categories, status, evidence, and versions
-- Project file map and full-text search
+- Project file map and full-text search\n- Project dashboard with cross-module counts and a read-only database/file/evidence integrity report\n- Unified search across assets, daily logs, anomalies, SQL scripts, and deliverables
 - Deliverables with tags and anomaly/evidence links
 - Embedded Markdown editor and document preview
 
