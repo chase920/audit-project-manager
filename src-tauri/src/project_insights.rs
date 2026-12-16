@@ -1,5 +1,7 @@
 use rusqlite::{params, Connection};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize)]
@@ -38,6 +40,8 @@ pub struct IntegrityReport {
     pub database_status: String,
     pub missing_asset_count: i64,
     pub missing_deliverable_count: i64,
+    pub asset_hash_mismatch_count: i64,
+    pub deliverable_hash_mismatch_count: i64,
     pub orphan_link_count: i64,
     pub checked_at: String,
     pub issues: Vec<String>,
@@ -157,12 +161,55 @@ fn count_missing_files(db: &Connection, root: &Path, table: &str) -> Result<i64,
     Ok(missing)
 }
 
+fn hash_file(path: &Path) -> Result<String, String> {
+    let mut file = std::fs::File::open(path)
+        .map_err(|e| format!("读取证据文件失败：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)
+            .map_err(|e| format!("计算证据文件 SHA-256 失败：{e}"))?;
+        if read == 0 { break; }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn count_hash_mismatches(db: &Connection, root: &Path, table: &str) -> Result<i64, String> {
+    let sql = match table {
+        "assets" => "SELECT relative_path,COALESCE(sha256,'') FROM assets",
+        "deliverables" => "SELECT d.relative_path,COALESCE(v.sha256,'')
+            FROM deliverables d
+            LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id
+                AND v.version_number=(SELECT MAX(x.version_number) FROM deliverable_versions x WHERE x.deliverable_id=d.id)
+            WHERE d.relative_path IS NOT NULL",
+        _ => return Err("不支持的哈希校验对象类型".into()),
+    };
+    let mut stmt = db.prepare(sql).map_err(|e| format!("准备文件哈希校验失败：{e}"))?;
+    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .map_err(|e| format!("查询文件哈希记录失败：{e}"))?;
+    let mut mismatches = 0_i64;
+    for row in rows {
+        let (relative, expected) = row.map_err(|e| format!("读取文件哈希记录失败：{e}"))?;
+        if expected.is_empty() { continue; }
+        let candidate = root.join(&relative);
+        let resolved = match candidate.canonicalize() {
+            Ok(path) if path.starts_with(root) && path.is_file() => path,
+            _ => continue,
+        };
+        if hash_file(&resolved)? != expected { mismatches += 1; }
+    }
+    Ok(mismatches)
+}
+
 pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
     let (root, db) = open_db(project)?;
     let database_status: String = db.query_row("PRAGMA integrity_check", [], |r| r.get(0))
         .map_err(|e| format!("数据库完整性检查失败：{e}"))?;
     let missing_asset_count = count_missing_files(&db, &root, "assets")?;
     let missing_deliverable_count = count_missing_files(&db, &root, "deliverables")?;
+    let asset_hash_mismatch_count = count_hash_mismatches(&db, &root, "assets")?;
+    let deliverable_hash_mismatch_count = count_hash_mismatches(&db, &root, "deliverables")?;
     let orphan_link_count: i64 = db.query_row(
         "SELECT COUNT(*) FROM links l
          WHERE (l.source_type='asset' AND NOT EXISTS(SELECT 1 FROM assets a WHERE a.id=l.source_id))
@@ -183,9 +230,12 @@ pub fn integrity(project: &Path) -> Result<IntegrityReport, String> {
     if database_status != "ok" { issues.push(format!("SQLite 数据库检查结果：{database_status}")); }
     if missing_asset_count > 0 { issues.push(format!("有 {missing_asset_count} 个项目资料文件缺失或路径异常")); }
     if missing_deliverable_count > 0 { issues.push(format!("有 {missing_deliverable_count} 个项目成果文件缺失或路径异常")); }
+    if asset_hash_mismatch_count > 0 { issues.push(format!("有 {asset_hash_mismatch_count} 个项目资料文件的 SHA-256 与归档记录不一致")); }
+    if deliverable_hash_mismatch_count > 0 { issues.push(format!("有 {deliverable_hash_mismatch_count} 个项目成果文件的 SHA-256 与最新版本记录不一致")); }
     if orphan_link_count > 0 { issues.push(format!("有 {orphan_link_count} 条证据关联指向不存在的记录")); }
     Ok(IntegrityReport {
-        database_status, missing_asset_count, missing_deliverable_count, orphan_link_count,
+        database_status, missing_asset_count, missing_deliverable_count,
+        asset_hash_mismatch_count, deliverable_hash_mismatch_count, orphan_link_count,
         checked_at: chrono_free_timestamp(), issues,
     })
 }
@@ -298,6 +348,31 @@ mod tests {
         let report = integrity(&root).unwrap();
         assert_eq!(report.orphan_link_count, 2);
         assert!(report.issues.iter().any(|issue| issue.contains("2 条证据关联")));
+    }
+
+    #[test]
+    fn integrity_detects_modified_asset_and_deliverable_contents() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "证据哈希完整性测试").unwrap();
+
+        let asset_source = temp.path().join("evidence.csv");
+        fs::write(&asset_source, b"original asset").unwrap();
+        let asset = asset_import::import_asset(&root, &asset_source, "public", None).unwrap();
+        fs::write(root.join(&asset.relative_path), b"tampered asset").unwrap();
+
+        let deliverable_source = temp.path().join("report.docx");
+        fs::write(&deliverable_source, b"original report").unwrap();
+        let deliverable = crate::deliverables::save(
+            &root, None, "审计报告", "draft", "", &deliverable_source, None
+        ).unwrap();
+        fs::write(root.join(&deliverable.relative_path), b"tampered report").unwrap();
+
+        let report = integrity(&root).unwrap();
+        assert_eq!(report.asset_hash_mismatch_count, 1);
+        assert_eq!(report.deliverable_hash_mismatch_count, 1);
+        assert!(report.issues.iter().any(|issue| issue.contains("项目资料文件的 SHA-256")));
+        assert!(report.issues.iter().any(|issue| issue.contains("项目成果文件的 SHA-256")));
     }
 
     #[test]
