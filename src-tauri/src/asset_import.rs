@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct ImportedAsset {
     pub id: String,
     pub name: String,
@@ -128,6 +128,41 @@ pub fn import_asset(
         size_bytes,
         version_number: 1,
     })
+}
+
+pub fn list_assets(project_path: &Path) -> Result<Vec<ImportedAsset>, String> {
+    if !project_path.is_absolute() {
+        return Err("项目路径必须是绝对路径".into());
+    }
+    let root = project_path.canonicalize()
+        .map_err(|e| format!("无法访问项目目录：{e}"))?;
+    let database_path = root.join(".audit").join("project.db");
+    if !database_path.is_file() {
+        return Err("该目录不是有效的审计项目".into());
+    }
+    let connection = Connection::open_with_flags(
+        &database_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).map_err(|e| format!("无法读取项目数据库：{e}"))?;
+    let mut statement = connection.prepare(
+        "SELECT a.id, a.name, a.relative_path, COALESCE(a.sha256, ''),
+                a.size_bytes, COALESCE(MAX(v.version_number), 1)
+         FROM assets a LEFT JOIN asset_versions v ON v.asset_id = a.id
+         GROUP BY a.id ORDER BY a.created_at DESC"
+    ).map_err(|e| format!("无法查询资料列表：{e}"))?;
+    let rows = statement.query_map([], |row| {
+        let size: i64 = row.get(4)?;
+        Ok(ImportedAsset {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            relative_path: row.get(2)?,
+            sha256: row.get(3)?,
+            size_bytes: size.max(0) as u64,
+            version_number: row.get(5)?,
+        })
+    }).map_err(|e| format!("无法读取资料列表：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取资料记录失败：{e}"))
 }
 
 fn copy_and_hash(source: &Path, destination: &Path) -> Result<(String, u64), String> {
