@@ -115,3 +115,11 @@ npm run tauri -- build
 ```
 
 这些命令已纳入研发标准；除非有对应执行日志或 CI 成功记录，否则不能标注为已通过。
+
+
+## Audit task workflow rules
+- Schema v4 is forward-only and must apply after the existing deliverable v2 and evidence-link v3 migrations; schema initialization is idempotent and must not recurse through public entity-list APIs.
+- Task codes are unique without regard to ASCII letter case. Validate IDs, date ranges, status values, priority values, and bounded text lengths at the Rust command boundary.
+- Task status changes and edits are recorded in a dedicated event table in the same SQLite transaction as the task update. Do not rewrite or delete prior event history through normal UI flows.
+- A task cannot transition to completed until a written review conclusion exists. Evidence associations must reference existing project assets and be protected by foreign keys.
+- Dashboard counts, cross-module search, recent activity, and exports must include task records while remaining compatible with the project migration path.
