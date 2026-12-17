@@ -169,7 +169,8 @@
 - `0443026` — 在经验手册记录 CI 首轮 Setup Node.js 失败和临时恢复方案。
 - `eef8bbe` — 补记本次 CI 排错与修复过程。
 - `5ad5c25` — 将 CI 门禁问题状态修正为 VERIFY，避免配置提交被误报为已验证。
-- 当前最新观察到的验证运行：Actions run `50024405308`，head `eef8bbe`，检查进行中；需以后续 Actions 最终结果更新。
+- `3e15005` — workflow 增加按 ref 的 concurrency group 和 cancel-in-progress，避免每个文档提交触发的重复验证长期并发占用 runner。
+- 当前观察到的验证运行：Actions run `50024565419`，head `3e15005`，检查进行中；本历史更新会触发更新一轮 run，最终状态以最新 head 对应 run 为准。
 - 重要取舍：npm install 是临时恢复措施，必须补交 package-lock.json 后恢复 npm ci 和依赖缓存。
 - 状态：DONE-DOC / VERIFY（CI）。
 
