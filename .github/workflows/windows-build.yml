@@ -36,15 +36,23 @@ jobs:
       - name: Check Rust application
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Run Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
   verify-unix-security:
     name: Unix path and symlink regression tests
+    needs: verify
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Download resolved Cargo lockfile
+        uses: actions/download-artifact@v4
+        with:
+          name: audit-project-manager-dependency-locks-${{ github.sha }}
+          path: resolved-dependencies
+      - name: Restore verified Cargo lockfile
+        run: cp resolved-dependencies/Cargo.lock src-tauri/Cargo.lock
       - name: Install Tauri Linux build prerequisites
         run: |
           sudo apt-get update
