@@ -41,10 +41,10 @@ pub fn import_asset(
         return Err("只能导入普通文件".into());
     }
 
-    let database_path = project_root.join(".audit").join("project.db");
-    if !database_path.is_file() {
-        return Err("该目录不是有效的审计项目".into());
-    }
+    let audit_dir = project_root.join(".audit");
+    ensure_existing_real_directory(&audit_dir, "项目元数据目录")?;
+    let database_path = audit_dir.join("project.db");
+    ensure_regular_non_symlink_file(&database_path, "项目数据库")?;
 
     let original_name = source.file_name()
         .ok_or_else(|| "无法识别文件名".to_string())?
@@ -60,10 +60,10 @@ pub fn import_asset(
     let temp_destination = destination.with_extension("importing");
     let temp_snapshot = snapshot.with_extension("importing");
 
-    fs::create_dir_all(destination.parent().unwrap())
-        .map_err(|e| format!("无法创建资料目录：{e}"))?;
-    fs::create_dir_all(snapshot.parent().unwrap())
-        .map_err(|e| format!("无法创建版本快照目录：{e}"))?;
+    create_project_directory_tree(&project_root, Path::new("01_调阅资料").join(category_folder).as_path())
+        .map_err(|e| format!("无法安全创建资料目录：{e}"))?;
+    create_project_directory_tree(&project_root, Path::new(".audit/versions/assets").join(&id).as_path())
+        .map_err(|e| format!("无法安全创建版本快照目录：{e}"))?;
 
     let copy_result = copy_and_hash(&source, &temp_destination);
     let (sha256, size_bytes) = match copy_result {
@@ -187,6 +187,58 @@ fn validate_file_signature(path: &Path, filename: &str) -> Result<(), String> {
     }
 }
 
+/// Verify that an existing directory is a real directory, not a symlink.
+fn ensure_existing_real_directory(path: &Path, label: &str) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|e| format!("{label}不存在或无法访问：{e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!("{label}必须是普通目录，不能是符号链接"));
+    }
+    Ok(())
+}
+
+/// Create project-relative directories one component at a time and reject symlinks.
+fn create_project_directory_tree(root: &Path, relative: &Path) -> Result<(), String> {
+    if relative.is_absolute() || relative.components().any(|part| {
+        matches!(part, std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))
+    }) {
+        return Err("项目目录路径不安全".into());
+    }
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        let std::path::Component::Normal(name) = component else {
+            return Err("项目目录路径包含非法组件".into());
+        };
+        current.push(name);
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err(format!("检测到非普通目录或符号链接：{}", current.display()));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir(&current)
+                    .map_err(|e| format!("创建目录失败：{e}"))?;
+                let metadata = fs::symlink_metadata(&current)
+                    .map_err(|e| format!("检查新建目录失败：{e}"))?;
+                if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                    return Err(format!("新建目录校验失败：{}", current.display()));
+                }
+            }
+            Err(error) => return Err(format!("检查目录失败：{error}")),
+        }
+    }
+    Ok(())
+}
+
+fn ensure_regular_non_symlink_file(path: &Path, label: &str) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|e| format!("{label}不存在或无法访问：{e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!("{label}必须是普通文件，不能是符号链接"));
+    }
+    Ok(())
+}
+
 pub fn list_assets(project_path: &Path) -> Result<Vec<ImportedAsset>, String> {
     let connection = open_project_database(project_path)?;
     let mut statement = connection.prepare(
@@ -230,10 +282,10 @@ fn open_project_database(project_path: &Path) -> Result<Connection, String> {
     }
     let root = project_path.canonicalize()
         .map_err(|e| format!("无法访问项目目录：{e}"))?;
-    let database_path = root.join(".audit").join("project.db");
-    if !database_path.is_file() {
-        return Err("该目录不是有效的审计项目".into());
-    }
+    let audit_dir = root.join(".audit");
+    ensure_existing_real_directory(&audit_dir, "项目元数据目录")?;
+    let database_path = audit_dir.join("project.db");
+    ensure_regular_non_symlink_file(&database_path, "项目数据库")?;
     Connection::open_with_flags(&database_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("无法读取项目数据库：{e}"))
 }
@@ -343,6 +395,45 @@ mod tests {
         let unknown = temp.path().join("evidence.custom");
         fs::write(&unknown, b"arbitrary bytes").unwrap();
         assert!(validate_file_signature(&unknown, "evidence.custom").is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_asset_directory_before_writing_outside_project() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let project_root = temp.path().join("project");
+        let outside = temp.path().join("outside");
+        let source = temp.path().join("evidence.txt");
+        fs::write(&source, b"evidence").unwrap();
+        project_store::create_project(&project_root, "专项审计").unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let public_dir = project_root.join("01_调阅资料/公共");
+        fs::remove_dir_all(&public_dir).unwrap();
+        symlink(&outside, &public_dir).unwrap();
+
+        let error = import_asset(&project_root, &source, "public", None).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_database() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let project_root = temp.path().join("project");
+        let source = temp.path().join("evidence.txt");
+        let outside_db = temp.path().join("outside.db");
+        fs::write(&source, b"evidence").unwrap();
+        fs::write(&outside_db, b"not a database").unwrap();
+        project_store::create_project(&project_root, "专项审计").unwrap();
+        let db = project_root.join(".audit/project.db");
+        fs::remove_file(&db).unwrap();
+        symlink(&outside_db, &db).unwrap();
+
+        let error = import_asset(&project_root, &source, "public", None).unwrap_err();
+        assert!(error.contains("符号链接"));
     }
 
     #[test]
