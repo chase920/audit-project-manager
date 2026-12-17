@@ -372,7 +372,6 @@ mod tests {
         assert!(safe_relative_path("folder\\\\..\\\\outside.txt").is_err());
     }
 
-    #[test]
     #[cfg(unix)]
     #[test]
     fn rejects_symlinked_parent_directory_in_backup_manifest() {
@@ -403,6 +402,7 @@ mod tests {
         assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
     }
 
+    #[test]
     fn backup_and_restore_preserve_project_database_and_files() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
