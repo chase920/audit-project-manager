@@ -1,0 +1,103 @@
+# 已知问题、技术债与回归案例库（KNOWN ISSUES）
+
+> 基线核对：2026-12-17 / develop。
+> 状态含义：OPEN=已确认未解决；IN PROGRESS=处理中；RESOLVED=已修复并验证；VERIFY=修复已提交但证据不足；PLANNED=规划项，并非当前缺陷。
+> 仅将有源码、日志、CI 或明确历史记录支持的问题登记为“已确认”。
+
+## 1. 当前已确认问题与限制
+
+### APM-001：项目创建仍是前端原型数据
+- 状态：OPEN（产品功能未完成）
+- 位置：`src/App.tsx`
+- 现象：`createProject` 生成 UUID 和日期，更新 React state；Effect 将数组写入浏览器 localStorage。
+- 影响：未创建项目目录、`.audit/project.db`、附件目录或 Rust 后端项目实体；不能作为正式项目持久化实现。
+- 建议：建立 ProjectService + SQLite migration + 安全目录初始化；项目目录创建和数据库初始化设计失败回滚/补偿清理。
+- 回归：新建、重启恢复、重名、非法路径、非空目录、权限拒绝、创建中断、项目重开/切换。
+- 验收：关闭应用后可从真实项目目录重新打开，数据库与目录结构一致；不得仅凭 localStorage 显示成功。
+
+### APM-002：Rust 业务后端尚未建立
+- 状态：OPEN（功能基础待开发）
+- 位置：`src-tauri/src/lib.rs`、`src-tauri/Cargo.toml`
+- 现象：当前 run() 只启动默认 Tauri Builder；未见业务 command 注册、应用状态、Repository 或 SQLite 驱动依赖。
+- 影响：前端项目操作没有真正的 Rust IPC 业务链路。
+- 建议：按项目/文件/版本/SQL 域分阶段建设；command 保持薄层，输入在 Rust 边界重新校验。
+- 回归：IPC 命令参数校验、错误映射、应用状态生命周期、应用退出时资源清理。
+
+### APM-003：Windows 构建曾因图标资源缺失失败
+- 状态：VERIFY（历史故障；当前是否仍存在需在最新构建中确认）
+- 证据：`docs/DEVELOPMENT_PROCESS.md` 记录最近一次观察到的 Windows Actions 构建在 Tauri/Rust 阶段因 `src-tauri/icons/icon.ico` 缺失失败；该运行的 installer steps 未执行。
+- 影响：不能仅凭前端构建成功认定 Windows 安装包可交付。
+- 建议：核对 tauri.conf.json 的 bundle icon 配置、仓库资源文件及 workflow；资源应提交版本控制；CI 在 bundle 前断言资源存在。
+- 回归：干净 Windows runner 构建 NSIS/MSI，检查产物存在、大小、版本、SHA-256；在 Windows 10 实机安装和启动。
+- 注意：本次读取的 tauri.conf.json 没有显式 icons 字段；应以当前实际 Tauri 配置和失败日志继续定位，不得只凭旧记录断言当前必然失败。
+
+### APM-004：CI 原先缺少 PR 质量门禁
+- 状态：RESOLVED（工作流配置已补充，运行结果仍待 CI 证据）
+- 历史现状：原工作流仅 workflow_dispatch 和 v* tag 触发；没有 pull_request / develop push 自动验证，也没有 fmt/Clippy 步骤。
+- 改进：拆分常规验证与正式 Windows 打包；常规验证加入 npm build、cargo fmt、Clippy、cargo check、cargo test。
+- 回归：PR 到 develop 自动触发；故意引入格式/Clippy错误时 job 应失败；workflow_dispatch/tag 才执行安装包构建。
+- 验收：检查实际 Actions run 的每个 job，不以 YAML 已提交代替 CI 通过。
+
+### APM-005：缺少前端 lint 与组件测试脚本
+- 状态：PLANNED
+- 证据：当前 package.json scripts 只有 dev/build/preview/tauri。
+- 影响：目前前端主要依靠 TypeScript 与 Vite 构建门禁，缺少专门 lint 和组件行为测试。
+- 建议：先定义 ESLint 规则和关键用户行为测试范围，再选择 Vitest/Testing Library；避免只为增加工具数量而引入依赖。
+- 验收：新建项目、名称校验、项目切换、搜索过滤、主题持久化等关键行为有稳定断言。
+
+### APM-006：localStorage 读入缺少健壮性恢复
+- 状态：OPEN（当前原型的健壮性问题）
+- 位置：`src/App.tsx`
+- 现象：初始 state 直接 JSON.parse localStorage 值；若内容损坏，组件初始化可能抛出异常；theme 值也直接断言为 Theme。
+- 影响：本地缓存损坏或被手工修改可能导致启动失败/无效主题。
+- 建议：短期加安全解析、schema 校验和默认恢复；业务持久化落地后迁移到 SQLite，不把 localStorage 变成第二套权威数据源。
+- 回归：无键、空值、非法 JSON、错误字段类型、未知主题值、异常 active project ID。
+
+## 2. 已观察 CI 记录（历史快照）
+
+- Windows Desktop Build run：49703885423。
+- 该 run 的 head SHA：`e25abdf9c15e1a7308769db073a31df1a1803821`。
+- 事件：push；日期：2026-12-16。
+- 结果：failure。
+- 重要：该运行对应较早提交，不是 2026-12-17 当前 develop HEAD 的 CI 结果。后续应从 Actions 页面读取最新 run 并更新本节。
+
+## 3. 回归测试矩阵（随着实现逐步启用）
+
+| 风险域 | 场景 | 预期结果 |
+|---|---|---|
+| 项目初始化 | 空目录、非空目录、重名、无权限 | 安全创建或给出明确错误，不覆盖用户数据 |
+| 路径安全 | `..`、绝对路径、UNC、盘符、符号链接 | 拒绝逃逸项目根目录 |
+| 数据库 | 首次迁移、重复迁移、迁移中断、损坏 | 版本一致，可恢复，不留半更新 |
+| 文件导入 | 空文件、超大文件、错误扩展名、损坏内容 | 保留原字节或明确拒绝，不静默转换 |
+| 归档 | 路径穿越、超量条目、高压缩比、链接 | 限制资源并拒绝危险条目 |
+| 版本管理 | 同内容、内容变更、恢复旧版本 | 快照不可变，哈希匹配 |
+| SQL 历史 | 编辑脚本后查看旧运行记录 | 旧记录仍关联原脚本版本 |
+| 导出 | 缺附件、坏路径、哈希不匹配、导出中断 | 报告失败，不伪造完整成功 |
+| 应用生命周期 | 退出、重启、项目切换 | 无后台残留、数据状态一致 |
+
+## 4. 缺陷新增模板
+
+```markdown
+### APM-XXX：简明问题标题
+- 状态 / 严重级别：
+- 首次发现日期：
+- 模块 / 文件 / commit：
+- 环境：
+- 复现步骤：
+- 预期 / 实际：
+- 日志或证据：
+- 根因（已证实/待定位）：
+- 修复提交：
+- 回归测试：
+- 验证结果与 CI run：
+- 残余风险：
+- 经验文档链接：
+```
+
+## 5. 维护规则
+
+- 新缺陷先登记，再修复；紧急修复可先提交，随后补档。
+- 只有回归测试或可核验平台验收通过，才允许标记 RESOLVED。
+- 历史问题不得删除；修复后保留原记录和验证证据。
+- 每轮开发开始前检查 OPEN/VERIFY；结束时更新状态。
+- 不能把规划功能（PLANNED）误报为代码缺陷，也不能把“功能尚未实现”伪装成已修复。
