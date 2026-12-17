@@ -1,6 +1,11 @@
 name: Windows Release Build and Package
 
 on:
+  pull_request:
+    branches:
+      - develop
+      - feat/sqlite-project-foundation
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
   push:
     tags:
@@ -10,7 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  build-windows:
+  verify:
+    name: Frontend and Rust verification
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -22,13 +28,52 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
       - name: Build frontend
         run: npm run build
+      - name: Run Rust Clippy hygiene checks
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
       - name: Check Rust application
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  verify-unix-security:
+    name: Unix path and symlink regression tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Tauri Linux build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev patchelf
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies and build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: ubuntu-security
+      - name: Run Rust tests including Unix symlink cases
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  build-windows:
+    name: Build Windows installers
+    needs: [verify, verify-unix-security]
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
       - name: Build Windows installers
         run: npm run tauri -- build
       - name: Upload Windows installers

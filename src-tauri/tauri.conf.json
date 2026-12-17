@@ -11,9 +11,34 @@
   },
   "app": {
     "windows": [
-      { "title": "审计项目管理器", "width": 1280, "height": 820, "minWidth": 900, "minHeight": 620, "center": true }
+      {
+        "title": "审计项目管理器",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 620,
+        "center": true
+      }
     ],
-    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost" }
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src ipc: http://ipc.localhost"
+    }
   },
-  "bundle": { "active": true, "targets": ["nsis", "msi"], "shortDescription": "本地优先的审计项目管理工具" }
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "shortDescription": "本地优先的审计项目管理工具",
+    "windows": {
+      "wix": {
+        "language": "zh-CN"
+      }
+    }
+  }
 }

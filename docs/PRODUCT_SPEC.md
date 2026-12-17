@@ -28,6 +28,10 @@ A local-first audit project workspace combining document management, SQL knowled
 - Daily inspection logs with Markdown and backlinks
 - Anomaly register with categories, status, evidence, and versions
 - Project file map and full-text search
+- Project dashboard with cross-module counts and a read-only database/file/evidence integrity report
+- Unified search across assets, daily logs, anomalies, SQL scripts, deliverables, and audit tasks
+- Audit task planning with owners, priorities, planned dates, status history, review conclusions, and evidence links
+- Local read-only PDF preview with project-root path validation, size limits, and no remote upload
 - Deliverables with tags and anomaly/evidence links
 - Embedded Markdown editor and document preview
 

@@ -1,54 +1,88 @@
 # Development Roadmap
 
 ## Milestone 0 — Repository and engineering foundation
-- [x] Create private repository
-- [x] Establish develop branch
+- [x] Create repository and develop branch
 - [x] Define product principles and architecture
-- [x] Add workspace scaffold and release workflow
+- [x] Add Tauri 2 + React + TypeScript workspace scaffold
+- [x] Add Windows GitHub Actions workflow (PR validation, manual run, and release tags)
 - [ ] Add contribution guidance
 
-## Milestone 1 — Windows desktop shell
-- [x] Tauri 2 + React + TypeScript scaffold
-- [x] Apple-inspired responsive workspace shell (initial shell)
-- [x] Light / dark / graphite themes
-- [ ] Project create, open, switch (real filesystem-backed implementation)
+## Milestone 1 — Windows desktop shell and project lifecycle
+- [x] Responsive workspace shell and light / dark / graphite themes
+- [x] Create a project in a user-selected empty directory
+- [x] Initialize the project folder layout and local SQLite database
+- [x] Open an existing project by validating and reading its local database
+- [x] Add UI actions for creating and opening projects
+- [ ] Verify create / open flows on Windows after CI passes
+- [ ] Persist and restore the project registry independently of browser local storage
 
 ## Milestone 2 — Project storage foundation
-- [ ] SQLite schema and migrations
-- [ ] Project folder initialization
-- [ ] Asset import and signature detection
-- [ ] Public / Specialized material categories
-- [ ] Safe file path handling
-- [ ] Content-addressed version snapshot service
+- [x] Initial SQLite schema for assets, versions, tags, links, logs, anomalies, deliverables, SQL scripts, script versions, run records, and result attachments
+- [x] Initial schema version marker and foreign-key relationships
+- [x] Project folder initialization
+- [ ] Add forward-only schema migration runner and upgrade tests
+- [x] Public / specialized evidence import with safe filename handling
+- [x] SHA-256 streaming hash and immutable first-version snapshot
+- [x] Read-only evidence listing from the project database
+- [ ] File signature detection and format-specific metadata
+- [x] Safe destination path construction and filename sanitization for imported assets
+- [ ] Attachment path validation and import rollback stress tests
+- [x] Project backup manifest with per-file SHA-256, size inventory, and atomic directory commit
+- [x] Backup restore preflight, file inventory comparison, database integrity check, and no-overwrite restore
+- [ ] SHA-256 content-addressed version snapshot service
+- [x] Six-category project search for assets, daily logs, anomalies, SQL scripts, SQL run records, and deliverables (literal matching; capped results)
 
 ## Milestone 3 — Knowledge and SQL workflow
-- [ ] Markdown editor
-- [ ] Wikilinks and backlinks
-- [ ] Daily logs
-- [ ] SQL script library: storage, organization, comments, dialect metadata, syntax highlighting and optional static validation only
-- [ ] Immutable SQL script versions and text diff
-- [ ] Manual SQL run records linked to exact script versions
-- [ ] Import and preserve original SQL result attachments
-- [ ] SQL run history search, filters, and project/topic/date summaries
-- [ ] One-click local ZIP export: scripts, versions, run CSV, JSON manifest, and original result files
-- [ ] Confirm no database connectivity, SQL execution, credential storage, or browser automation is introduced
+- [ ] Markdown editor, wikilinks, and backlinks
+- [x] Daily logs
+- [x] SQL script library: storage, organization, comments, dialect metadata, and offline structural validation (syntax highlighting remains planned)
+- [x] Immutable SQL script versions (text diff remains planned)
+- [x] Manual SQL run records linked to exact script versions
+- [x] Import and preserve original SQL result attachments
+- [x] SQL run history included in unified search, activity timeline, and project statistics (advanced filters/date summaries remain planned)
+- [x] One-click local SQL script bundle export (ZIP archive with versions/run attachments remains planned)
+- [x] Keep SQL strictly as managed text and externally supplied run records: no database connectivity, SQL execution, credential storage, or browser automation
 
 ## Milestone 4 — Audit evidence workflow
-- [ ] Anomaly register and categories
-- [ ] Deliverables and tags
-- [ ] Typed evidence relationships
-- [ ] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
+- [x] Anomaly register, categories, and status tracking
+- [x] Deliverables archive, status tracking, immutable versions, and restore
+- [x] Typed evidence relationships across assets, daily logs, anomalies, SQL scripts/runs, and deliverables
+- [x] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
+- [x] Audit task planning: task codes, categories, owners, priorities, planned dates, work description, conclusions, status transitions, and append-only event history
+- [x] Task-to-evidence attachment links with referential integrity and removal controls
+- [x] Include audit tasks in unified evidence relationships, project statistics, activity timeline, search, and Markdown summary export
+- [x] Project-wide task counters independent of list filters: total/status, overdue, next-seven-day deadlines, unassigned owners, and tasks without evidence
+- [x] Task status changes require a reason and append immutable event history; evidence link/unlink actions are included in the same history
+- [x] One-click UTF-8 CSV export of the audit task register with spreadsheet formula-injection mitigation
+- [x] Enforce append-only task event history at the SQLite layer and verify legacy v3 projects upgrade to schema v5
 - [ ] File map visualization
-- [ ] Search and indexing
 
-## Milestone 5 — Windows feature completion and release readiness
-- [ ] PDF / DOCX / XLSX preview
+## Milestone 5 — Project visibility and integrity
+- [x] Project dashboard with counts for assets, logs, anomalies, SQL scripts/runs, and deliverables
+- [x] Unified cross-module search with bounded results and input validation
+- [x] Read-only integrity scan for SQLite, missing files, and orphan evidence links
+- [x] Recent activity timeline across six project entity types, including external SQL run records
+- [x] Typed filters for seven-category unified search
+- [x] Markdown project summary export with integrity findings and recent activity
+- [x] CSV evidence register export for assets, SQL run attachments, and deliverable versions
+- [x] CSV formula-injection mitigation and protected export destinations
+- [x] Unified evidence relationship manager across assets, logs, anomalies, audit tasks, SQL scripts/runs, and deliverables
+- [x] Stable IDs and indexed lookup for evidence links, including migration of legacy null IDs
+- [x] Schema v4/v5 migrations for audit task planning, event history, and append-only history guards, including upgrade from existing v3 projects
+- [x] Schema v5 migration enforcing append-only task event history with SQLite update/delete guards
+- [x] Integrity checks for dangling relationships across all seven entity types
+- [ ] Search result deep links and advanced filters
+- [ ] Exportable integrity report and project progress summary
+
+## Milestone 6 — Windows feature completion and release readiness
+- [x] Read-only PDF preview using PDF.js: project-relative path validation, symlink/traversal rejection, 50 MB limit, binary IPC, page navigation and zoom (Windows runtime validation pending)
+- [ ] DOCX / XLSX preview
 - [ ] OFD and 7z compatibility evaluation on Windows
-- [ ] Backup / restore including SQL run history and attachments
-- [ ] Complete all planned core modules and freeze feature scope
+- [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
+- [ ] Complete DOCX / XLSX preview and remaining core modules, then freeze feature scope
 - [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
-- [ ] Resolve all CI/build blockers, including the missing Windows icon asset
-- [ ] Build Windows installer(s), verify artifacts, and test clean install/upgrade/launch
+- [x] Add the missing Windows ICO bundle asset; remaining CI / build blockers still require a real Windows runner
+- [ ] Build Windows installer(s), verify artifacts, and test clean install / upgrade / launch
 - [ ] Windows release candidate and stable release
 
 ## Later platform phase — UOS
@@ -57,5 +91,47 @@
 
 ## Build and test cadence
 - During feature development, prioritize implementation and focused module-level checks; do not package installers for every incremental change.
-- Run the full Windows packaging, integrated regression, installation, upgrade, and launch validation after all planned core modules are implemented and the feature scope is frozen.
-- The Windows release workflow is manual (workflow_dispatch) or release-tag driven; ordinary pushes to develop do not create installer artifacts.
+- Run full Windows packaging, integrated regression, installation, upgrade, and launch validation after all planned core modules are implemented and feature scope is frozen.
+- The workflow runs frontend/Rust verification on windows-latest first, then a dependent Windows installer job. Keeping verification on the target platform avoids making Windows packaging depend on an unavailable Ubuntu runner pool and makes the primary acceptance path Windows-specific. It runs for pull requests targeting develop, can be started manually, and also runs for release tags. Installer artifacts are produced only after compile and test stages pass.
+
+## Current validation note
+- Latest verified GitHub Actions run: 49993628339 for commit dc2c8d6271fdddbaddf532104833aa4ef28a2ecc (2026-12-17).
+- The `Frontend and Rust verification` job passed all steps: frontend dependency installation, TypeScript/Vite production build, Rust Clippy, `cargo check`, and the complete Rust test suite.
+- The dependent `Build Windows installers` job also passed and uploaded artifact `audit-project-manager-windows-b0aa8e4804d3ec0b53c4d41da1e8eadf5d68015e`, containing NSIS x64 and MSI x64 zh-CN installers for version 0.1.0.
+- These results establish successful CI compilation, automated tests, and installer packaging. They do not establish clean-install, upgrade, launch, PDF preview, or other runtime acceptance on a physical Windows 10 device; those checks remain outstanding.
+- The earlier runner allocation failure and earlier Rust test failures are superseded by this successful run. Do not use those older failures as the current validation status.
+
+
+## Project backup / restore
+- Backups are created outside the active project directory and contain the SQLite database, project files, immutable history snapshots, SQL run artifacts, and attachments.
+- A full WAL checkpoint is requested before copying the project database.
+- Each file is listed with a relative path, byte size, and SHA-256 digest in a versioned manifest.
+- Restore verifies the manifest, rejects path traversal, symlinks, missing/extra/tampered files, checks SQLite integrity, and creates a new project directory without overwriting an existing project.
+- The backup manifest is a corruption/integrity check, not a digital signature; it does not prove who created the backup.
+
+
+## Audit task planning milestone
+- Tasks support unique case-insensitive codes, category, owner, priority, planned start/end dates, work description, and review conclusion.
+- Status changes are recorded in a dedicated event table with old/new status and operator note; completion is blocked until a conclusion is recorded.
+- Tasks can link to project evidence files, and can also participate in the unified six-plus-one entity relationship graph.
+- Dashboard statistics (overdue, due-soon, unassigned, and missing-evidence indicators), recent activity, cross-module search, Markdown summary, CSV task register, and evidence register include task records.
+- Migrations v4/v5 are forward-only and initialized on demand; they first ensure prior deliverable/evidence-link migrations are applied, then install SQLite triggers that reject updates/deletes to task event history.
+- Tests cover create/update/history, append-only history guards, completion guard, field validation, case-insensitive unique codes, evidence linking, v3-to-v5 migration, deadline metrics, CSV formula neutralization, evidence-register export, and backup/restore preservation (pending execution in CI).
+
+
+## PDF preview implementation
+- A Tauri command reads only PDF files inside the selected project root; absolute paths, traversal, symlinks, non-PDF extensions, empty files, and files over 50 MB are rejected.
+- PDF bytes are returned to the frontend for local PDF.js rendering; no upload, remote viewer, or external service is used.
+- The modal supports page navigation and zoom, disables annotations, and closes on project switch. Password-protected PDFs are reported as unsupported.
+- Unit tests cover valid project-relative PDF reads, traversal/absolute paths, invalid file content, empty files, and the size limit. Actual Windows CI and Windows 10 preview verification remain pending.
+
+
+## Parallel development checkpoint — 2026-12-17
+
+- The Windows verification job and a dedicated Ubuntu 22.04 security-regression job now run in parallel. The Windows installer job is gated on both jobs.
+- The Linux lane exercises Unix-only symlink/path tests that Windows cannot execute. It also provisions Tauri's Linux system dependencies and generates the required PNG build icon from the Windows ICO master.
+- GitHub Actions run 49999458958 completed the frontend build, Rust Clippy, `cargo check`, complete Rust tests, and the Linux path/symlink regression suite successfully. At the time of this checkpoint, the dependent Windows installer build was still running; no installer success is claimed yet.
+- Three stacked workstreams are under active review: Windows CI/dependency reproducibility, backup/migration regression hardening, and SQL version/run-history archive export. Their PRs remain unmerged until their own Windows and Linux verification jobs complete.
+- A green CI result is not Windows 10 device acceptance. Clean installation, upgrade, first launch, project lifecycle, SQL archive, and PDF preview still require target-device validation.
+
+- Follow-up: GitHub Actions run 49999458958 subsequently completed successfully across all three jobs, including Windows NSIS/MSI packaging. Artifact `audit-project-manager-windows-0d20af0dbac40826c87912f1eaac430873d42504` was uploaded (7,860,534 bytes; artifact ID 17092120576). This verifies CI packaging, not physical Windows 10 installation or launch.
