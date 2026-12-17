@@ -67,7 +67,6 @@ export default function PdfPreviewModal({
       disposed = true;
       renderTaskRef.current?.cancel();
       if (loadingTask) void loadingTask.destroy();
-      else void loadingTask?.destroy();
       documentRef.current = null;
     };
   }, [projectPath, relativePath]);
