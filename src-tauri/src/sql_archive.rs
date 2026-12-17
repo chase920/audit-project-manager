@@ -46,6 +46,39 @@ fn safe_relative(value: &str) -> Result<PathBuf, String> {
     Ok(path.to_path_buf())
 }
 
+fn resolve_project_file(root: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let canonical_root = root.canonicalize()
+        .map_err(|e| format!("无法解析审计项目目录：{e}"))?;
+    let components: Vec<_> = relative.components().collect();
+    if components.is_empty() {
+        return Err("SQL 结果附件路径不能为空".into());
+    }
+    let mut current = canonical_root.clone();
+    for (index, component) in components.iter().enumerate() {
+        let Component::Normal(part) = component else {
+            return Err("SQL 结果附件路径包含不安全的目录项".into());
+        };
+        current.push(part);
+        let metadata = fs::symlink_metadata(&current)
+            .map_err(|e| format!("无法读取 SQL 结果附件路径 {}：{e}", current.display()))?;
+        if metadata.file_type().is_symlink() {
+            return Err(format!("SQL 结果附件路径包含符号链接：{}", current.display()));
+        }
+        if index + 1 < components.len() && !metadata.is_dir() {
+            return Err("SQL 结果附件路径的中间项不是目录".into());
+        }
+        if index + 1 == components.len() && !metadata.is_file() {
+            return Err("SQL 结果附件必须是普通文件".into());
+        }
+    }
+    let canonical = current.canonicalize()
+        .map_err(|e| format!("无法解析 SQL 结果附件路径：{e}"))?;
+    if !canonical.starts_with(&canonical_root) {
+        return Err("SQL 结果附件路径超出项目目录".into());
+    }
+    Ok(canonical)
+}
+
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -75,6 +108,9 @@ fn output_target(project: &Path, output: &Path) -> Result<PathBuf, String> {
 }
 
 pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String, String> {
+    if !project_path.is_absolute() {
+        return Err("项目路径必须是绝对路径".into());
+    }
     let root = project_path.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
     let target = output_target(&root, output_path)?;
     let db = open_db(&root)?;
@@ -182,15 +218,7 @@ pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String,
         for artifact in &artifacts {
             safe_component(&artifact.1)?;
             let relative = safe_relative(&artifact.3)?;
-            let source = root.join(relative);
-            let metadata = fs::symlink_metadata(&source).map_err(|e| format!("无法读取结果附件 {}：{e}", artifact.3))?;
-            if metadata.file_type().is_symlink() || !metadata.is_file() {
-                return Err(format!("SQL 结果附件不是普通文件：{}", artifact.3));
-            }
-            let canonical = source.canonicalize().map_err(|e| format!("无法解析结果附件路径：{e}"))?;
-            if !canonical.starts_with(&root) {
-                return Err(format!("SQL 结果附件路径超出项目目录：{}", artifact.3));
-            }
+            let canonical = resolve_project_file(&root, &relative)?;
             let bytes = fs::read(&canonical).map_err(|e| format!("读取 SQL 结果附件失败：{e}"))?;
             if bytes.len() as i64 != artifact.5 || digest(&bytes) != artifact.6 {
                 return Err(format!("SQL 结果附件完整性校验失败：{}", artifact.3));
@@ -276,6 +304,37 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    #[test]
+    fn rejects_result_attachment_when_any_parent_component_is_a_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "SQL 附件父路径符号链接保护").unwrap();
+        let script = sql_scripts::save_script(&root, None, "脚本", None, None, "", "[]", "SELECT 1;", None).unwrap();
+        let run = sql_scripts::record_external_run(
+            &root, &script.id, script.current_version_id.as_deref().unwrap(),
+            None, None, "", None, None, None, ""
+        ).unwrap();
+        let source = temp.path().join("result.csv");
+        fs::write(&source, "id\n1\n").unwrap();
+        let artifact = sql_scripts::add_run_artifact(&root, &run.id, &source).unwrap();
+
+        let relative = Path::new(&artifact.relative_path);
+        let parent = root.join(relative.parent().unwrap());
+        let outside = temp.path().join("outside-attachments");
+        fs::create_dir_all(&outside).unwrap();
+        let real_parent = parent.with_file_name("SQL运行结果-real");
+        fs::rename(&parent, &real_parent).unwrap();
+        symlink(&outside, &parent).unwrap();
+
+        let output = temp.path().join("symlink-parent.zip");
+        let error = export_archive(&root, &output).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert!(!output.exists());
+    }
+
     fn rejects_a_tampered_result_attachment_and_leaves_no_archive() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("project");
