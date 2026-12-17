@@ -51,9 +51,6 @@ try {
     }
 
     $manifestBeforeFailure = Get-Content -LiteralPath $manifest -Raw
-    if ($manifestBeforeFailure -ne (Get-Content -LiteralPath $manifest -Raw)) {
-        throw "Manifest changed unexpectedly before the negative test."
-    }
 
     # Both supported installer formats are mandatory; a partial package set must fail.
     Remove-Item -LiteralPath (Join-Path $nsis "invalid-installer.exe") -Force
@@ -71,6 +68,12 @@ try {
     if ((Get-Content -LiteralPath $manifest -Raw) -ne $manifestBeforeFailure) {
         throw "A failed verification replaced the previous manifest."
     }
+
+    # Restore a valid MSI so the next check isolates the zero-byte package case.
+    [System.IO.File]::WriteAllBytes(
+        (Join-Path $msi "valid-installer.msi"),
+        [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
+    )
 
     # A zero-byte MSI must fail even when both installer formats are present.
     [System.IO.File]::WriteAllBytes((Join-Path $msi "empty-installer.msi"), [byte[]]@())
