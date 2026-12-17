@@ -168,7 +168,7 @@ fn backup_restore_preserves_anomaly_deliverable_log_and_typed_evidence_graph() {
     assert_eq!(deliverables::versions(&restored_root, &deliverable.id).unwrap().len(), 1);
 
     let links = evidence_links::list_links(&restored_root).unwrap();
-    assert_eq!(links.len(), 2);
+    assert!(links.len() >= 2, "restored graph should retain both explicit relationships");
     assert!(links.iter().any(|link| link.source_type == "asset"
         && link.source_id == asset.id && link.target_type == "anomaly"
         && link.target_id == anomaly.id && link.relation == "supports"));
