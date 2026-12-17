@@ -133,3 +133,5 @@
 - GitHub Actions run 49999458958 completed the frontend build, Rust Clippy, `cargo check`, complete Rust tests, and the Linux path/symlink regression suite successfully. At the time of this checkpoint, the dependent Windows installer build was still running; no installer success is claimed yet.
 - Three stacked workstreams are under active review: Windows CI/dependency reproducibility, backup/migration regression hardening, and SQL version/run-history archive export. Their PRs remain unmerged until their own Windows and Linux verification jobs complete.
 - A green CI result is not Windows 10 device acceptance. Clean installation, upgrade, first launch, project lifecycle, SQL archive, and PDF preview still require target-device validation.
+
+- Follow-up: GitHub Actions run 49999458958 subsequently completed successfully across all three jobs, including Windows NSIS/MSI packaging. Artifact `audit-project-manager-windows-0d20af0dbac40826c87912f1eaac430873d42504` was uploaded (7,860,534 bytes; artifact ID 17092120576). This verifies CI packaging, not physical Windows 10 installation or launch.
