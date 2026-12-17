@@ -116,6 +116,42 @@ fn safe_relative_path(value: &str) -> Result<PathBuf, String> {
     Ok(path.to_path_buf())
 }
 
+/// Resolve a manifest entry without following symlinks at any path component.
+/// Hashing a manifest target before this check could otherwise read outside the
+/// backup directory when an attacker replaces a listed file with a symlink.
+fn resolve_manifest_file(backup_root: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let root = backup_root.canonicalize()
+        .map_err(|e| format!("无法解析备份目录：{e}"))?;
+    let mut current = root.clone();
+    let components: Vec<_> = relative.components().collect();
+    if components.is_empty() {
+        return Err("备份清单包含空文件路径".into());
+    }
+    for (index, component) in components.iter().enumerate() {
+        let Component::Normal(part) = component else {
+            return Err("备份清单包含不安全的路径项".into());
+        };
+        current.push(part);
+        let metadata = fs::symlink_metadata(&current)
+            .map_err(|e| format!("备份清单文件不存在或无法访问：{e}"))?;
+        if metadata.file_type().is_symlink() {
+            return Err(format!("备份文件路径包含符号链接，拒绝读取：{}", current.display()));
+        }
+        if index + 1 < components.len() && !metadata.is_dir() {
+            return Err("备份清单文件的中间路径项不是目录".into());
+        }
+        if index + 1 == components.len() && !metadata.is_file() {
+            return Err("备份清单目标必须是普通文件".into());
+        }
+    }
+    let canonical = current.canonicalize()
+        .map_err(|e| format!("无法解析备份文件路径：{e}"))?;
+    if !canonical.starts_with(&root) {
+        return Err("备份清单文件超出备份目录，拒绝读取".into());
+    }
+    Ok(canonical)
+}
+
 fn copy_tree(source: &Path, destination: &Path, skip_manifest: bool) -> Result<(), String> {
     fs::create_dir_all(destination).map_err(|e| format!("无法创建临时目录：{e}"))?;
     for entry in fs::read_dir(source).map_err(|e| format!("无法读取源目录：{e}"))? {
@@ -235,7 +271,7 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
         if !expected_casefolded.insert(item.path.to_lowercase()) {
             return Err(format!("备份文件名在大小写不敏感的文件系统上冲突：{}", item.path));
         }
-        let file = backup.join(relative);
+        let file = resolve_manifest_file(&backup, &relative)?;
         let (size, hash) = hash_file(&file)?;
         if size != item.size_bytes || hash != item.sha256 {
             return Err(format!("备份文件校验失败，内容可能已损坏或被修改：{}", item.path));
@@ -287,6 +323,41 @@ mod tests {
         assert!(safe_relative_path(".audit/../../outside.txt").is_err());
         assert!(safe_relative_path("/absolute/path").is_err());
         assert!(safe_relative_path(".audit/project.db").is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_manifest_entries_replaced_with_symlinks_before_hashing() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "备份符号链接防护").unwrap();
+        let payload = project.join("outside-check.txt");
+        fs::write(&payload, "original").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        let backup_root = PathBuf::from(backup.path);
+        let listed_file = backup_root.join("outside-check.txt");
+        fs::remove_file(&listed_file).unwrap();
+        let external = temp.path().join("external-secret.txt");
+        fs::write(&external, "must not be read through manifest").unwrap();
+        symlink(&external, &listed_file).unwrap();
+
+        let error = restore_backup(&backup_root, &restore_parent).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_to_string(&external).unwrap(), "must not be read through manifest");
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn rejects_manifest_paths_with_windows_separator_traversal() {
+        assert!(safe_relative_path("..\\\\outside.txt").is_err());
+        assert!(safe_relative_path("folder\\\\..\\\\outside.txt").is_err());
     }
 
     #[test]
