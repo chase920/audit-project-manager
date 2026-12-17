@@ -128,6 +128,31 @@
 - 内容：整理语言/框架、函数模式、文件安全、SQLite、Tauri、外部优秀实践、本项目已知故障和经验更新模板。
 - 进一步校正：当前真实代码与规划架构存在差距，CODE_MAP.md 记录了当前源码事实；后续手册应以该事实为准。
 
+## 6.3 开发者知识库与 CI 质量门禁完善（2026-12-17）
+
+本次迭代在既有质量规范和技术经验手册基础上，补齐面向新开发者的文档体系，并把部分质量要求落入 GitHub Actions。
+
+- `100f926` — 新增 `docs/CODE_MAP.md`：根据当前源码建立文件、组件、函数和依赖事实索引；明确 localStorage 原型与 SQLite 目标架构的区别。
+- `19604da` — 新增 `docs/KNOWN_ISSUES.md`：建立已知问题、技术债、回归场景和状态维护机制；记录项目创建原型、Rust 后端未完成、历史 Windows 构建失败等。
+- `0a2cbed` — 新增 `docs/DEVELOPMENT_HISTORY.md`：按 Git 提交历史重建项目启动、前端脚手架、Tauri 接入、SQL 边界、SQL 运行历史设计、Windows 优先策略和质量文档迭代。
+- `45bc9ea` — 新增 `docs/DEVELOPER_GUIDE.md`：提供阅读顺序、技术环境、常用命令、开发流程和首批任务。
+- `0b2bb24` — 更新 `.github/workflows/windows-build.yml`：增加 develop push / pull_request 质量验证；增加 fmt、Clippy、check、test；将 Windows 安装包构建拆为 gated job，并检查产物非空及 SHA-256。
+- `56bf7bb` — 校准 `DEVELOPMENT_EXPERIENCE.md`：明确当前前端 localStorage 原型、Rust 空业务壳和 SQLite 尚未接入，防止把规划写成已实现。
+
+本轮验收边界：
+- 文档文件已通过 GitHub 内容接口提交，需以仓库文件存在性复核。
+- CI 工作流已提交，但新工作流的真实运行结果仍待 GitHub Actions 生成；提交 YAML 不等于门禁通过。
+- 未在本轮执行本地编译或 Windows 10 实机验收。
+- 新增 CI 后，前端 lint/组件测试仍未配置；待后续建立有效测试后加入。
+
+下一轮建议：
+1. 检查本次 workflow push 触发的 Actions run 和失败日志。
+2. 解决 Windows icon / Tauri bundle 资源问题（若最新日志仍复现）。
+3. 为 localStorage 原型加入损坏数据安全恢复和行为测试，随后逐步迁移至真实 Rust/SQLite 项目服务。
+4. 按 CODE_MAP 维护真实函数索引，新增业务模块时同步更新。
+
+状态：DONE-DOC / DONE-CODE（CI 配置）/ VERIFY（实际 Actions 与打包结果待验证）。
+
 ## 7. 当前迭代基线与已知限制（2026-12-17）
 
 ### 当前分支状态
