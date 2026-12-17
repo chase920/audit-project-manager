@@ -136,6 +136,9 @@ jobs:
         run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - name: Build Windows installers
         run: npm run tauri -- build
+      - name: Test Windows artifact verifier with valid and corrupt fixtures
+        shell: pwsh
+        run: ./scripts/test-windows-artifact-verifier.ps1
       - name: Verify installer outputs and generate SHA-256 manifest
         shell: pwsh
         run: ./scripts/verify-windows-artifacts.ps1 -ManifestPath windows-artifact-manifest.json
