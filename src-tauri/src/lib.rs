@@ -15,6 +15,9 @@ mod project_backup;
 mod audit_tasks;
 mod document_preview;
 
+#[cfg(test)]
+mod regression_tests;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
