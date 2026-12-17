@@ -283,4 +283,18 @@ mod tests {
         assert!(error.contains("项目元数据目录不能是符号链接"));
     }
 
+    #[test]
+    fn canonicalizes_dotdot_segments_before_returning_project_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let nested = temp.path().join("nested");
+        fs::create_dir_all(&nested).unwrap();
+        project_store::create_project(&root, "点路径规范化").unwrap();
+
+        let selected = nested.join("..").join("project");
+        let opened = open_project(&selected).unwrap();
+        assert_eq!(opened.path, root.canonicalize().unwrap());
+        assert_eq!(opened.database_path, root.join(".audit/project.db").canonicalize().unwrap());
+    }
+
 }
