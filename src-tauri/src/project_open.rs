@@ -17,10 +17,13 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
     if !path.is_dir() {
         return Err("所选目录不存在或不是文件夹".into());
     }
+    let root = path.canonicalize().map_err(|e| format!("无法解析项目目录：{e}"))?;
 
-    let database_path = path.join(".audit").join("project.db");
-    if !database_path.is_file() {
-        return Err("该目录不是有效的审计项目：未找到项目数据库".into());
+    let database_path = root.join(".audit").join("project.db");
+    let database_metadata = std::fs::symlink_metadata(&database_path)
+        .map_err(|_| "该目录不是有效的审计项目：未找到项目数据库".to_string())?;
+    if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
+        return Err("项目数据库必须是项目目录内的普通文件，不能使用符号链接".into());
     }
 
     let connection = Connection::open_with_flags(
@@ -62,7 +65,7 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
     Ok(OpenedProject {
         id,
         name,
-        path: path.to_path_buf(),
+        path: root,
         database_path,
     })
 }
@@ -143,6 +146,55 @@ mod tests {
         let db = Connection::open_with_flags(&opened.database_path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         let version: i64 = db.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r.get(0)).unwrap();
         assert_eq!(version, 2);
+    }
+
+    #[test]
+    fn opening_after_schema_upgrade_preserves_existing_daily_log_data() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("legacy-data");
+        project_store::create_project(&root, "迁移数据保留测试").unwrap();
+        crate::daily_logs::save_daily_log(
+            &root, None, "2026-12-17", "迁移前日志", "这条记录必须完整保留",
+        ).unwrap();
+
+        crate::audit_tasks::list_tasks(&root, None, None).unwrap();
+        let opened = open_project(&root).unwrap();
+        let logs = crate::daily_logs::list_daily_logs(&opened.path).unwrap();
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].title, "迁移前日志");
+        assert_eq!(logs[0].content, "这条记录必须完整保留");
+
+        let db = Connection::open_with_flags(&opened.database_path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let version: i64 = db.query_row(
+            "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(version, 5);
+    }
+
+    #[test]
+    fn returns_a_canonical_project_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("canonical-project");
+        project_store::create_project(&root, "规范路径测试").unwrap();
+        let opened = open_project(&root).unwrap();
+        assert_eq!(opened.path, root.canonicalize().unwrap());
+        assert!(opened.database_path.starts_with(&opened.path));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_a_database_symlink_that_points_outside_the_project() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let external_root = temp.path().join("external-project");
+        let project = project_store::create_project(&external_root, "外部数据库").unwrap();
+        let link_root = temp.path().join("linked-project");
+        fs::create_dir_all(link_root.join(".audit")).unwrap();
+        symlink(&project.database_path, link_root.join(".audit/project.db")).unwrap();
+
+        let error = open_project(&link_root).unwrap_err();
+        assert!(error.contains("不能使用符号链接"));
     }
 
 }
