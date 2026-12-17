@@ -595,4 +595,23 @@ mod tests {
         assert_eq!(fs::read_dir(&backup_parent).unwrap().count(), 0);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_checkpoint_a_symlinked_project_database() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let external = temp.path().join("external");
+        let created = project_store::create_project(&external, "外部数据库").unwrap();
+        let linked = temp.path().join("linked-project");
+        fs::create_dir_all(linked.join(".audit")).unwrap();
+        symlink(&created.database_path, linked.join(".audit/project.db")).unwrap();
+        let backup_parent = temp.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+
+        let error = create_backup(&linked, &backup_parent).unwrap_err();
+        assert!(error.contains("项目数据库必须是项目目录内的普通文件"));
+        assert_eq!(fs::read_dir(&backup_parent).unwrap().count(), 0);
+    }
+
 }
