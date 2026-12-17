@@ -26,3 +26,16 @@
 ## 开发状态
 
 当前处于 Milestone 1：Windows 桌面壳初步搭建。前端工程、Tauri 基础框架和 Windows 构建工作流已提交；尚待真实 Actions 构建验证。当前项目创建界面仍为原型，尚未接入真实项目目录和 SQLite。
+
+
+## 开发者文档入口
+
+新加入项目的开发者建议从 [开发者上手指南](docs/DEVELOPER_GUIDE.md) 开始，并按下列文档了解项目：
+
+- [代码地图与函数索引](docs/CODE_MAP.md)：当前实际文件、组件、函数和依赖。
+- [开发历史与迭代记录](docs/DEVELOPMENT_HISTORY.md)：按时间了解每次迭代、技术决策、提交和遗留事项。
+- [已知问题与回归案例库](docs/KNOWN_ISSUES.md)：当前问题、技术债、复现方式和测试矩阵。
+- [开发技术与工程经验手册](docs/DEVELOPMENT_EXPERIENCE.md)：语言、框架、函数模式和故障经验。
+- [项目质量管理规范](docs/QUALITY_MANAGEMENT.md)：研发、测试、审查、CI 和发布门禁。
+
+所有文档均区分“已实现”“已配置”“已设计”和“待验证”，请以源码、测试和对应 commit 的 CI 证据为准。
