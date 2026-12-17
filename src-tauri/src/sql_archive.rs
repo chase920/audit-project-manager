@@ -288,6 +288,9 @@ mod tests {
         zip.by_name("manifest.json").unwrap().read_to_string(&mut manifest).unwrap();
         assert!(manifest.contains("补充核对口径"));
         assert!(manifest.contains("script_version_id"));
+        assert!(manifest.contains("change_note"));
+        assert!(manifest.contains("sha256"));
+        assert!(manifest.contains("format_version"));
     }
 
     #[test]
