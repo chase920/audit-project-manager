@@ -95,8 +95,11 @@
 - The workflow runs frontend/Rust verification on windows-latest first, then a dependent Windows installer job. Keeping verification on the target platform avoids making Windows packaging depend on an unavailable Ubuntu runner pool and makes the primary acceptance path Windows-specific. It runs for pull requests targeting develop, can be started manually, and also runs for release tags. Installer artifacts are produced only after compile and test stages pass.
 
 ## Current validation note
-- Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- Latest Actions run checked on 2026-12-17: 49974314930 for commit 31a6955315c251c03a117a5fd48ceb0a36f36c28. The verification job ended with runner_id=0 and steps=[]; the dependent Windows installer job was skipped. A retry of the previous run showed the same runner_id=0 condition. This is a GitHub-hosted runner allocation/startup failure signal, not a compiler or test result. No Rust tests, frontend build, Windows installer, or Windows 10 runtime validation are claimed as passed. The missing src-tauri/icons/icon.ico asset has now been added, but its packaging effect remains unverified until a Windows runner executes the build.
+- Latest verified GitHub Actions run: 49993628339 for commit dc2c8d6271fdddbaddf532104833aa4ef28a2ecc (2026-12-17).
+- The `Frontend and Rust verification` job passed all steps: frontend dependency installation, TypeScript/Vite production build, Rust Clippy, `cargo check`, and the complete Rust test suite.
+- The dependent `Build Windows installers` job also passed and uploaded artifact `audit-project-manager-windows-b0aa8e4804d3ec0b53c4d41da1e8eadf5d68015e`, containing NSIS x64 and MSI x64 zh-CN installers for version 0.1.0.
+- These results establish successful CI compilation, automated tests, and installer packaging. They do not establish clean-install, upgrade, launch, PDF preview, or other runtime acceptance on a physical Windows 10 device; those checks remain outstanding.
+- The earlier runner allocation failure and earlier Rust test failures are superseded by this successful run. Do not use those older failures as the current validation status.
 
 
 ## Project backup / restore
