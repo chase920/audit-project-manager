@@ -85,7 +85,7 @@ mod tests {
         let opened = open_project(&root).unwrap();
         assert_eq!(opened.id, created.id);
         assert_eq!(opened.name, "年度审计");
-        assert_eq!(opened.database_path, created.database_path);
+        assert_eq!(opened.database_path, created.database_path.canonicalize().unwrap());
 
         // The project remains readable and unchanged after opening.
         let db = Connection::open(&opened.database_path).unwrap();
@@ -139,7 +139,7 @@ mod tests {
             "SELECT 250;", Some("旧项目脚本")
         ).unwrap();
 
-        let before = Connection::open(&root.join(".audit/project.db")).unwrap();
+        // Apply the existing deliverable v2 and evidence-link v3 migrations first.\n        crate::evidence_links::list_links(&root).unwrap();\n\n        let before = Connection::open(&root.join(".audit/project.db")).unwrap();
         let before_version: i64 = before.query_row(
             "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0)
         ).unwrap();
