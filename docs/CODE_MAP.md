@@ -9,7 +9,6 @@
 .
 ├── index.html
 ├── package.json
-├── package-lock.json
 ├── vite.config.ts
 ├── tsconfig*.json
 ├── src/
@@ -71,6 +70,7 @@
 - Tauri 2 Rust 桌面壳与 Tauri CLI 2。
 - Rust edition 2021；当前 `src-tauri/Cargo.toml` 的运行依赖仅声明 Tauri 2，构建依赖为 tauri-build 2。
 - npm scripts 当前有 `dev`、`build`、`preview`、`tauri`。
+- 当前仓库根目录尚无 `package-lock.json`；CI 暂时使用 `npm install`，需尽快生成并提交锁文件，再恢复 `npm ci` 和 npm cache。
 
 ### 尚未作为当前依赖/实现确认
 
