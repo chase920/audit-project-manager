@@ -20,3 +20,5 @@ Reduce repeated setup cost and catch data-loss or compatibility defects across p
 
 ## Implementation rule
 Add a focused regression test before changing production behavior. Run the complete Rust test suite in the Windows CI gate before merging.
+
+- CI runs the regression suite on Windows and Ubuntu; Unix-only symlink tests are exercised on Ubuntu rather than silently skipped on Windows.
