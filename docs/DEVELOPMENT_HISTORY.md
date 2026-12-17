@@ -168,6 +168,8 @@
 - `31c3c21` — 增加 APM-007，记录缺少 npm lockfile 的可重复构建风险；将 CI 门禁状态标记为待验证。
 - `0443026` — 在经验手册记录 CI 首轮 Setup Node.js 失败和临时恢复方案。
 - `eef8bbe` — 补记本次 CI 排错与修复过程。
+- `1a97217` — 将按 ref 取消过期 Actions run 的 concurrency 优化补入历史记录。
+- `ff561f9` — 开发者指南同步标注当前缺少 package-lock.json，暂用 npm install；锁文件提交后恢复 npm ci。
 - `5ad5c25` — 将 CI 门禁问题状态修正为 VERIFY，避免配置提交被误报为已验证。
 - `3e15005` — workflow 增加按 ref 的 concurrency group 和 cancel-in-progress，避免每个文档提交触发的重复验证长期并发占用 runner。
 - 当前观察到的验证运行：Actions run `50024565419`，head `3e15005`，检查进行中；本历史更新会触发更新一轮 run，最终状态以最新 head 对应 run 为准。
