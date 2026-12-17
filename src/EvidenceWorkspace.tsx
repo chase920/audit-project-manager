@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Link2, Plus, RefreshCw, Trash2, ShieldCheck, ArrowLeftRight } from "lucide-react";
 
