@@ -299,6 +299,15 @@ async function loadProject(projectId: string): Promise<ProjectSummary> {
 - **经验**：支线必须明确边界，避免同时修改同一文件；共享 schema/API 先定义契约；合并后在最新 develop 上重跑受影响测试。
 - **注意**：分支存在不代表成果已合并或测试通过；每次推进前检查分支 head、PR 状态、CI run 和差异。
 
+### 6.8 Windows Tauri 图标资源缺失的 CI 根因与预防
+
+- **现象**：2026-12-17 develop 最新验证 run `50024712090` 中，前端构建和 Rust 格式检查通过，但 Clippy 在编译 Tauri build script 时失败；日志明确指出 `src-tauri/icons/icon.ico` 不存在。cargo check、cargo test 因步骤依赖而跳过，Windows installer job 也未运行。
+- **根因**：Tauri Windows 构建所需 ICO 静态资源未进入 develop 分支。该错误不是 Clippy 规则问题，不应通过放宽 lint 或跳过 build script 解决。
+- **修复**：从已有研发分支复用项目 ICO blob，将 `src-tauri/icons/icon.ico` 补入 develop，提交 `a935b4c8581cb400bcb52ae1efbb091c743658d4`。
+- **预防**：Windows workflow 增加 PowerShell 预检，验证 ICO 文件存在、长度及 ICONDIR 头字段；资源缺失时在明确的 CI 步骤提前失败。
+- **回归与状态**：修复后必须重新检查最新 develop Actions 的图标预检、Clippy、cargo check、cargo test；当前仍为 [待验证]，不能将资源提交等同于构建成功。
+- **通用经验**：桌面应用的图标、manifest、capability 和打包资源都属于构建输入，应纳入版本控制，并在 CI 中做结构化预检；不要把资源缺失误诊为 Rust 代码质量问题。
+
 ## 7. 优秀开源项目与官方资料的实践采纳
 
 外部资料用于形成方法，不照搬与本项目产品边界冲突的功能。参考链接在 2026-12-17 整理，后续应定期核对版本变化。
