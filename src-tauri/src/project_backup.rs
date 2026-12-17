@@ -614,4 +614,29 @@ mod tests {
         assert_eq!(fs::read_dir(&backup_parent).unwrap().count(), 0);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn rejects_a_symlinked_backup_manifest_before_deserializing_it() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "备份清单符号链接保护").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        let backup_root = PathBuf::from(backup.path);
+        let manifest = backup_root.join(MANIFEST_NAME);
+        let external = temp.path().join("external-manifest.json");
+        fs::rename(&manifest, &external).unwrap();
+        symlink(&external, &manifest).unwrap();
+
+        let error = restore_backup(&backup_root, &restore_parent).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
 }
