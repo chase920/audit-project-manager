@@ -133,7 +133,7 @@ fn resolve_manifest_file(backup_root: &Path, relative: &Path) -> Result<PathBuf,
         };
         current.push(part);
         let metadata = fs::symlink_metadata(&current)
-            .map_err(|e| format!("备份清单文件不存在或无法访问：{e}"))?;
+            .map_err(|e| format!("无法读取备份文件 {}：{e}", current.display()))?;
         if metadata.file_type().is_symlink() {
             return Err(format!("备份文件路径包含符号链接，拒绝读取：{}", current.display()));
         }
