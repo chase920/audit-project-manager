@@ -346,3 +346,6 @@ fn unlink_audit_task_evidence(project_path: String, task_id: String, asset_id: S
 fn list_audit_task_evidence(project_path: String, task_id: String) -> Result<Vec<audit_tasks::TaskEvidence>, String> {
     audit_tasks::list_evidence(std::path::Path::new(&project_path), &task_id)
 }
+
+#[cfg(test)]
+mod backup_restore_matrix_tests;
