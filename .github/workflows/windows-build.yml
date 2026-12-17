@@ -50,8 +50,19 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
       - name: Check Rust application
         run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Capture resolved dependency lockfiles
+        shell: pwsh
+        run: ./scripts/capture-resolved-lockfiles.ps1
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Upload resolved dependency lockfiles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-project-manager-dependency-locks-${{ github.sha }}
+          path: resolved-dependencies/*
+          if-no-files-found: warn
+          retention-days: 14
       - name: Print toolchain diagnostics on failure
         if: failure()
         shell: pwsh
