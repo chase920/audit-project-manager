@@ -132,6 +132,8 @@ jobs:
           shared-key: windows-build
       - name: Install frontend dependencies from verified lockfile
         run: npm ci --no-audit --no-fund
+      - name: Verify restored Rust lockfile
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - name: Build Windows installers
         run: npm run tauri -- build
       - name: Verify installer outputs and generate SHA-256 manifest
