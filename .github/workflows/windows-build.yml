@@ -109,11 +109,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Setup Rust
       - name: Download resolved dependency lockfiles
         uses: actions/download-artifact@v4
         with:
@@ -124,14 +119,19 @@ jobs:
         run: |
           Copy-Item -LiteralPath resolved-dependencies/package-lock.json -Destination package-lock.json -Force
           Copy-Item -LiteralPath resolved-dependencies/Cargo.lock -Destination src-tauri/Cargo.lock -Force
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Cache Rust dependencies and build outputs
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
           shared-key: windows-build
-      - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund --fetch-retries=3 --fetch-timeout=120000
+      - name: Install frontend dependencies from verified lockfile
+        run: npm ci --no-audit --no-fund
       - name: Build Windows installers
         run: npm run tauri -- build
       - name: Verify installer outputs and generate SHA-256 manifest
