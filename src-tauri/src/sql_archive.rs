@@ -388,4 +388,23 @@ mod tests {
         assert_eq!(zip.by_name(&second_name).unwrap().size(), 6);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_overwrite_a_symlinked_archive_target() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "归档符号链接目标保护").unwrap();
+        sql_scripts::save_script(&root, None, "脚本", None, None, "", "[]", "SELECT 1;", None).unwrap();
+        let original = temp.path().join("original.txt");
+        fs::write(&original, "keep this file").unwrap();
+        let target = temp.path().join("linked.zip");
+        symlink(&original, &target).unwrap();
+
+        let error = export_archive(&root, &target).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_to_string(original).unwrap(), "keep this file");
+    }
+
 }
