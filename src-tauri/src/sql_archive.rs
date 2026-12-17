@@ -27,6 +27,15 @@ fn safe_component(value: &str) -> Result<&str, String> {
     Ok(value)
 }
 
+fn safe_filename(value: &str) -> Result<&str, String> {
+    if value.is_empty() || matches!(value, "." | "..")
+        || value.contains('/') || value.contains('\\\\') || value.contains(':')
+    {
+        return Err("SQL 结果附件文件名包含不安全字符".into());
+    }
+    Ok(value)
+}
+
 fn safe_relative(value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
     if path.as_os_str().is_empty() || path.is_absolute()
@@ -148,6 +157,10 @@ pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String,
             "format_version": 1,
             "description": "SQL 文本、版本历史和外部运行记录归档；本应用不执行 SQL。",
             "scripts": scripts, "runs": runs, "amendments": amendments,
+            "versions": versions.iter().map(|v| json!({
+                "id":v.0,"script_id":v.1,"version_number":v.2,
+                "sha256":v.4,"change_note":v.5,"created_at":v.6
+            })).collect::<Vec<_>>(),
             "artifacts": artifacts.iter().map(|a| json!({
                 "id":a.0,"run_id":a.1,"file_name":a.2,"relative_path":a.3,
                 "media_type":a.4,"size_bytes":a.5,"sha256":a.6,"imported_at":a.7
@@ -157,7 +170,7 @@ pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String,
         archive.write_all(&serde_json::to_vec_pretty(&manifest).map_err(|e| format!("生成 SQL 归档清单失败：{e}"))?)
             .map_err(|e| format!("写入 SQL 归档清单失败：{e}"))?;
 
-        for (version_id, script_id, number, content, expected_hash, _note, _created) in &versions {
+        for (_version_id, script_id, number, content, expected_hash, _note, _created) in &versions {
             safe_component(script_id)?;
             if digest(content.as_bytes()) != *expected_hash {
                 return Err(format!("SQL 脚本版本内容与 SHA-256 不一致：{script_id} V{number}"));
@@ -165,7 +178,6 @@ pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String,
             archive.start_file(format!("scripts/{script_id}/versions/{number}.sql"), options)
                 .map_err(|e| format!("创建 SQL 版本文件失败：{e}"))?;
             archive.write_all(content.as_bytes()).map_err(|e| format!("写入 SQL 版本文件失败：{e}"))?;
-            let _ = version_id;
         }
         for artifact in &artifacts {
             safe_component(&artifact.1)?;
@@ -184,7 +196,9 @@ pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String,
                 return Err(format!("SQL 结果附件完整性校验失败：{}", artifact.3));
             }
             let file = Path::new(&artifact.2).file_name().and_then(|v| v.to_str()).ok_or("结果附件文件名无效")?;
-            archive.start_file(format!("attachments/{}/{file}", artifact.1), options)
+            safe_filename(file)?;
+            safe_component(&artifact.0)?;
+            archive.start_file(format!("attachments/{}/{}_{file}", artifact.1, artifact.0), options)
                 .map_err(|e| format!("创建 SQL 结果附件归档项失败：{e}"))?;
             archive.write_all(&bytes).map_err(|e| format!("写入 SQL 结果附件失败：{e}"))?;
         }
@@ -235,7 +249,7 @@ mod tests {
         assert!(zip.by_name("manifest.json").is_ok());
         assert!(zip.by_name(format!("scripts/{}/versions/1.sql", first.id).as_str()).is_ok());
         assert!(zip.by_name(format!("scripts/{}/versions/2.sql", first.id).as_str()).is_ok());
-        let attachment_name = format!("attachments/{}/result.csv", run.id);
+        let attachment_name = format!("attachments/{}/{}_result.csv", run.id, artifact.id);
         let mut attachment = zip.by_name(&attachment_name).unwrap();
         let mut contents = String::new();
         attachment.read_to_string(&mut contents).unwrap();
