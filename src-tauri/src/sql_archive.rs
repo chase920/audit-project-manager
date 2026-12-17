@@ -240,7 +240,7 @@ mod tests {
         sql_scripts::amend_run(&root, &run.id, "补充核对口径", "复核后补录").unwrap();
         let source = temp.path().join("result.csv");
         fs::write(&source, "id\n1\n").unwrap();
-        sql_scripts::add_run_artifact(&root, &run.id, &source).unwrap();
+        let artifact = sql_scripts::add_run_artifact(&root, &run.id, &source).unwrap();
 
         let output = temp.path().join("sql-archive.zip");
         export_archive(&root, &output).unwrap();
