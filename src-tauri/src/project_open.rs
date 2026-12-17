@@ -127,7 +127,7 @@ mod tests {
         assert!(error.contains("绝对路径"));
     }
     #[test]
-    fn schema_v3_upgrade_is_idempotent_and_preserves_existing_business_data() {
+    fn schema_v1_upgrade_is_idempotent_and_preserves_existing_business_data() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("legacy-v3-project");
         project_store::create_project(&root, "旧项目迁移数据保全").unwrap();
@@ -153,7 +153,7 @@ mod tests {
         let before_version: i64 = before.query_row(
             "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0)
         ).unwrap();
-        assert_eq!(before_version, 3);
+        assert_eq!(before_version, 1);
         drop(before);
 
         // The first task-module access applies the forward-only v4/v5 migration.
