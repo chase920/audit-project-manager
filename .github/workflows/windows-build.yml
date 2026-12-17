@@ -34,6 +34,9 @@ jobs:
           node-version: 22
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+      - name: Test npm dependency pin verifier
+        shell: pwsh
+        run: ./scripts/test-npm-pin-verifier.ps1
       - name: Verify direct frontend dependency pins
         shell: pwsh
         run: ./scripts/verify-npm-pins.ps1
