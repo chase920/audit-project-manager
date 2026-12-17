@@ -108,7 +108,7 @@ fn collect_files(root: &Path, current: &Path, output: &mut Vec<BackupFile>) -> R
 
 fn safe_relative_path(value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
-    if value.contains('\\\\') || path.as_os_str().is_empty() || path.is_absolute()
+    if value.contains('\\') || path.as_os_str().is_empty() || path.is_absolute()
         || path.components().any(|part| !matches!(part, Component::Normal(_)))
     {
         return Err(format!("备份清单包含不安全的相对路径：{value}"));
