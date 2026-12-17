@@ -31,7 +31,7 @@ $lines = foreach ($artifact in $allArtifacts) {
         throw "Installer is empty: $($artifact.FullName)"
     }
     $hash = (Get-FileHash -Path $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    $relative = $artifact.FullName.Substring($workspace.Length).TrimStart('\', '/')
+    $relative = $artifact.FullName.Substring($workspace.Length).TrimStart([char[]]@('\', '/'))
     "$hash  $relative"
 }
 $lines | Set-Content -Path $manifestPath -Encoding utf8
