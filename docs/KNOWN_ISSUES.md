@@ -32,7 +32,7 @@
 - 注意：本次读取的 tauri.conf.json 没有显式 icons 字段；应以当前实际 Tauri 配置和失败日志继续定位，不得只凭旧记录断言当前必然失败。
 
 ### APM-004：CI 原先缺少 PR 质量门禁
-- 状态：RESOLVED（工作流配置已补充，运行结果仍待 CI 证据）
+- 状态：VERIFY（工作流配置已补充，运行结果仍待 CI 证据）
 - 历史现状：原工作流仅 workflow_dispatch 和 v* tag 触发；没有 pull_request / develop push 自动验证，也没有 fmt/Clippy 步骤。
 - 改进：拆分常规验证与正式 Windows 打包；常规验证加入 npm build、cargo fmt、Clippy、cargo check、cargo test。
 - 回归：PR 到 develop 自动触发；故意引入格式/Clippy错误时 job 应失败；workflow_dispatch/tag 才执行安装包构建。
