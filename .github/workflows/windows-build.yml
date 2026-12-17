@@ -61,7 +61,7 @@ jobs:
 
   build-windows:
     name: Build Windows installers
-    needs: verify
+    needs: [verify, verify-unix-security]
     runs-on: windows-latest
     steps:
       - name: Checkout
