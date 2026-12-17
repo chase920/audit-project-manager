@@ -197,6 +197,17 @@
 6. 完成搜索、关联、导出和备份恢复。
 7. 在 Windows 10 上进行集成验收和正式打包。
 
+### 7.1 / 2026-12-17：Windows Tauri 图标资源故障修复
+- 基线 commit：`203746a496da71b1b883474b95f82e6de05f6d58`。
+- 结束代码修复 commit：`a935b4c8581cb400bcb52ae1efbb091c743658d4`；随后追加 workflow 与经验文档更新。
+- 目标与需求：按最新 Actions 失败日志定位 Windows 验证阻塞，恢复 Rust 检查链路。
+- 实际改动：新增 `src-tauri/icons/icon.ico`；Windows workflow 增加 ICO 存在性和头字段预检。
+- 根因证据：run `50024712090` 的 Clippy 日志显示 Tauri build script 因 `src-tauri/icons/icon.ico` 缺失而失败。
+- 验证：修复提交后仍需检查最新 Actions；本条记录创建时尚未取得修复后完整 CI 结果，cargo check/test 和安装包构建不标记通过。
+- 文档同步：更新 `KNOWN_ISSUES.md`、`DEVELOPMENT_EXPERIENCE.md` 和本历史。
+- 未完成事项：等待修复后 CI；检查 cargo check、cargo test 和 Windows 安装包；随后在 Windows 10 实机执行安装、启动和升级验收。
+- 状态：DONE-CODE / VERIFY。
+
 ## 8. 后续迭代追加模板
 
 每次迭代在本节顶部追加一条，不覆盖旧记录：
