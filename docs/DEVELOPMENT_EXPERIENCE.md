@@ -457,3 +457,27 @@ npm run tauri -- build
 
 ---
 **核心原则：** 经验必须来自真实代码、真实失败和可验证的外部实践。保持代码简洁、错误可诊断、测试可复现、数据可恢复；不把计划当成果，不把构建当验收。
+
+
+## 14. 2026-12-17 源码现状校准（重要）
+
+本次重新核对 `src/App.tsx`、`src/main.tsx`、`src-tauri/src/lib.rs`、`src-tauri/src/main.rs`、`Cargo.toml` 和 `package.json` 后，补充以下事实：
+
+- 当前前端核心只有 `App()`、`createProject(event)` 和三个持久化/主题同步 `useEffect`；详见 `CODE_MAP.md`。
+- 当前项目列表、活动项目和主题通过浏览器 `localStorage` 保存；这属于原型持久化，不是 SQLite。
+- 当前 Rust `run()` 只启动默认 Tauri Builder；尚未注册项目管理等业务 command。
+- 当前 `src-tauri/Cargo.toml` 只有 Tauri 2 运行依赖和 tauri-build 构建依赖，未引入 SQLite 驱动。
+- 当前 `package.json` 未配置 lint、前端单测或组件测试脚本。
+- SQLite、Repository、领域服务、文件导入/版本快照、SQL 运行记录等均属于目标架构或后续任务，不能标注为已经实现。
+
+后续文档、任务报告和 PR 描述必须遵守“源码可定位才标记已实现”的原则。若架构文档描述了未来能力，应明确写为目标设计。
+
+### 14.1 CI 门禁升级
+
+2026-12-17 更新 `.github/workflows/windows-build.yml`：
+- 增加对 develop 的 push 与 pull_request 触发；
+- 常规 validate job 执行 npm ci、npm run build、cargo fmt、Clippy、cargo check、cargo test；
+- Windows 安装包构建拆分为独立 job，仅在 workflow_dispatch 或 v* tag 时运行，并依赖 validate 成功；
+- 打包后检查安装包非空并输出 SHA-256。
+
+状态：[已提交配置，待 GitHub Actions 实际运行验证]。不得仅凭 YAML 提交认定 CI 已通过。前端 lint/测试仍需在引入相应脚本和测试后加入。
