@@ -16,7 +16,7 @@ The manifest records the application version, commit/ref, UTC creation time, ins
 
 ## Dependency reproducibility
 
-Direct npm dependencies are pinned to exact versions. The verification job resolves transitive dependencies once, then captures `package-lock.json` and `src-tauri/Cargo.lock` with SHA-256 and toolchain metadata. The Windows packaging job restores that artifact and uses `npm ci` and Cargo's existing lockfile, so verification and packaging use the same resolved dependency graph within a run.
+Direct npm dependencies are pinned to exact versions. The verification job resolves transitive dependencies once, then captures `package-lock.json` and `src-tauri/Cargo.lock` with SHA-256 and toolchain metadata. The Windows packaging job restores that artifact and uses `npm ci` plus `cargo check --locked`. The Unix security job also depends on verification, restores the same `Cargo.lock`, and runs `cargo test --locked`. Thus Windows verification, Unix path/symlink tests, and Windows packaging share one Cargo dependency graph within a run.
 
 The lockfiles are currently generated per run and retained as short-lived Actions artifacts; they are not yet committed. This guarantees within-run consistency and supports reproduction of a specific run, but not identical dependency resolution across future runs. Long-term reproducibility still requires committing reviewed lockfiles and using them as the source of truth.
 
