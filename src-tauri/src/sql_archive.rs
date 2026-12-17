@@ -38,7 +38,7 @@ fn safe_filename(value: &str) -> Result<&str, String> {
 
 fn safe_relative(value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
-    if value.contains('\\\\') || value.contains(':') || path.as_os_str().is_empty() || path.is_absolute()
+    if value.contains('\\') || value.contains(':') || path.as_os_str().is_empty() || path.is_absolute()
         || path.components().any(|part| !matches!(part, Component::Normal(_)))
     {
         return Err(format!("SQL 结果附件路径不安全：{value}"));
