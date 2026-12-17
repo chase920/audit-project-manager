@@ -53,6 +53,15 @@
 - 建议：短期加安全解析、schema 校验和默认恢复；业务持久化落地后迁移到 SQLite，不把 localStorage 变成第二套权威数据源。
 - 回归：无键、空值、非法 JSON、错误字段类型、未知主题值、异常 active project ID。
 
+### APM-007：仓库缺少 npm lockfile，CI 暂时无法使用 npm ci
+- 状态：OPEN
+- 证据：当前 develop 根目录文件列表未发现 `package-lock.json`；原新工作流启用 setup-node npm cache 时，Setup Node.js 步骤失败，后续安装和构建均被跳过。
+- 影响：依赖解析不能由提交的锁文件固定，CI 构建可重复性不足。
+- 临时处理：移除 setup-node 的 npm cache，并将 CI 安装步骤暂时改为 `npm install`，先恢复验证流程。
+- 正式修复：在可信 Node/npm 环境执行依赖解析，生成并提交 `package-lock.json`；然后将所有 CI 安装步骤恢复为 `npm ci`，重新启用 npm cache。
+- 回归：删除锁文件应让专门检查失败；锁文件存在时 npm ci 必须成功，且不修改锁文件。
+- 注意：临时 npm install 不是最终最佳实践；不得把它描述成确定性依赖安装。
+
 ## 2. 已观察 CI 记录（历史快照）
 
 - Windows Desktop Build run：49703885423。
