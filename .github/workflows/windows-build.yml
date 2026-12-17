@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: audit-project-manager-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Frontend and Rust quality gates
