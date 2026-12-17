@@ -124,3 +124,12 @@
 - PDF bytes are returned to the frontend for local PDF.js rendering; no upload, remote viewer, or external service is used.
 - The modal supports page navigation and zoom, disables annotations, and closes on project switch. Password-protected PDFs are reported as unsupported.
 - Unit tests cover valid project-relative PDF reads, traversal/absolute paths, invalid file content, empty files, and the size limit. Actual Windows CI and Windows 10 preview verification remain pending.
+
+
+## Parallel development checkpoint — 2026-12-17
+
+- The Windows verification job and a dedicated Ubuntu 22.04 security-regression job now run in parallel. The Windows installer job is gated on both jobs.
+- The Linux lane exercises Unix-only symlink/path tests that Windows cannot execute. It also provisions Tauri's Linux system dependencies and generates the required PNG build icon from the Windows ICO master.
+- GitHub Actions run 49999458958 completed the frontend build, Rust Clippy, `cargo check`, complete Rust tests, and the Linux path/symlink regression suite successfully. At the time of this checkpoint, the dependent Windows installer build was still running; no installer success is claimed yet.
+- Three stacked workstreams are under active review: Windows CI/dependency reproducibility, backup/migration regression hardening, and SQL version/run-history archive export. Their PRs remain unmerged until their own Windows and Linux verification jobs complete.
+- A green CI result is not Windows 10 device acceptance. Clean installation, upgrade, first launch, project lifecycle, SQL archive, and PDF preview still require target-device validation.
