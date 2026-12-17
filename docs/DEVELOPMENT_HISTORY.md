@@ -153,6 +153,14 @@
 
 状态：DONE-DOC / DONE-CODE（CI 配置）/ VERIFY（实际 Actions 与打包结果待验证）。
 
+### 6.4 CI 首轮运行故障与修正（2026-12-17）
+- 新工作流初始提交：`0b2bb24`。
+- Actions run：`50024117664`、`50024156200`；两次均在 Setup Node.js 步骤失败，后续检查跳过。
+- 排查发现：仓库根目录没有 `package-lock.json`，但 workflow 配置 npm cache；完整 runner 错误日志未取得，因此缓存路径问题是高度疑似根因，仍待后续 run 验证。
+- 修正提交：`0d484cb`、`49f55d8`；移除 npm cache，并将 validation/package 安装步骤暂时改为 `npm install`。
+- 遗留：必须生成并提交 package-lock.json，随后恢复 npm ci 与缓存。当前 npm install 只是恢复 CI 的临时兼容措施，不是最终依赖锁定方案。
+- 状态：VERIFY；等待修正后 workflow run。
+
 ## 7. 当前迭代基线与已知限制（2026-12-17）
 
 ### 当前分支状态
