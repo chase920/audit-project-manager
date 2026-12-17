@@ -94,36 +94,142 @@ pub fn export_bundle(project_path: &Path, output_path: &Path) -> Result<String, 
     }
     let (_root, output) = validate_export_target(project_path, output_path)?;
     let db = open_db(project_path)?;
-    let mut stmt = db.prepare(
-        "SELECT s.id,s.title,COALESCE(s.category,''),COALESCE(s.dialect,''),s.purpose,s.current_version_id,
-                COALESCE(v.version_number,0),COALESCE(v.content,'')
-         FROM sql_scripts s LEFT JOIN sql_script_versions v ON v.id=s.current_version_id
-         ORDER BY COALESCE(s.category,''),s.title COLLATE NOCASE"
-    ).map_err(|e| format!("准备 SQL 汇总导出失败：{e}"))?;
-    let rows = stmt.query_map([], |r| Ok((
-        r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?,
-        r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,Option<String>>(5)?,
-        r.get::<_,i64>(6)?, r.get::<_,String>(7)?,
-    ))).map_err(|e| format!("读取 SQL 汇总内容失败：{e}"))?;
-    let scripts = rows.collect::<Result<Vec<_>,_>>().map_err(|e| format!("读取 SQL 脚本失败：{e}"))?;
-    if scripts.is_empty() { return Err("当前项目没有可导出的 SQL 脚本".into()); }
-    let mut bundle = String::from("-- 审计项目管理器 · SQL 脚本汇总\n-- 本文件仅汇总保存的脚本文本，不会自动执行任何 SQL。\n");
-    for (index,(id,title,category,dialect,purpose,version_id,version,content)) in scripts.iter().enumerate() {
-        if version_id.is_none() { continue; }
-        bundle.push_str(&format!(
-            "\n-- ============================================================\n-- 序号：{}\n-- 脚本：{}\n-- 分类：{}\n-- 数据库方言：{}\n-- 用途：{}\n-- 版本：V{}\n-- 脚本ID：{}\n-- ============================================================\n",
-            index+1, comment_line(title), comment_line(category), comment_line(dialect),
-            comment_line(purpose), version, comment_line(id)
-        ));
-        bundle.push_str(content);
-        if !content.ends_with('\n') { bundle.push('\n'); }
-        bundle.push_str("\n");
+    let scripts = {
+        let mut stmt = db.prepare(
+            "SELECT id,title,COALESCE(category,''),COALESCE(dialect,''),purpose
+             FROM sql_scripts ORDER BY COALESCE(category,''),title COLLATE NOCASE"
+        ).map_err(|e| format!("准备 SQL 汇总导出失败：{e}"))?;
+        let rows = stmt.query_map([], |r| Ok((
+            r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?, r.get::<_, String>(4)?,
+        ))).map_err(|e| format!("读取 SQL 汇总内容失败：{e}"))?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取 SQL 脚本失败：{e}"))?
+    };
+    if scripts.is_empty() {
+        return Err("当前项目没有可导出的 SQL 脚本".into());
     }
-    if bundle.trim().is_empty() {
-        return Err("没有可写入的 SQL 脚本内容".into());
+
+    let mut bundle = String::from(
+        "-- 审计项目管理器 · SQL 脚本汇总\n\
+         -- 包含脚本的全部已保存版本及外部运行记录元数据。\n\
+         -- 本文件仅汇总保存的脚本文本，不会自动执行任何 SQL。\n\
+         -- 结果附件保留在项目中；此 .sql 文件仅记录附件索引和 SHA-256。\n"
+    );
+    let mut exported_scripts = 0usize;
+    let mut exported_versions = 0usize;
+    let mut exported_runs = 0usize;
+    let mut exported_artifacts = 0usize;
+
+    for (script_id, title, category, dialect, purpose) in &scripts {
+        let versions = {
+            let mut stmt = db.prepare(
+                "SELECT id,version_number,content,sha256,COALESCE(change_note,''),created_at
+                 FROM sql_script_versions WHERE script_id=?1 ORDER BY version_number ASC"
+            ).map_err(|e| format!("准备 SQL 历史版本导出失败：{e}"))?;
+            let rows = stmt.query_map(params![script_id], |r| Ok((
+                r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?,
+            ))).map_err(|e| format!("读取 SQL 历史版本失败：{e}"))?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取 SQL 历史版本失败：{e}"))?
+        };
+        if versions.is_empty() {
+            continue;
+        }
+        exported_scripts += 1;
+        bundle.push_str(&format!(
+            "\n-- ============================================================\n-- 脚本：{}\n-- 分类：{}\n-- 数据库方言：{}\n-- 用途：{}\n-- 脚本ID：{}\n-- ============================================================\n",
+            comment_line(title), comment_line(category), comment_line(dialect),
+            comment_line(purpose), comment_line(script_id)
+        ));
+
+        for (version_id, version_number, content, digest, change_note, created_at) in &versions {
+            exported_versions += 1;
+            bundle.push_str(&format!(
+                "\n-- -------------------- 脚本版本 V{} --------------------\n-- 版本ID：{}\n-- SHA-256：{}\n-- 创建时间：{}\n-- 变更说明：{}\n",
+                version_number, comment_line(version_id), comment_line(digest),
+                comment_line(created_at), comment_line(change_note)
+            ));
+            bundle.push_str(content);
+            if !content.ends_with('\n') {
+                bundle.push('\n');
+            }
+            bundle.push('\n');
+
+            let runs = {
+                let mut stmt = db.prepare(
+                    "SELECT id,executed_at,platform,context,outcome,elapsed_ms,row_count,summary,created_at
+                     FROM sql_run_records WHERE script_id=?1 AND script_version_id=?2
+                     ORDER BY COALESCE(executed_at,created_at),id"
+                ).map_err(|e| format!("准备 SQL 外部运行记录导出失败：{e}"))?;
+                let rows = stmt.query_map(params![script_id, version_id], |r| Ok((
+                    r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<String>>(2)?,
+                    r.get::<_, String>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, Option<i64>>(5)?,
+                    r.get::<_, Option<i64>>(6)?, r.get::<_, String>(7)?, r.get::<_, String>(8)?,
+                ))).map_err(|e| format!("查询 SQL 外部运行记录失败：{e}"))?;
+                rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取 SQL 外部运行记录失败：{e}"))?
+            };
+
+            for (run_id, executed_at, platform, context, outcome, elapsed_ms, row_count, summary, created_at) in runs {
+                exported_runs += 1;
+                bundle.push_str(&format!(
+                    "-- 外部运行记录：{}\n-- 运行时间：{}\n-- 平台：{}\n-- 环境/上下文：{}\n-- 结果：{}\n-- 耗时毫秒：{}\n-- 结果行数：{}\n-- 摘要：{}\n-- 记录创建时间：{}\n",
+                    comment_line(&run_id), comment_line(executed_at.as_deref().unwrap_or("未记录")),
+                    comment_line(platform.as_deref().unwrap_or("未记录")), comment_line(&context),
+                    comment_line(outcome.as_deref().unwrap_or("未记录")),
+                    elapsed_ms.map(|v| v.to_string()).unwrap_or_else(|| "未记录".into()),
+                    row_count.map(|v| v.to_string()).unwrap_or_else(|| "未记录".into()),
+                    comment_line(&summary), comment_line(&created_at)
+                ));
+
+                let artifacts = {
+                    let mut stmt = db.prepare(
+                        "SELECT file_name,relative_path,size_bytes,sha256,COALESCE(media_type,'')
+                         FROM sql_run_artifacts WHERE run_id=?1 ORDER BY imported_at,id"
+                    ).map_err(|e| format!("准备 SQL 结果附件索引导出失败：{e}"))?;
+                    let rows = stmt.query_map(params![run_id], |r| Ok((
+                        r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?,
+                        r.get::<_, String>(3)?, r.get::<_, String>(4)?,
+                    ))).map_err(|e| format!("查询 SQL 结果附件索引失败：{e}"))?;
+                    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取 SQL 结果附件索引失败：{e}"))?
+                };
+                for (file_name, relative_path, size_bytes, artifact_hash, media_type) in artifacts {
+                    exported_artifacts += 1;
+                    bundle.push_str(&format!(
+                        "-- 结果附件：{} | 路径：{} | 字节数：{} | SHA-256：{} | MIME：{}\n",
+                        comment_line(&file_name), comment_line(&relative_path), size_bytes,
+                        comment_line(&artifact_hash), comment_line(&media_type)
+                    ));
+                }
+
+                let amendments = {
+                    let mut stmt = db.prepare(
+                        "SELECT amendment,reason,created_at FROM sql_run_amendments
+                         WHERE run_id=?1 ORDER BY created_at,id"
+                    ).map_err(|e| format!("准备 SQL 运行更正记录导出失败：{e}"))?;
+                    let rows = stmt.query_map(params![run_id], |r| Ok((
+                        r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?,
+                    ))).map_err(|e| format!("查询 SQL 运行更正记录失败：{e}"))?;
+                    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取 SQL 运行更正记录失败：{e}"))?
+                };
+                for (amendment, reason, amended_at) in amendments {
+                    bundle.push_str(&format!(
+                        "-- 运行记录更正：{} | 原因：{} | 时间：{}\n",
+                        comment_line(&amendment), comment_line(&reason), comment_line(&amended_at)
+                    ));
+                }
+            }
+            bundle.push('\n');
+        }
+    }
+
+    if exported_scripts == 0 || exported_versions == 0 {
+        return Err("没有可写入的 SQL 脚本版本内容".into());
     }
     write_bundle_atomically(&output, bundle.as_bytes())?;
-    Ok(format!("已汇总导出 {} 个 SQL 脚本（{} 字节）", scripts.len(), bundle.len()))
+    Ok(format!(
+        "已汇总导出 {exported_scripts} 个 SQL 脚本、{exported_versions} 个版本、{exported_runs} 条外部运行记录及 {exported_artifacts} 个附件索引（{} 字节）",
+        bundle.len()
+    ))
 }
 
 #[cfg(test)]
@@ -146,8 +252,58 @@ mod tests {
         assert!(content.contains("SELECT 1;"));
         assert!(content.contains("SELECT 2;"));
         assert!(content.contains("不会自动执行"));
+        assert!(content.contains("全部已保存版本"));
     }
     #[test]
+    #[test]
+    fn exports_all_script_versions_external_runs_amendments_and_attachment_hashes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "SQL 全历史导出").unwrap();
+        let first = sql_scripts::save_script(
+            &root, None, "历史脚本", Some("核查"), Some("SQLite"), "版本追溯", "[]",
+            "SELECT 1;", Some("初版")
+        ).unwrap();
+        let first_version = first.current_version_id.unwrap();
+        let second = sql_scripts::save_script(
+            &root, Some(&first.id), "历史脚本", Some("核查"), Some("SQLite"), "版本追溯", "[]",
+            "SELECT 2;", Some("增加条件")
+        ).unwrap();
+        let second_version = second.current_version_id.unwrap();
+        let run = sql_scripts::record_external_run(
+            &root, &first.id, &first_version, Some("2026-12-17 09:00:00"),
+            Some("SQL Developer"), "测试环境", Some("success"), Some(120), Some(3), "已核对三条记录"
+        ).unwrap();
+        sql_scripts::amend_run(&root, &run.id, "补充口径说明", "原摘要不够明确").unwrap();
+        let attachment_source = temp.path().join("result.csv");
+        std::fs::write(&attachment_source, "id,value\n1,100\n").unwrap();
+        sql_scripts::add_run_artifact(&root, &run.id, &attachment_source).unwrap();
+
+        let output = temp.path().join("all-history.sql");
+        let summary = export_bundle(&root, &output).unwrap();
+        let content = std::fs::read_to_string(output).unwrap();
+
+        assert!(summary.contains("1 个 SQL 脚本"));
+        assert!(summary.contains("2 个版本"));
+        assert!(summary.contains("1 条外部运行记录"));
+        assert!(summary.contains("1 个附件索引"));
+        assert!(content.contains(&first_version));
+        assert!(content.contains(&second_version));
+        assert!(content.contains("SELECT 1;"));
+        assert!(content.contains("SELECT 2;"));
+        assert!(content.contains(&run.id));
+        assert!(content.contains("补充口径说明"));
+        assert!(content.contains("result.csv"));
+        assert!(content.contains("SHA-256"));
+        assert!(content.contains("SQL Developer"));
+    }
+
+    #[test]
+    fn exported_comment_metadata_cannot_break_out_of_sql_comments() {
+        assert_eq!(comment_line("标题\nDROP TABLE projects;"), "标题 DROP TABLE projects;");
+        assert_eq!(comment_line("注释 */ SELECT 1;"), "注释 * / SELECT 1;");
+    }
+
     fn refuses_to_export_into_the_active_project_tree() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("project");
