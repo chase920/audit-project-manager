@@ -117,6 +117,11 @@ fn safe_root(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() {
         return Err("项目路径必须是绝对路径".into());
     }
+    let input_metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("无法检查项目目录：{error}"))?;
+    if input_metadata.file_type().is_symlink() || !input_metadata.is_dir() {
+        return Err("项目路径必须是普通目录".into());
+    }
     let root = path.canonicalize()
         .map_err(|error| format!("无法访问项目目录：{error}"))?;
     let metadata = fs::symlink_metadata(&root)
@@ -140,12 +145,19 @@ fn safe_root(path: &Path) -> Result<PathBuf, String> {
 }
 
 fn relative_text(path: &Path) -> Result<String, String> {
-    let value = path.to_str()
-        .ok_or_else(|| "项目包含无法转换为 UTF-8 的路径".to_string())?;
-    if value.contains('\\') {
-        return Err("项目文件名包含反斜杠，无法安全生成跨平台目录".into());
+    let mut parts = Vec::new();
+    for component in path.components() {
+        let Component::Normal(part) = component else {
+            return Err("项目文件相对路径包含非法组件".into());
+        };
+        let value = part.to_str()
+            .ok_or_else(|| "项目包含无法转换为 UTF-8 的路径".to_string())?;
+        if value.contains('/') || value.contains('\\') {
+            return Err("项目文件名包含路径分隔符，无法安全生成跨平台目录".into());
+        }
+        parts.push(value);
     }
-    Ok(value.replace('\\', "/"))
+    Ok(parts.join("/"))
 }
 
 fn walk(
@@ -247,7 +259,7 @@ fn validate_filter(filter: &CatalogFilter<'_>) -> Result<(), String> {
         }
     }
     if let Some(extension) = filter.extension {
-        if extension.len() > 32 || extension.contains(['/', '\\', ':']) {
+        if extension.len() > 32 || extension.chars().any(|ch| matches!(ch, '/' | '\\' | ':')) {
             return Err("文件扩展名过滤条件无效".into());
         }
     }
