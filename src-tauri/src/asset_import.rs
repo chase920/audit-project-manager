@@ -50,6 +50,7 @@ pub fn import_asset(
         .ok_or_else(|| "无法识别文件名".to_string())?
         .to_string_lossy()
         .into_owned();
+    validate_file_signature(&source, &original_name)?;
     let safe_name = sanitize_filename(&original_name);
     let id = format!("ast-{}", unique_suffix());
     let relative_path = format!("01_调阅资料/{category_folder}/{id}_{safe_name}");
@@ -133,6 +134,57 @@ pub fn import_asset(
         size_bytes,
         version_number: 1,
     })
+}
+
+/// Reject known file extensions whose contents clearly do not match the declared format.
+/// Unknown and text-oriented formats remain importable; this is a consistency check, not
+/// a malware scanner or a full document parser.
+fn validate_file_signature(path: &Path, filename: &str) -> Result<(), String> {
+    let extension = Path::new(filename)
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let expected = match extension.as_str() {
+        "pdf" => "PDF",
+        "png" => "PNG",
+        "jpg" | "jpeg" => "JPEG",
+        "gif" => "GIF",
+        "zip" | "docx" | "docm" | "xlsx" | "xlsm" | "pptx" | "pptm"
+        | "odt" | "ods" | "odp" | "ofd" => "ZIP/Office Open XML container",
+        "7z" => "7-Zip",
+        "doc" | "xls" | "ppt" => "OLE compound document",
+        "rtf" => "RTF",
+        "gz" | "gzip" => "GZIP",
+        _ => return Ok(()),
+    };
+
+    let mut file = File::open(path).map_err(|e| format!("无法检查资料文件格式：{e}"))?;
+    let mut header = [0u8; 8];
+    let count = file.read(&mut header)
+        .map_err(|e| format!("读取资料文件头失败：{e}"))?;
+    let bytes = &header[..count];
+    let matches = match expected {
+        "PDF" => bytes.starts_with(b"%PDF-"),
+        "PNG" => bytes.starts_with(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "JPEG" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
+        "GIF" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+        "ZIP/Office Open XML container" => {
+            bytes.starts_with(b"PK\\x03\\x04")
+                || bytes.starts_with(b"PK\\x05\\x06")
+                || bytes.starts_with(b"PK\\x07\\x08")
+        }
+        "7-Zip" => bytes.starts_with(b"7z\\xbc\\xaf\\x27\\x1c"),
+        "OLE compound document" => bytes.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+        "RTF" => bytes.starts_with(b"{\\rtf"),
+        "GZIP" => bytes.starts_with(&[0x1f, 0x8b]),
+        _ => true,
+    };
+    if matches {
+        Ok(())
+    } else {
+        Err(format!("文件扩展名与实际文件签名不一致：{filename}（预期格式：{expected}）。请核实原始文件，避免误导入。"))
+    }
 }
 
 pub fn list_assets(project_path: &Path) -> Result<Vec<ImportedAsset>, String> {
@@ -270,6 +322,27 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, imported.id);
         assert!(search_assets(&project_root, "跨境").unwrap().is_empty());
+    }
+
+    #[test]
+    fn validates_known_file_signatures_and_keeps_unknown_formats_permissive() {
+        let temp = tempfile::tempdir().unwrap();
+        let pdf = temp.path().join("report.pdf");
+        fs::write(&pdf, b"%PDF-1.7\\n").unwrap();
+        assert!(validate_file_signature(&pdf, "report.pdf").is_ok());
+
+        let fake_pdf = temp.path().join("fake.pdf");
+        fs::write(&fake_pdf, b"not a PDF document").unwrap();
+        let error = validate_file_signature(&fake_pdf, "fake.pdf").unwrap_err();
+        assert!(error.contains("文件扩展名与实际文件签名不一致"));
+
+        let office = temp.path().join("evidence.xlsx");
+        fs::write(&office, b"PK\\x03\\x04payload").unwrap();
+        assert!(validate_file_signature(&office, "evidence.xlsx").is_ok());
+
+        let unknown = temp.path().join("evidence.custom");
+        fs::write(&unknown, b"arbitrary bytes").unwrap();
+        assert!(validate_file_signature(&unknown, "evidence.custom").is_ok());
     }
 
     #[test]
