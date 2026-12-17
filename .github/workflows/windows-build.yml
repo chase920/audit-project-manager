@@ -36,6 +36,21 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      - name: Validate required Tauri Windows icon resource
+        shell: pwsh
+        run: |
+          $iconPath = "src-tauri/icons/icon.ico"
+          if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
+            throw "Required Tauri Windows icon is missing: $iconPath"
+          }
+          $bytes = [System.IO.File]::ReadAllBytes($iconPath)
+          if ($bytes.Length -lt 22 -or
+              [BitConverter]::ToUInt16($bytes, 0) -ne 0 -or
+              [BitConverter]::ToUInt16($bytes, 2) -ne 1 -or
+              [BitConverter]::ToUInt16($bytes, 4) -lt 1) {
+            throw "Tauri Windows icon is not a valid ICO resource: $iconPath"
+          }
+
       - name: Install frontend dependencies
         run: npm install
 
