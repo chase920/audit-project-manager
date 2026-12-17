@@ -36,6 +36,16 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
         .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0))
         .map_err(|e| format!("无法读取项目数据库：{e}"))?;
 
+    // A successful sqlite_master read does not guarantee that every table or
+    // index page is readable. Run SQLite's bounded quick check before trusting
+    // project metadata, while keeping the connection strictly read-only.
+    let integrity: String = connection
+        .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+        .map_err(|e| format!("项目数据库完整性检查失败：{e}"))?;
+    if integrity != "ok" {
+        return Err(format!("项目数据库完整性检查未通过：{integrity}"));
+    }
+
     let version: i64 = connection
         .query_row(
             "SELECT MAX(version) FROM schema_migrations",
@@ -92,6 +102,22 @@ mod tests {
             |row| row.get(0),
         ).unwrap();
         assert_eq!(name, "年度审计");
+    }
+
+
+    #[test]
+    fn opening_project_runs_read_only_sqlite_quick_check() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("quick-check-project");
+        project_store::create_project(&root, "数据库完整性检查").unwrap();
+
+        let opened = open_project(&root).unwrap();
+        let db = Connection::open_with_flags(
+            &opened.database_path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ).unwrap();
+        let result: String = db.query_row("PRAGMA quick_check(1)", [], |row| row.get(0)).unwrap();
+        assert_eq!(result, "ok");
     }
 
     #[test]
