@@ -68,7 +68,7 @@ if ($nsisCount -eq 0 -and $msiCount -eq 0) {
     throw "No supported Windows installer format was found."
 }
 
-$projectConfigPath = Join-Path (Split-Path $bundle -Parent | Split-Path -Parent) "tauri.conf.json"
+$projectConfigPath = Join-Path (Get-Location).Path "src-tauri/tauri.conf.json"
 $packageVersion = "unknown"
 if (Test-Path -LiteralPath $projectConfigPath -PathType Leaf) {
     $config = Get-Content -LiteralPath $projectConfigPath -Raw | ConvertFrom-Json
@@ -84,7 +84,8 @@ foreach ($installer in $installers) {
     }
     Assert-InstallerHeader -File $installer
     $hash = Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256
-    $relativePath = [System.IO.Path]::GetRelativePath((Get-Location).Path, $installer.FullName)
+    $rootPrefix = (Get-Location).Path.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+    $relativePath = $installer.FullName.Substring($rootPrefix.Length)
     $records += [ordered]@{
         fileName = $installer.Name
         relativePath = $relativePath.Replace("\", "/")
