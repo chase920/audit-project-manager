@@ -1,36 +1,95 @@
 name: Windows Release Build and Package
 
 on:
-  workflow_dispatch:
+  pull_request:
+    branches:
+      - develop
   push:
+    branches:
+      - develop
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-windows:
+  validate:
+    name: Frontend and Rust quality gates
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
       - name: Install frontend dependencies
         run: npm ci
-      - name: Build frontend
+
+      - name: TypeScript and Vite production build
         run: npm run build
-      - name: Check Rust application
+
+      - name: Rust formatting check
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Rust Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Rust compile check
         run: cargo check --manifest-path src-tauri/Cargo.toml
-      - name: Run Rust tests
+
+      - name: Rust automated tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  package-windows:
+    name: Build Windows installers
+    runs-on: windows-latest
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
       - name: Build Windows installers
         run: npm run tauri -- build
+
+      - name: Verify installer outputs
+        shell: pwsh
+        run: |
+          $files = @(
+            Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
+            Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
+          )
+          if ($files.Count -eq 0) {
+            throw "No Windows installer artifacts were produced."
+          }
+          $files | ForEach-Object {
+            if ($_.Length -le 0) { throw "Empty installer artifact: $($_.FullName)" }
+            Get-FileHash -Algorithm SHA256 $_.FullName
+          }
+
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
