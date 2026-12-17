@@ -1,0 +1,180 @@
+# 开发历史与迭代记录（DEVELOPMENT HISTORY）
+
+> 项目：审计项目管理器（Audit Project Manager）
+> 仓库：chase920/audit-project-manager
+> 历史来源：GitHub develop 分支提交历史、仓库文档、配置、源码和可见 Actions 记录。
+> 初版整理：2026-12-17。
+> 说明：历史按 Git 提交和现存证据重建。提交标题只能证明提交主题，不能单独证明功能已完整实现或验收通过。
+
+## 1. 如何阅读本历史
+
+每次迭代记录：
+- 日期、基线与结果 commit；
+- 目标和需求背景；
+- 代码、文档、配置的具体变化；
+- 技术决策及未采用方案；
+- 实际执行的检查和证据；
+- 已知问题、未完成事项；
+- 后续开发入口。
+
+状态定义：
+- **DONE-DOC**：文档/规范已提交。
+- **DONE-CODE**：代码已提交，但不自动代表验收通过。
+- **CI-PASS**：对应 commit 的必需 CI 已通过。
+- **VERIFY**：提交存在，验证证据不完整。
+- **BLOCKED**：有明确阻塞。
+- **PLANNED**：仅有规划。
+
+## 2. 项目启动与技术脚手架（2026-12-16）
+
+### 2.1 项目目标与初始规划
+- 提交：`5c37d13` — define product scope and principles
+- 提交：`750c60a` — record initial technical architecture
+- 提交：`82719f6` — add staged implementation roadmap
+- 提交：`5426a16` — add security handling policy
+- 提交：`fb42787` — add project overview and development principles
+- 内容：确定本地优先审计项目知识与证据管理方向，形成产品范围、技术架构、阶段路线图、安全原则和项目概览。
+- 技术方向：Tauri 2 + Rust + React/TypeScript + SQLite（SQLite 属于目标架构；当前依赖状态见 CODE_MAP）。
+- 结果：规划文档已提交；不代表领域功能已完成。
+- 后续：以产品规格和架构文档为边界，逐步落地可运行功能。
+
+### 2.2 前端工程初始化
+- 提交：`45cf28a` — scaffold React and Vite workspace
+- 提交：`24add96` — add Vite HTML entry
+- 提交：`49f8ab4` — configure Vite React dev server
+- 提交：`c90e58e` — configure TypeScript project
+- 提交：`d57ea20` — configure app TypeScript checks
+- 提交：`b510f09` — configure Vite TypeScript checks
+- 提交：`6a7c304` — add React application entry
+- 提交：`977391f` — build initial audit workspace shell
+- 提交：`b17b285` — style responsive audit workspace and themes
+- 内容：建立 React/Vite/TypeScript 入口、构建配置、初始工作台布局和主题样式。
+- 当前代码落点：`index.html`、`src/main.tsx`、`src/App.tsx`、`src/styles.css`。
+- 注意：当前 App 仍是前端工作台原型；项目数据使用 localStorage，不是正式数据库项目管理。
+
+### 2.3 Tauri 桌面运行时接入
+- 提交：`34a7fd5` — add Tauri Rust application manifest
+- 提交：`319ace6` — add Tauri build script
+- 提交：`faa8f32` — add Tauri desktop entry point
+- 提交：`72e0d17` — initialize Tauri desktop runtime
+- 提交：`382b8ae` — configure Tauri desktop application
+- 提交：`9b45696` — define minimal Tauri window permissions
+- 当前代码落点：`src-tauri/Cargo.toml`、`build.rs`、`src/main.rs`、`src/lib.rs`、`tauri.conf.json`。
+- 当前事实：Rust 入口负责启动 Tauri；尚未看到业务 command、SQLite 驱动和 Repository 服务。
+- 经验：桌面壳成功启动只是基础设施里程碑，不等于业务功能完成。
+
+### 2.4 初期 CI 与脚手架问题修正
+- 提交：`7c2303e` — add Windows desktop build validation
+- 提交：`0863d21` — add Tauri CLI build command
+- 提交：`dbb9e51` — remove unused starter state
+- 提交：`5784d27` — keep workspace fonts fully local
+- 提交：`73e81e3` — ignore Rust target directories
+- 内容：增加 Windows 构建验证入口、Tauri CLI npm script、清理 starter state、字体本地化及 Rust target 忽略规则。
+- 经验：CI 和打包配置必须与本地依赖、资源文件及真实构建目标一致；远程字体和外部资源应评估离线/隐私影响。
+
+## 3. 产品边界逐步明确（2026-12-16）
+
+### 3.1 SQL 功能定位
+- 提交：`c464ddb` — clarify SQL is a reference library, not query runner
+- 提交：`7d2832c` — define SQL library boundary and Windows-first delivery
+- 提交：`0735edd` — prioritize Windows release and scope SQL library
+- 提交：`b881b74` — state Windows-first and SQL storage-only product scope
+- 决策：SQL 是脚本资料库，不是数据库客户端或查询执行器。
+- 允许：SQL 文本存储、注释、分类、静态语法检查、版本管理、外部执行记录、结果文件导入与汇总导出。
+- 禁止：数据库连接、凭据保存、SQL 实际执行、生产查询提交、浏览器自动化和结果网页抓取。
+- 原因：实际 SQL 仍由用户在现有业务浏览器系统中执行，软件负责留存脚本及审计轨迹。
+
+### 3.2 前端与 Windows 目标修正
+- 提交：`ceeef3a` — add React TypeScript definitions
+- 提交：`88537a4` — use explicit Windows WebView2 build target
+- 提交：`c6e0b6c` — publish Windows installer artifacts from successful builds
+- 内容：补充 React 类型定义、明确 Windows WebView2 构建目标、在构建后上传 Windows 安装包。
+- 经验：显式构建目标；CI 必须确认安装包路径有文件，不能只看 build 命令退出码。
+- 验证边界：提交说明和工作流配置不代表目标 Windows 10 实机安装验收。
+
+## 4. SQL 运行历史和导出设计（2026-12-16）
+
+- `52ae4c5` — Define SQL run history and export requirements
+- `00b80ee` — Design traceable SQL run and result storage
+- `c21d262` — Plan SQL run history and one-click export
+- `e25abdf` — Add SQL run-result workflow and export specification
+- 主要设计：
+  - SQL 脚本具有稳定身份和不可变版本快照；
+  - 每条外部运行记录绑定实际使用的脚本版本；
+  - 保存运行时间、结果摘要、用户录入信息及导入的原始结果附件；
+  - 附件记录相对路径、大小、SHA-256；
+  - 支持脚本、版本、运行记录、结果附件的本地汇总导出；
+  - 修订采用追加更正，避免覆盖历史。
+- 状态：设计/规范已提交；不能据此宣称 SQL 运行记录或导出业务代码已实现。
+
+## 5. Windows 优先的开发节奏调整（2026-12-16）
+
+- `45cee69` — Defer Windows packaging to release checkpoints
+- `6dff111` — Align roadmap with Windows feature-first release gate
+- `13f4697` — Document efficient feature-first Windows development process
+- 决策：日常功能开发优先，不为每个微小提交反复制作安装包；模块完成后进行集中集成、完整测试和 Windows 安装验收。
+- 原因：减少低价值打包等待，把时间投入业务功能、自动化测试和稳定性。
+- 后续：PR 仍应运行轻量且快速的质量门禁；发布候选必须从准确 commit 构建。
+
+## 6. 质量规范和研发知识库建设（2026-12-17）
+
+### 6.1 项目质量管理规范
+- 提交：`23b49ba` — add project quality management standard
+- 内容：明确质量原则、并行研发线、测试策略、Bug 率与下一轮工作量规则、缺陷等级、PR 审查、CI 门禁、Windows 验收和研发报告。
+- 结果：规范文档已提交；自动化执行覆盖率仍需通过 workflow 和测试持续完善。
+
+### 6.2 开发技术与工程经验手册
+- 提交：`5562d7c` — add project development experience handbook
+- 内容：整理语言/框架、函数模式、文件安全、SQLite、Tauri、外部优秀实践、本项目已知故障和经验更新模板。
+- 进一步校正：当前真实代码与规划架构存在差距，CODE_MAP.md 记录了当前源码事实；后续手册应以该事实为准。
+
+## 7. 当前迭代基线与已知限制（2026-12-17）
+
+### 当前分支状态
+- develop HEAD（本历史创建前）：`5562d7c81086a576ab7667c3f0f8156aa5349396`。
+- 默认分支：main；本轮文档工作目标分支：develop。
+- 当前代码主要是 React 工作台原型与 Tauri 启动壳。
+- 当前 Cargo 运行依赖仅 Tauri 2；尚无 SQLite 驱动。
+- 当前 npm scripts 未配置 lint/test。
+- 当前 CI 原始工作流在本次修改前仅 workflow_dispatch 与 v* tag 触发；缺少 PR 质量门禁和 Rust fmt/Clippy。
+- 旧 Windows Actions run 49703885423（head `e25abdf`）结果为 failure。该结果不代表当前 HEAD 的状态。
+- `docs/DEVELOPMENT_PROCESS.md` 记录曾因 `src-tauri/icons/icon.ico` 缺失导致打包失败；当前需在新 workflow 运行中重新验证。
+
+### 当前建议的研发顺序
+1. 先补齐 CI 的 PR 门禁与 Rust 静态检查。
+2. 建立项目真实目录与 SQLite migration 基础。
+3. 把前端 localStorage 原型迁移到受校验的 Rust IPC 服务。
+4. 完成文件导入、路径安全、哈希和版本快照。
+5. 建设 SQL 脚本版本、外部运行记录和结果附件。
+6. 完成搜索、关联、导出和备份恢复。
+7. 在 Windows 10 上进行集成验收和正式打包。
+
+## 8. 后续迭代追加模板
+
+每次迭代在本节顶部追加一条，不覆盖旧记录：
+
+```markdown
+### YYYY-MM-DD / Iteration N：标题
+- 基线 commit：
+- 结束 commit：
+- 目标与需求：
+- 实际改动（文件/模块/接口）：
+- 技术决策与取舍：
+- 生产代码/测试/文档/配置变化：
+- 执行的命令与测试结果：
+- CI run / PR / artifact：
+- 修复的缺陷及回归测试：
+- 未完成事项与风险：
+- 下一轮衔接任务：
+- 状态：[DONE-DOC/DONE-CODE/CI-PASS/VERIFY/BLOCKED]
+```
+
+## 9. 维护制度
+
+1. 每次有意义的功能、修复、重构、架构、CI 或发布更新，都必须更新本历史。
+2. 同一个迭代可包含多个 commit，但必须记录基线和结束 SHA。
+3. 只记录实际发生的事；没有测试就写“未执行”，失败必须如实记录。
+4. PR 合并后补充 PR 链接、合并 SHA 和 CI 结果。
+5. 发布后补充版本号、安装包链接、SHA-256、验收环境与结果。
+6. 对历史条目只追加更正说明，不抹除曾经发生的失败。
+7. 与 `DEVELOPMENT_EXPERIENCE.md`（通用经验）、`KNOWN_ISSUES.md`（缺陷状态）、`CODE_MAP.md`（当前源码）互相链接，避免重复堆叠。
