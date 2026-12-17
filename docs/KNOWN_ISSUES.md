@@ -23,13 +23,13 @@
 - 建议：按项目/文件/版本/SQL 域分阶段建设；command 保持薄层，输入在 Rust 边界重新校验。
 - 回归：IPC 命令参数校验、错误映射、应用状态生命周期、应用退出时资源清理。
 
-### APM-003：Windows 构建曾因图标资源缺失失败
-- 状态：VERIFY（历史故障；当前是否仍存在需在最新构建中确认）
-- 证据：`docs/DEVELOPMENT_PROCESS.md` 记录最近一次观察到的 Windows Actions 构建在 Tauri/Rust 阶段因 `src-tauri/icons/icon.ico` 缺失失败；该运行的 installer steps 未执行。
-- 影响：不能仅凭前端构建成功认定 Windows 安装包可交付。
-- 建议：核对 tauri.conf.json 的 bundle icon 配置、仓库资源文件及 workflow；资源应提交版本控制；CI 在 bundle 前断言资源存在。
-- 回归：干净 Windows runner 构建 NSIS/MSI，检查产物存在、大小、版本、SHA-256；在 Windows 10 实机安装和启动。
-- 注意：本次读取的 tauri.conf.json 没有显式 icons 字段；应以当前实际 Tauri 配置和失败日志继续定位，不得只凭旧记录断言当前必然失败。
+### APM-003：Windows 构建缺少 Tauri 图标资源
+- 状态：VERIFY（资源已补齐并增加 CI 预检；等待后续完整 Windows CI 验证）
+- 证据：2026-12-17 Actions run `50024712090`，head `203746a496da71b1b883474b95f82e6de05f6d58`，日志明确报错 `src-tauri/icons/icon.ico not found`；Clippy 在 Tauri build script 阶段失败，cargo check/test 和安装包 job 随后跳过。
+- 根因：develop 分支缺少 Tauri Windows 资源文件 `src-tauri/icons/icon.ico`，不是 Rust 源码 lint 缺陷。
+- 修复提交：`a935b4c8581cb400bcb52ae1efbb091c743658d4` 将已有 ICO 资源加入 develop；随后 workflow 增加 ICO 文件头预检，避免再次到 Rust build script 才暴露缺失资源。
+- 回归：最新 develop Actions 必须通过图标预检、Clippy、cargo check、cargo test；Windows 打包只在允许的发布触发条件下执行。随后检查 NSIS/MSI 产物及 SHA-256，并在 Windows 10 实机安装启动。
+- 注意：修复提交和预检配置不等于 CI 已通过；在新 run 全部门禁成功前保持 VERIFY。
 
 ### APM-004：CI 原先缺少 PR 质量门禁
 - 状态：VERIFY（工作流配置已补充，运行结果仍待 CI 证据）
