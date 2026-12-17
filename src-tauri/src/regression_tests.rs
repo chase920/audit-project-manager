@@ -1,6 +1,6 @@
 use crate::{
-    asset_import, audit_tasks, daily_logs, project_backup, project_open, project_store,
-    sql_export, sql_scripts,
+    anomalies, asset_import, audit_tasks, daily_logs, deliverables, evidence_links,
+    project_backup, project_open, project_store, sql_export, sql_scripts,
 };
 use rusqlite::Connection;
 use std::fs;
@@ -117,6 +117,64 @@ fn task_history_and_evidence_relations_remain_append_only_after_restore() {
     assert!(db.execute(
         "UPDATE audit_task_events SET note='tampered' WHERE task_id=?1", [&task.id],
     ).is_err());
+}
+
+#[test]
+fn backup_restore_preserves_anomaly_deliverable_log_and_typed_evidence_graph() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = new_project(temp.path(), "cross-module-graph-source");
+    let backup_parent = temp.path().join("backups");
+    let restore_parent = temp.path().join("restores");
+    fs::create_dir_all(&backup_parent).unwrap();
+    fs::create_dir_all(&restore_parent).unwrap();
+
+    let evidence_source = temp.path().join("cross-module-evidence.txt");
+    fs::write(&evidence_source, "原始审计证据").unwrap();
+    let asset = asset_import::import_asset(&root, &evidence_source, "specialized", None).unwrap();
+
+    let log = daily_logs::save_daily_log(
+        &root, None, "2026-12-17", "跨模块工作记录", "记录异常核查及成果归档"
+    ).unwrap();
+    daily_logs::link_asset_to_log(&root, &log.id, &asset.id).unwrap();
+
+    let anomaly = anomalies::save_anomaly(
+        &root, None, "账面余额与明细不一致", Some("数据准确性"), "open", "抽样核对发现差异"
+    ).unwrap();
+    anomalies::link_evidence(&root, &anomaly.id, &asset.id).unwrap();
+
+    let deliverable_source = temp.path().join("review-conclusion.md");
+    fs::write(&deliverable_source, "# 复核结论\n已完成抽样复核。").unwrap();
+    let deliverable = deliverables::save(
+        &root, None, "余额差异复核结论", "draft", "归档复核结论",
+        &deliverable_source, Some("首次归档")
+    ).unwrap();
+
+    evidence_links::create_link(
+        &root, "asset", &asset.id, "anomaly", &anomaly.id, "supports"
+    ).unwrap();
+    evidence_links::create_link(
+        &root, "daily_log", &log.id, "deliverable", &deliverable.id, "references"
+    ).unwrap();
+
+    let backup = project_backup::create_backup(&root, &backup_parent).unwrap();
+    let restored = project_backup::restore_backup(Path::new(&backup.path), &restore_parent).unwrap();
+    let restored_root = PathBuf::from(restored.path);
+
+    assert_eq!(daily_logs::list_daily_logs(&restored_root).unwrap().len(), 1);
+    assert_eq!(daily_logs::list_log_assets(&restored_root, &log.id).unwrap().len(), 1);
+    assert_eq!(anomalies::list_anomalies(&restored_root, None, None).unwrap().len(), 1);
+    assert_eq!(anomalies::list_evidence(&restored_root, &anomaly.id).unwrap().len(), 1);
+    assert_eq!(deliverables::list(&restored_root).unwrap().len(), 1);
+    assert_eq!(deliverables::versions(&restored_root, &deliverable.id).unwrap().len(), 1);
+
+    let links = evidence_links::list_links(&restored_root).unwrap();
+    assert_eq!(links.len(), 2);
+    assert!(links.iter().any(|link| link.source_type == "asset"
+        && link.source_id == asset.id && link.target_type == "anomaly"
+        && link.target_id == anomaly.id && link.relation == "supports"));
+    assert!(links.iter().any(|link| link.source_type == "daily_log"
+        && link.source_id == log.id && link.target_type == "deliverable"
+        && link.target_id == deliverable.id && link.relation == "references"));
 }
 
 #[cfg(unix)]
