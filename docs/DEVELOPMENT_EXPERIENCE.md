@@ -481,3 +481,12 @@ npm run tauri -- build
 - 打包后检查安装包非空并输出 SHA-256。
 
 状态：[已提交配置，待 GitHub Actions 实际运行验证]。不得仅凭 YAML 提交认定 CI 已通过。前端 lint/测试仍需在引入相应脚本和测试后加入。
+
+
+## 15. 2026-12-17 CI 依赖安装排错补充
+
+- 新增 PR 门禁后，Actions 在 `Setup Node.js` 阶段失败，后续 npm 和 Rust 检查未执行。
+- 仓库根目录文件清单未发现 `package-lock.json`，而 workflow 同时配置 npm cache；这与 setup-node 缓存路径无法解析相符，但本次未取得完整 runner 日志，因此根因按“高度疑似，待下一次 run 验证”记录。
+- 临时修正：移除 npm cache，安装步骤改用 `npm install`，避免在没有 lockfile 时调用 `npm ci`。
+- 正式做法：生成并提交 package-lock.json，恢复 `npm ci` 和 npm cache；在此之前依赖版本可重复性尚未达到目标。
+- 经验：CI 配置不能假设锁文件存在；先核对仓库真实文件树，再配置依赖缓存和确定性安装。
