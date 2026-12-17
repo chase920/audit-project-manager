@@ -140,6 +140,7 @@ mod tests {
         ).unwrap();
 
         // Apply the existing deliverable v2 and evidence-link v3 migrations first.
+        crate::deliverables::list(&root).unwrap();
         crate::evidence_links::list_links(&root).unwrap();
 
         let before = Connection::open(&root.join(".audit/project.db")).unwrap();
