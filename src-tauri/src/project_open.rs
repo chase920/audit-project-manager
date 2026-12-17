@@ -139,7 +139,10 @@ mod tests {
             "SELECT 250;", Some("旧项目脚本")
         ).unwrap();
 
-        // Apply the existing deliverable v2 and evidence-link v3 migrations first.\n        crate::evidence_links::list_links(&root).unwrap();\n\n        let before = Connection::open(&root.join(".audit/project.db")).unwrap();
+        // Apply the existing deliverable v2 and evidence-link v3 migrations first.
+        crate::evidence_links::list_links(&root).unwrap();
+
+        let before = Connection::open(&root.join(".audit/project.db")).unwrap();
         let before_version: i64 = before.query_row(
             "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0)
         ).unwrap();
