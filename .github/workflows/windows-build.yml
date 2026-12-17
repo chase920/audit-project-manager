@@ -108,7 +108,7 @@ jobs:
           workspaces: src-tauri -> target
           shared-key: ubuntu-security
       - name: Run Rust tests including Unix symlink cases
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 
   build-windows:
