@@ -38,7 +38,7 @@ fn safe_filename(value: &str) -> Result<&str, String> {
 
 fn safe_relative(value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
-    if path.as_os_str().is_empty() || path.is_absolute()
+    if value.contains('\\\\') || value.contains(':') || path.as_os_str().is_empty() || path.is_absolute()
         || path.components().any(|part| !matches!(part, Component::Normal(_)))
     {
         return Err(format!("SQL 结果附件路径不安全：{value}"));
@@ -290,5 +290,40 @@ mod tests {
         let output = temp.path().join("tampered.zip");
         assert!(export_archive(&root, &output).unwrap_err().contains("完整性校验失败"));
         assert!(!output.exists());
+    } 
+    #[test]
+    fn rejects_windows_separators_and_drive_prefixes_in_attachment_paths() {
+        assert!(safe_relative(r"attachments\\..\\escape.csv").is_err());
+        assert!(safe_relative("C:/outside.csv").is_err());
+        assert!(safe_relative("attachments/run/result.csv").is_ok());
     }
+
+    #[test]
+    fn archives_same_named_result_files_without_zip_entry_collisions() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "重复附件名归档").unwrap();
+        let script = sql_scripts::save_script(&root, None, "脚本", None, None, "", "[]", "SELECT 1;", None).unwrap();
+        let run = sql_scripts::record_external_run(&root, &script.id, script.current_version_id.as_deref().unwrap(),
+            None, None, "", None, None, None, "").unwrap();
+        let first_dir = temp.path().join("first");
+        let second_dir = temp.path().join("second");
+        fs::create_dir_all(&first_dir).unwrap();
+        fs::create_dir_all(&second_dir).unwrap();
+        let first = first_dir.join("result.csv");
+        let second = second_dir.join("result.csv");
+        fs::write(&first, "first").unwrap();
+        fs::write(&second, "second").unwrap();
+        let first_artifact = sql_scripts::add_run_artifact(&root, &run.id, &first).unwrap();
+        let second_artifact = sql_scripts::add_run_artifact(&root, &run.id, &second).unwrap();
+
+        let output = temp.path().join("same-names.zip");
+        export_archive(&root, &output).unwrap();
+        let mut zip = zip::ZipArchive::new(fs::File::open(output).unwrap()).unwrap();
+        let first_name = format!("attachments/{}/{}_result.csv", run.id, first_artifact.id);
+        let second_name = format!("attachments/{}/{}_result.csv", run.id, second_artifact.id);
+        assert_eq!(zip.by_name(&first_name).unwrap().size(), 5);
+        assert_eq!(zip.by_name(&second_name).unwrap().size(), 6);
+    }
+
 }
