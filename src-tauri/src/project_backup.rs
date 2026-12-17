@@ -189,6 +189,7 @@ pub fn create_backup(project_path: &Path, destination_parent: &Path) -> Result<B
         let mut file = fs::File::create(temporary.join(MANIFEST_NAME)).map_err(|e| format!("写入备份清单失败：{e}"))?;
         file.write_all(&manifest_bytes).map_err(|e| format!("保存备份清单失败：{e}"))?;
         file.sync_all().map_err(|e| format!("刷新备份清单失败：{e}"))?;
+        drop(file);
         fs::rename(&temporary, &destination).map_err(|e| format!("无法完成备份目录提交：{e}"))?;
         Ok(BackupResult { path: destination.to_string_lossy().into_owned(), file_count: manifest.files.len(), total_bytes })
     })();

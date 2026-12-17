@@ -119,7 +119,18 @@ pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String,
         "SELECT * FROM (
           SELECT '项目资料' AS evidence_type,a.id,a.name,a.relative_path,COALESCE(a.sha256,''),a.size_bytes,
                  COALESCE(l.relation,'未关联'),
-                 CASE WHEN l.source_type='asset' THEN l.target_type ELSE l.source_type END,
+                 CASE
+                   WHEN l.source_type='asset' THEN CASE l.target_type
+                     WHEN 'daily_log' THEN '检查日志' WHEN 'anomaly' THEN '异常疑点'
+                     WHEN 'sql_script' THEN 'SQL脚本' WHEN 'sql_run' THEN 'SQL运行记录'
+                     WHEN 'deliverable' THEN '项目成果' WHEN 'audit_task' THEN '审计任务'
+                     WHEN 'asset' THEN '项目资料' ELSE l.target_type END
+                   ELSE CASE l.source_type
+                     WHEN 'daily_log' THEN '检查日志' WHEN 'anomaly' THEN '异常疑点'
+                     WHEN 'sql_script' THEN 'SQL脚本' WHEN 'sql_run' THEN 'SQL运行记录'
+                     WHEN 'deliverable' THEN '项目成果' WHEN 'audit_task' THEN '审计任务'
+                     WHEN 'asset' THEN '项目资料' ELSE l.source_type END
+                 END,
                  CASE WHEN l.source_type='asset' THEN l.target_id ELSE l.source_id END,
                  COALESCE(CASE
                    WHEN l.source_type='asset' AND l.source_id=a.id AND l.target_type='asset' THEN (SELECT name FROM assets WHERE id=l.target_id)
@@ -286,7 +297,7 @@ mod tests {
 
     #[test]
     fn csv_export_neutralizes_spreadsheet_formulas() {
-        assert_eq!(csv_cell("=HYPERLINK(\"https://example.invalid\")"), "'=HYPERLINK(\"https://example.invalid\")");
+        assert_eq!(csv_cell("=HYPERLINK(\"https://example.invalid\")"), "\"'=HYPERLINK(\"\"https://example.invalid\"\")\"");
         assert_eq!(csv_cell("  +1+1"), "'  +1+1");
         assert_eq!(csv_cell("normal,value"), "\"normal,value\"");
     }

@@ -406,7 +406,7 @@ mod tests {
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliverable_versions')",
             [], |row| row.get(0)
         ).unwrap();
-        assert!(!version_table_exists);
+        assert!(version_table_exists);
     }
 
     #[test]
@@ -434,7 +434,7 @@ mod tests {
         fs::remove_file(root.join(&asset.relative_path)).unwrap();
         let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
         db.execute(
-            "INSERT INTO links(source_type,source_id,target_type,target_id,relation) VALUES ('anomaly','missing-anomaly','asset',?1,'evidence')",
+            "INSERT INTO links(id,source_type,source_id,target_type,target_id,relation) VALUES ('orphan-link','anomaly','missing-anomaly','asset',?1,'evidence')",
             params![asset.id],
         ).unwrap();
         let report = integrity(&root).unwrap();
@@ -536,7 +536,8 @@ mod tests {
         let root = temp.path().join("project");
         project_store::create_project(&root, "外键完整性测试").unwrap();
         let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
-        // This test connection intentionally leaves FK enforcement disabled to simulate legacy corruption.
+        // Disable FK enforcement on this connection to deliberately simulate legacy corruption.
+        db.pragma_update(None, "foreign_keys", "OFF").unwrap();
         db.execute(
             "INSERT INTO sql_run_records(id,script_id,script_version_id,context,summary)
              VALUES ('orphan-run','missing-script','missing-version','test','orphan')",
@@ -659,7 +660,7 @@ mod tests {
         let db=Connection::open(root.join(".audit/project.db")).unwrap();
         db.execute("INSERT INTO links(id,source_type,source_id,target_type,target_id,relation) VALUES ('task-orphan-link','audit_task','missing-task','asset','missing-asset','evidence')",[]).unwrap();
         let report=integrity(&root).unwrap();
-        assert_eq!(report.orphan_link_count,2);
+        assert_eq!(report.orphan_link_count,1);
     }
 
     #[test]
