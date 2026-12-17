@@ -29,7 +29,7 @@ fn safe_component(value: &str) -> Result<&str, String> {
 
 fn safe_filename(value: &str) -> Result<&str, String> {
     if value.is_empty() || matches!(value, "." | "..")
-        || value.contains('/') || value.contains('\\\\') || value.contains(':')
+        || value.contains('/') || value.contains('\\') || value.contains(':')
     {
         return Err("SQL 结果附件文件名包含不安全字符".into());
     }
