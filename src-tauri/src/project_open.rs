@@ -145,9 +145,7 @@ mod tests {
             "SELECT 250;", Some("旧项目脚本")
         ).unwrap();
 
-        // Apply the existing deliverable v2 and evidence-link v3 migrations first.
-        crate::deliverables::list(&root).unwrap();
-        crate::evidence_links::list_links(&root).unwrap();
+        // Preserve the freshly created v1 database as the migration starting point.
 
         let before = Connection::open(&root.join(".audit/project.db")).unwrap();
         let before_version: i64 = before.query_row(
@@ -156,7 +154,7 @@ mod tests {
         assert_eq!(before_version, 1);
         drop(before);
 
-        // The first task-module access applies the forward-only v4/v5 migration.
+        // The first task-module access applies the forward-only v2-v5 migration.
         crate::audit_tasks::list_tasks(&root, None, None).unwrap();
         // Repeated reads must not reapply migrations or duplicate records.
         crate::audit_tasks::list_tasks(&root, None, None).unwrap();
