@@ -19,7 +19,13 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
     }
     let root = path.canonicalize().map_err(|e| format!("无法解析项目目录：{e}"))?;
 
-    let database_path = root.join(".audit").join("project.db");
+    let audit_dir = root.join(".audit");
+    let audit_metadata = std::fs::symlink_metadata(&audit_dir)
+        .map_err(|_| "该目录不是有效的审计项目：未找到项目元数据目录".to_string())?;
+    if audit_metadata.file_type().is_symlink() || !audit_metadata.is_dir() {
+        return Err("项目元数据目录不能是符号链接或特殊文件".into());
+    }
+    let database_path = audit_dir.join("project.db");
     let database_metadata = std::fs::symlink_metadata(&database_path)
         .map_err(|_| "该目录不是有效的审计项目：未找到项目数据库".to_string())?;
     if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
@@ -261,6 +267,22 @@ mod tests {
 
         let error = open_project(&link_root).unwrap_err();
         assert!(error.contains("不能使用符号链接"));
+    }
+ 
+    #[cfg(unix)]
+    #[test]
+    fn rejects_a_symlinked_project_metadata_directory() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let external = temp.path().join("external");
+        project_store::create_project(&external, "外部元数据").unwrap();
+        let linked = temp.path().join("linked");
+        fs::create_dir_all(&linked).unwrap();
+        symlink(external.join(".audit"), linked.join(".audit")).unwrap();
+
+        let error = open_project(&linked).unwrap_err();
+        assert!(error.contains("项目元数据目录不能是符号链接"));
     }
 
 }
