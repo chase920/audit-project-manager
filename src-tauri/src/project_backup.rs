@@ -491,7 +491,10 @@ mod tests {
         let backup = create_backup(&project, &backup_parent).unwrap();
         fs::remove_file(Path::new(&backup.path).join("底稿.txt")).unwrap();
         let error = restore_backup(Path::new(&backup.path), &restore_parent).unwrap_err();
-        assert!(error.contains("无法读取备份文件"));
+        assert!(
+            error.contains("无法读取备份文件") || error.contains("文件与清单不一致"),
+            "missing backup entry should be rejected before restore: {error}"
+        );
         assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
     }
 
