@@ -22,3 +22,5 @@ At kickoff, run 49996433875 is executing on the PR head. Frontend build has pass
 
 ## Out of scope
 UOS packaging and physical Windows 10 acceptance are separate later gates.
+
+- A Linux security lane now executes Unix-only symlink/path regression tests; Windows packaging is gated on both Windows and Unix verification.
