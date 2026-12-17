@@ -258,7 +258,6 @@ mod tests {
         assert!(content.contains("全部已保存版本"));
     }
     #[test]
-    #[test]
     fn exports_all_script_versions_external_runs_amendments_and_attachment_hashes() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("project");
