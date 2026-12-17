@@ -24,6 +24,7 @@
 ## 3. 技术栈和本地开发
 
 - Node.js：建议使用与 CI 一致的 Node 22。
+- 依赖锁文件：当前仓库尚无 package-lock.json，CI 暂时使用 npm install；这是待修复的可重复构建问题（APM-007）。
 - Rust：stable toolchain；格式和 Clippy 组件需安装。
 - 前端：React 18、TypeScript、Vite 6。
 - 桌面：Tauri 2。
@@ -32,7 +33,7 @@
 常用命令（仓库根目录）：
 
 ```bash
-npm ci
+npm install  # 当前仓库尚无 package-lock.json；提交锁文件后改用 npm ci
 npm run dev
 npm run build
 
