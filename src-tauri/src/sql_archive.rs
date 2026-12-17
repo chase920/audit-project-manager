@@ -202,7 +202,7 @@ pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String,
                 .map_err(|e| format!("创建 SQL 结果附件归档项失败：{e}"))?;
             archive.write_all(&bytes).map_err(|e| format!("写入 SQL 结果附件失败：{e}"))?;
         }
-        let mut completed = archive.finish().map_err(|e| format!("完成 SQL ZIP 归档失败：{e}"))?;
+        let completed = archive.finish().map_err(|e| format!("完成 SQL ZIP 归档失败：{e}"))?;
         completed.sync_all().map_err(|e| format!("刷新 SQL ZIP 归档失败：{e}"))?;
         drop(completed);
         if target.exists() {
@@ -250,9 +250,11 @@ mod tests {
         assert!(zip.by_name(format!("scripts/{}/versions/1.sql", first.id).as_str()).is_ok());
         assert!(zip.by_name(format!("scripts/{}/versions/2.sql", first.id).as_str()).is_ok());
         let attachment_name = format!("attachments/{}/{}_result.csv", run.id, artifact.id);
-        let mut attachment = zip.by_name(&attachment_name).unwrap();
         let mut contents = String::new();
-        attachment.read_to_string(&mut contents).unwrap();
+        {
+            let mut attachment = zip.by_name(&attachment_name).unwrap();
+            attachment.read_to_string(&mut contents).unwrap();
+        }
         assert_eq!(contents, "id\n1\n");
         let mut manifest = String::new();
         zip.by_name("manifest.json").unwrap().read_to_string(&mut manifest).unwrap();
