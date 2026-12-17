@@ -36,7 +36,10 @@ pub fn list_amendments(project_path: &Path, run_id: &str) -> Result<Vec<SqlRunAm
 }
 
 fn comment_line(value: &str) -> String {
-    value.replace('\r', " ").replace('\n', " ").replace("*/", "* /")
+    value.chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect::<String>()
+        .replace("*/", "* /")
 }
 
 fn validate_export_target(project_path: &Path, output_path: &Path) -> Result<(PathBuf, PathBuf), String> {
