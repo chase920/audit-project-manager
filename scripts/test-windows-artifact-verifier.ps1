@@ -50,6 +50,44 @@ try {
         throw "Verifier accepted an invalid executable header."
     }
 
+    $manifestBeforeFailure = Get-Content -LiteralPath $manifest -Raw
+    if ($manifestBeforeFailure -ne (Get-Content -LiteralPath $manifest -Raw)) {
+        throw "Manifest changed unexpectedly before the negative test."
+    }
+
+    # Both supported installer formats are mandatory; a partial package set must fail.
+    Remove-Item -LiteralPath (Join-Path $nsis "invalid-installer.exe") -Force
+    Remove-Item -LiteralPath (Join-Path $msi "valid-installer.msi") -Force
+    $missingFormatRejected = $false
+    try {
+        & $verifier -BundleRoot $bundleRoot -ManifestPath $manifest -CommitSha "test-commit" -RefName "test-ref"
+    }
+    catch {
+        $missingFormatRejected = $true
+    }
+    if (-not $missingFormatRejected) {
+        throw "Verifier accepted a package set without an MSI installer."
+    }
+    if ((Get-Content -LiteralPath $manifest -Raw) -ne $manifestBeforeFailure) {
+        throw "A failed verification replaced the previous manifest."
+    }
+
+    # A zero-byte MSI must fail even when both installer formats are present.
+    [System.IO.File]::WriteAllBytes((Join-Path $msi "empty-installer.msi"), [byte[]]@())
+    $emptyRejected = $false
+    try {
+        & $verifier -BundleRoot $bundleRoot -ManifestPath $manifest -CommitSha "test-commit" -RefName "test-ref"
+    }
+    catch {
+        $emptyRejected = $true
+    }
+    if (-not $emptyRejected) {
+        throw "Verifier accepted a zero-byte MSI installer."
+    }
+    if ((Get-Content -LiteralPath $manifest -Raw) -ne $manifestBeforeFailure) {
+        throw "A failed empty-installer verification replaced the previous manifest."
+    }
+
     Write-Host "Windows artifact verifier fixture tests passed."
 }
 finally {
