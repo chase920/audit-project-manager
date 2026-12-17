@@ -121,6 +121,68 @@ mod tests {
         assert!(error.contains("绝对路径"));
     }
     #[test]
+    fn schema_v3_upgrade_is_idempotent_and_preserves_existing_business_data() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("legacy-v3-project");
+        project_store::create_project(&root, "旧项目迁移数据保全").unwrap();
+
+        let evidence_source = temp.path().join("legacy-evidence.csv");
+        fs::write(&evidence_source, "code,amount\nA01,250\n").unwrap();
+        let evidence = crate::asset_import::import_asset(
+            &root, &evidence_source, "specialized", None
+        ).unwrap();
+        let log = crate::daily_logs::save_daily_log(
+            &root, None, "2026-12-16", "迁移前日志", "原有业务记录必须保留"
+        ).unwrap();
+        let script = crate::sql_scripts::save_script(
+            &root, None, "迁移前 SQL", None, Some("SQLite"), "迁移兼容", "[]",
+            "SELECT 250;", Some("旧项目脚本")
+        ).unwrap();
+
+        let before = Connection::open(&root.join(".audit/project.db")).unwrap();
+        let before_version: i64 = before.query_row(
+            "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0)
+        ).unwrap();
+        assert_eq!(before_version, 3);
+        drop(before);
+
+        // The first task-module access applies the forward-only v4/v5 migration.
+        crate::audit_tasks::list_tasks(&root, None, None).unwrap();
+        // Repeated reads must not reapply migrations or duplicate records.
+        crate::audit_tasks::list_tasks(&root, None, None).unwrap();
+        crate::project_insights::integrity(&root).unwrap();
+
+        let db = Connection::open_with_flags(
+            root.join(".audit/project.db"), OpenFlags::SQLITE_OPEN_READ_ONLY
+        ).unwrap();
+        let version: i64 = db.query_row(
+            "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0)
+        ).unwrap();
+        assert_eq!(version, 5);
+        let migration_count: i64 = db.query_row(
+            "SELECT COUNT(*) FROM schema_migrations WHERE version IN (4,5)", [], |row| row.get(0)
+        ).unwrap();
+        assert_eq!(migration_count, 2);
+        let asset_count: i64 = db.query_row(
+            "SELECT COUNT(*) FROM assets WHERE id=?1", [&evidence.id], |row| row.get(0)
+        ).unwrap();
+        let log_count: i64 = db.query_row(
+            "SELECT COUNT(*) FROM daily_logs WHERE id=?1", [&log.id], |row| row.get(0)
+        ).unwrap();
+        let script_count: i64 = db.query_row(
+            "SELECT COUNT(*) FROM sql_scripts WHERE id=?1", [&script.id], |row| row.get(0)
+        ).unwrap();
+        assert_eq!((asset_count, log_count, script_count), (1, 1, 1));
+        drop(db);
+
+        let reopened = open_project(&root).unwrap();
+        assert_eq!(reopened.name, "旧项目迁移数据保全");
+        assert_eq!(crate::asset_import::list_assets(&root).unwrap().len(), 1);
+        assert_eq!(crate::daily_logs::list_daily_logs(&root).unwrap().len(), 1);
+        assert_eq!(crate::sql_scripts::list_scripts(&root, None).unwrap().len(), 1);
+    }
+
+    #[test]
     fn opens_a_project_after_audit_task_schema_v5_migration() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("links-v3-project");
