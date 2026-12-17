@@ -21,13 +21,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  resolve-dependencies:
+    name: Resolve and capture dependency lockfiles
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Verify direct frontend dependency pins
+        shell: pwsh
+        run: ./scripts/verify-npm-pins.ps1
+      - name: Resolve npm dependencies
+        run: npm install --no-audit --no-fund --fetch-retries=3 --fetch-timeout=120000
+      - name: Resolve Cargo dependencies
+        run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+      - name: Capture resolved dependency lockfiles
+        shell: pwsh
+        run: ./scripts/capture-resolved-lockfiles.ps1
+      - name: Upload resolved dependency lockfiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-project-manager-dependency-locks-${{ github.sha }}
+          path: resolved-dependencies/*
+          if-no-files-found: error
+          retention-days: 14
+
   verify:
     name: Frontend and Rust verification
+    needs: resolve-dependencies
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Download resolved dependency lockfiles
+        uses: actions/download-artifact@v4
+        with:
+          name: audit-project-manager-dependency-locks-${{ github.sha }}
+          path: resolved-dependencies
+      - name: Restore verified dependency lockfiles
+        shell: pwsh
+        run: |
+          Copy-Item -LiteralPath resolved-dependencies/package-lock.json -Destination package-lock.json -Force
+          Copy-Item -LiteralPath resolved-dependencies/Cargo.lock -Destination src-tauri/Cargo.lock -Force
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -41,36 +83,16 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: windows-verify
-      - name: Verify direct frontend dependency pins
-        shell: pwsh
-        run: ./scripts/verify-npm-pins.ps1
-      - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund --fetch-retries=3 --fetch-timeout=120000
+      - name: Install frontend dependencies from verified lockfile
+        run: npm ci --no-audit --no-fund
       - name: Build frontend
         run: npm run build
       - name: Run Rust Clippy hygiene checks
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
       - name: Check Rust application
-        run: cargo check --manifest-path src-tauri/Cargo.toml
-      - name: Capture resolved dependency lockfiles
-        shell: pwsh
-        run: ./scripts/capture-resolved-lockfiles.ps1
-      - name: Verify frontend install is reproducible from captured lockfile
-        shell: pwsh
-        run: |
-          Remove-Item -LiteralPath node_modules -Recurse -Force
-          npm ci --no-audit --no-fund
-          npm run build
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - name: Upload resolved dependency lockfiles
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: audit-project-manager-dependency-locks-${{ github.sha }}
-          path: resolved-dependencies/*
-          if-no-files-found: warn
-          retention-days: 14
       - name: Print toolchain diagnostics on failure
         if: failure()
         shell: pwsh
@@ -83,7 +105,7 @@ jobs:
 
   verify-unix-security:
     name: Unix path and symlink regression tests
-    needs: verify
+    needs: resolve-dependencies
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -109,7 +131,6 @@ jobs:
           shared-key: ubuntu-security
       - name: Run Rust tests including Unix symlink cases
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-
 
   build-windows:
     name: Build Windows installers
