@@ -5,6 +5,7 @@ on:
     branches:
       - develop
       - feat/sqlite-project-foundation
+      - feat/sqlite-project-foundation
     types: [opened, synchronize, reopened]
   workflow_dispatch:
   push:
