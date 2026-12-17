@@ -373,6 +373,36 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_parent_directory_in_backup_manifest() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "备份父目录符号链接防护").unwrap();
+        fs::write(project.join("01_调阅资料/公共/nested.txt"), "project evidence").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        let backup_root = PathBuf::from(backup.path);
+        let original = backup_root.join("01_调阅资料");
+        let moved = backup_root.join("01_调阅资料-real");
+        fs::rename(&original, &moved).unwrap();
+        let external = temp.path().join("outside-directory");
+        fs::create_dir_all(external.join("公共")).unwrap();
+        fs::write(external.join("公共/nested.txt"), "outside content").unwrap();
+        symlink(&external, &original).unwrap();
+
+        let error = restore_backup(&backup_root, &restore_parent).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_to_string(external.join("公共/nested.txt")).unwrap(), "outside content");
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
     fn backup_and_restore_preserve_project_database_and_files() {
         let temp = tempfile::tempdir().unwrap();
         let project = temp.path().join("project");
