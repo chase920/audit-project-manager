@@ -303,7 +303,6 @@ mod tests {
         assert_eq!(fs::read_to_string(existing).unwrap(), "keep");
     }
 
-    #[test]
     #[cfg(unix)]
     #[test]
     fn rejects_result_attachment_when_any_parent_component_is_a_symlink() {
@@ -335,6 +334,7 @@ mod tests {
         assert!(!output.exists());
     }
 
+    #[test]
     fn rejects_a_tampered_result_attachment_and_leaves_no_archive() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("project");
