@@ -166,17 +166,17 @@ fn validate_file_signature(path: &Path, filename: &str) -> Result<(), String> {
     let bytes = &header[..count];
     let matches = match expected {
         "PDF" => bytes.starts_with(b"%PDF-"),
-        "PNG" => bytes.starts_with(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "PNG" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
         "JPEG" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
         "GIF" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
         "ZIP/Office Open XML container" => {
-            bytes.starts_with(b"PK\\x03\\x04")
-                || bytes.starts_with(b"PK\\x05\\x06")
-                || bytes.starts_with(b"PK\\x07\\x08")
+            bytes.starts_with(b"PK\x03\x04")
+                || bytes.starts_with(b"PK\x05\x06")
+                || bytes.starts_with(b"PK\x07\x08")
         }
-        "7-Zip" => bytes.starts_with(b"7z\\xbc\\xaf\\x27\\x1c"),
+        "7-Zip" => bytes.starts_with(b"7z\xbc\xaf\x27\x1c"),
         "OLE compound document" => bytes.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
-        "RTF" => bytes.starts_with(b"{\\rtf"),
+        "RTF" => bytes.starts_with(b"{\rtf"),
         "GZIP" => bytes.starts_with(&[0x1f, 0x8b]),
         _ => true,
     };
@@ -328,7 +328,7 @@ mod tests {
     fn validates_known_file_signatures_and_keeps_unknown_formats_permissive() {
         let temp = tempfile::tempdir().unwrap();
         let pdf = temp.path().join("report.pdf");
-        fs::write(&pdf, b"%PDF-1.7\\n").unwrap();
+        fs::write(&pdf, b"%PDF-1.7\n").unwrap();
         assert!(validate_file_signature(&pdf, "report.pdf").is_ok());
 
         let fake_pdf = temp.path().join("fake.pdf");
@@ -337,7 +337,7 @@ mod tests {
         assert!(error.contains("文件扩展名与实际文件签名不一致"));
 
         let office = temp.path().join("evidence.xlsx");
-        fs::write(&office, b"PK\\x03\\x04payload").unwrap();
+        fs::write(&office, b"PK\x03\x04payload").unwrap();
         assert!(validate_file_signature(&office, "evidence.xlsx").is_ok());
 
         let unknown = temp.path().join("evidence.custom");
