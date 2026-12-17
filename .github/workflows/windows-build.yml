@@ -73,9 +73,33 @@ jobs:
           cargo --version
           cargo clippy --version
 
+  verify-unix-security:
+    name: Unix path and symlink regression tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Tauri Linux build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file python3-pil libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev patchelf
+      - name: Generate the Linux compile-time icon from the Windows master icon
+        run: python3 -c "from PIL import Image; Image.open('src-tauri/icons/icon.ico').save('src-tauri/icons/icon.png')"
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies and build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: ubuntu-security
+      - name: Run Rust tests including Unix symlink cases
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+
   build-windows:
     name: Build Windows installers
-    needs: verify
+    needs: [verify, verify-unix-security]
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
