@@ -48,9 +48,7 @@ jobs:
       - name: Install Tauri Linux build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file python3-pil libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev patchelf
-      - name: Generate the Linux compile-time icon from the Windows master icon
-        run: python3 -c "from PIL import Image; Image.open('src-tauri/icons/icon.ico').save('src-tauri/icons/icon.png')"
+          sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev patchelf
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Cache Rust dependencies and build outputs
