@@ -40,8 +40,20 @@ fn validate_project_root(path: &Path) -> Result<PathBuf, String> {
         return Err("项目路径必须是绝对路径".into());
     }
     let root = path.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
-    if !root.is_dir() || !root.join(".audit/project.db").is_file() {
+    if !root.is_dir() {
         return Err("所选目录不是有效的审计项目".into());
+    }
+    let audit_dir = root.join(".audit");
+    let audit_metadata = fs::symlink_metadata(&audit_dir)
+        .map_err(|e| format!("无法读取项目元数据目录：{e}"))?;
+    if audit_metadata.file_type().is_symlink() || !audit_metadata.is_dir() {
+        return Err("项目元数据目录不能是符号链接或特殊文件".into());
+    }
+    let database = audit_dir.join("project.db");
+    let database_metadata = fs::symlink_metadata(&database)
+        .map_err(|e| format!("无法读取项目数据库：{e}"))?;
+    if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
+        return Err("项目数据库必须是项目目录内的普通文件".into());
     }
     Ok(root)
 }
@@ -534,4 +546,23 @@ mod tests {
         let error = restore_backup(Path::new(&backup.path), &backup_parent).unwrap();
         assert!(Path::new(&error.path).is_dir());
     }
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_checkpoint_or_backup_a_symlinked_metadata_directory() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let external = temp.path().join("external");
+        project_store::create_project(&external, "外部项目元数据").unwrap();
+        let linked = temp.path().join("linked-project");
+        fs::create_dir_all(&linked).unwrap();
+        symlink(external.join(".audit"), linked.join(".audit")).unwrap();
+        let backup_parent = temp.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+
+        let error = create_backup(&linked, &backup_parent).unwrap_err();
+        assert!(error.contains("项目元数据目录不能是符号链接"));
+        assert_eq!(fs::read_dir(&backup_parent).unwrap().count(), 0);
+    }
+
 }
