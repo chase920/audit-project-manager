@@ -7,18 +7,18 @@ The Windows workflow is intentionally ordered so packaging cannot run before sou
 1. Install frontend dependencies and verify direct dependency declarations use exact semantic versions.
 2. Run the TypeScript/Vite production build.
 3. Run Clippy, `cargo check`, and the complete Rust test suite.
-4. Build Windows NSIS/MSI packages only after the verification job succeeds.
-5. Run `scripts/verify-windows-artifacts.ps1` to validate installer headers, non-empty outputs, package metadata, and SHA-256 values.
-6. Capture the generated npm/Cargo lockfiles for this run.
-7. Upload the installers and machine-readable `windows-artifact-manifest.json` together.
+4. Capture the generated npm/Cargo lockfiles and their SHA-256/toolchain manifest.
+5. Upload those lockfiles as a short-lived Actions artifact.
+6. The Windows packaging job downloads the exact same lockfiles, restores them, and uses `npm ci` plus Cargo's locked resolution.
+7. Build NSIS/MSI packages, validate installer headers and metadata, then upload the installers with `windows-artifact-manifest.json`.
 
 The manifest records the application version, commit/ref, UTC creation time, installer format, relative path, byte size, file/product version resources, and SHA-256 digest. It is an integrity inventory, not a digital signature or proof of publisher identity.
 
 ## Dependency reproducibility
 
-Direct npm dependencies are pinned to exact versions and the workflow rejects range prefixes. This is not equivalent to a committed `package-lock.json`: transitive dependency resolution is not yet fully reproducible. Until the lockfile is generated with the project toolchain and reviewed, CI continues using `npm install`; do not switch to `npm ci` without committing and validating the lockfile.
+Direct npm dependencies are pinned to exact versions. The verification job resolves transitive dependencies once, then captures `package-lock.json` and `src-tauri/Cargo.lock` with SHA-256 and toolchain metadata. The Windows packaging job restores that artifact and uses `npm ci` and Cargo's existing lockfile, so verification and packaging use the same resolved dependency graph within a run.
 
-Each verification run captures the generated `package-lock.json` and `src-tauri/Cargo.lock` as a short-lived Actions artifact, including SHA-256 and toolchain metadata. This records the exact dependency resolution used by that run and supports failure reproduction, but it is not a substitute for committing reviewed lockfiles. Do not describe subsequent builds as fully locked until the lockfiles are committed and CI uses them.
+The lockfiles are currently generated per run and retained as short-lived Actions artifacts; they are not yet committed. This guarantees within-run consistency and supports reproduction of a specific run, but not identical dependency resolution across future runs. Long-term reproducibility still requires committing reviewed lockfiles and using them as the source of truth.
 
 ## Failure interpretation
 
