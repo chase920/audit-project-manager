@@ -194,3 +194,62 @@ fn backup_rejects_symlinked_project_entries_without_creating_partial_output() {
     assert!(error.contains("符号链接"));
     assert_eq!(fs::read_dir(&backup_parent).unwrap().count(), 0);
 }
+
+
+#[cfg(unix)]
+#[test]
+fn opening_project_rejects_symlinked_metadata_directory() {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = new_project(temp.path(), "symlinked-metadata");
+    let metadata = root.join(".audit");
+    let real_metadata = root.join(".audit-real");
+    fs::rename(&metadata, &real_metadata).unwrap();
+    symlink(&real_metadata, &metadata).unwrap();
+
+    let error = project_open::open_project(&root).unwrap_err();
+    assert!(error.contains("符号链接"));
+}
+
+#[cfg(unix)]
+#[test]
+fn opening_project_rejects_symlinked_database_file() {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = new_project(temp.path(), "symlinked-database");
+    let database = root.join(".audit/project.db");
+    let real_database = root.join(".audit/project.db-real");
+    fs::rename(&database, &real_database).unwrap();
+    symlink(&real_database, &database).unwrap();
+
+    let error = project_open::open_project(&root).unwrap_err();
+    assert!(error.contains("符号链接"));
+}
+
+#[test]
+fn opening_project_rejects_a_future_schema_version_without_migrating_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = new_project(temp.path(), "future-schema");
+    let database = root.join(".audit/project.db");
+    let db = Connection::open(&database).unwrap();
+    let original_version: i64 = db.query_row(
+        "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0),
+    ).unwrap();
+    db.execute(
+        "UPDATE schema_migrations SET version = 99 WHERE version = ?1",
+        [original_version],
+    ).unwrap();
+    drop(db);
+
+    let error = project_open::open_project(&root).unwrap_err();
+    assert!(error.contains("暂不支持"));
+    let db = Connection::open_with_flags(
+        &database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).unwrap();
+    let stored_version: i64 = db.query_row(
+        "SELECT MAX(version) FROM schema_migrations", [], |row| row.get(0),
+    ).unwrap();
+    assert_eq!(stored_version, 99, "opening must not rewrite a future schema");
+}
