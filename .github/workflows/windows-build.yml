@@ -38,17 +38,9 @@ jobs:
         with:
           workspaces: src-tauri -> target
           shared-key: windows-verify
-      - name: Verify direct dependency versions are exact
+      - name: Verify direct frontend dependency pins
         shell: pwsh
-        run: |
-          $package = Get-Content package.json -Raw | ConvertFrom-Json
-          foreach ($section in @("dependencies", "devDependencies")) {
-            foreach ($dependency in $package.$section.PSObject.Properties) {
-              if ($dependency.Value -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$') {
-                throw "Dependency $($dependency.Name) must use an exact semantic version; found '$($dependency.Value)'."
-              }
-            }
-          }
+        run: ./scripts/verify-npm-pins.ps1
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund --fetch-retries=3 --fetch-timeout=120000
       - name: Build frontend
@@ -92,13 +84,9 @@ jobs:
         run: npm install --no-audit --no-fund --fetch-retries=3 --fetch-timeout=120000
       - name: Build Windows installers
         run: npm run tauri -- build
-      - name: Verify installer outputs and write checksums
+      - name: Verify installer outputs and generate SHA-256 manifest
         shell: pwsh
-        run: |
-          $paths = @("src-tauri/target/release/bundle/nsis", "src-tauri/target/release/bundle/msi")
-          $files = @($paths | ForEach-Object { Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue } | Where-Object { $_.Extension -in ".exe", ".msi" })
-          if ($files.Count -eq 0) { throw "No NSIS or MSI installer was produced." }
-          $files | ForEach-Object { Get-FileHash -Algorithm SHA256 $_.FullName | Select-Object Path, Hash } | ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 installer-sha256.json
+        run: ./scripts/verify-windows-artifacts.ps1
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
@@ -106,6 +94,6 @@ jobs:
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
-            installer-sha256.json
+            windows-artifact-checksums.txt
           if-no-files-found: error
           retention-days: 14
