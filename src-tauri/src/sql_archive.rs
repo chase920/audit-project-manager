@@ -407,4 +407,24 @@ mod tests {
         assert_eq!(fs::read_to_string(original).unwrap(), "keep this file");
     }
 
+    #[test]
+    fn refuses_to_archive_a_sql_version_whose_content_hash_was_changed() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "SQL 版本哈希保护").unwrap();
+        let script = sql_scripts::save_script(
+            &root, None, "哈希校验脚本", None, None, "", "[]", "SELECT 1;", None,
+        ).unwrap();
+        let db = Connection::open(root.join(".audit/project.db")).unwrap();
+        db.execute(
+            "UPDATE sql_script_versions SET content='SELECT 2;' WHERE id=?1",
+            [&script.current_version_id.unwrap()],
+        ).unwrap();
+
+        let output = temp.path().join("tampered-version.zip");
+        let error = export_archive(&root, &output).unwrap_err();
+        assert!(error.contains("SHA-256 不一致"));
+        assert!(!output.exists());
+    }
+
 }
