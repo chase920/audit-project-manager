@@ -41,12 +41,11 @@ export default function PdfPreviewModal({
       if (disposed) return;
       loadingTask = getDocument({
         data: new Uint8Array(data),
-        isEvalSupported: false,
         enableXfa: false,
       });
       const pdf = await loadingTask.promise;
       if (disposed) {
-        await pdf.destroy();
+        await loadingTask?.destroy();
         return;
       }
       documentRef.current = pdf;
@@ -68,7 +67,7 @@ export default function PdfPreviewModal({
       disposed = true;
       renderTaskRef.current?.cancel();
       if (loadingTask) void loadingTask.destroy();
-      else void documentRef.current?.destroy();
+      else void loadingTask?.destroy();
       documentRef.current = null;
     };
   }, [projectPath, relativePath]);
