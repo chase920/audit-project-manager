@@ -8,11 +8,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use zip::write::FileOptions;
 
 fn open_db(root: &Path) -> Result<Connection, String> {
-    let path = root.join(".audit/project.db");
-    if !path.is_file() {
-        return Err("该目录不是有效的审计项目".into());
+    let metadata_dir = root.join(".audit");
+    let metadata = fs::symlink_metadata(&metadata_dir)
+        .map_err(|_| "该目录不是有效的审计项目".to_string())?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("拒绝通过符号链接或特殊文件访问项目元数据目录".into());
     }
-    let db = Connection::open(path).map_err(|e| format!("无法打开项目数据库：{e}"))?;
+
+    let path = metadata_dir.join("project.db");
+    let database_metadata = fs::symlink_metadata(&path)
+        .map_err(|_| "该目录不是有效的审计项目".to_string())?;
+    if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
+        return Err("拒绝通过符号链接或特殊文件访问项目数据库".into());
+    }
+
+    let db = Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).map_err(|e| format!("无法只读打开项目数据库：{e}"))?;
     db.pragma_update(None, "foreign_keys", "ON")
         .map_err(|e| format!("无法启用数据库约束：{e}"))?;
     Ok(db)
@@ -424,6 +437,49 @@ mod tests {
         let output = temp.path().join("tampered-version.zip");
         let error = export_archive(&root, &output).unwrap_err();
         assert!(error.contains("SHA-256 不一致"));
+        assert!(!output.exists());
+    }
+
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_read_project_database_through_a_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "SQL 数据库符号链接保护").unwrap();
+        sql_scripts::save_script(&root, None, "脚本", None, None, "", "[]", "SELECT 1;", None).unwrap();
+
+        let database = root.join(".audit/project.db");
+        let real_database = root.join(".audit/project.db-real");
+        fs::rename(&database, &real_database).unwrap();
+        symlink(&real_database, &database).unwrap();
+
+        let output = temp.path().join("database-symlink.zip");
+        let error = export_archive(&root, &output).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert!(!output.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_read_project_database_through_a_symlinked_metadata_directory() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "SQL 元数据目录符号链接保护").unwrap();
+        sql_scripts::save_script(&root, None, "脚本", None, None, "", "[]", "SELECT 1;", None).unwrap();
+
+        let metadata = root.join(".audit");
+        let real_metadata = root.join(".audit-real");
+        fs::rename(&metadata, &real_metadata).unwrap();
+        symlink(&real_metadata, &metadata).unwrap();
+
+        let output = temp.path().join("metadata-symlink.zip");
+        let error = export_archive(&root, &output).unwrap_err();
+        assert!(error.contains("符号链接"));
         assert!(!output.exists());
     }
 
