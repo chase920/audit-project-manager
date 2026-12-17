@@ -1,6 +1,8 @@
+param([string]$PackagePath = (Join-Path $PSScriptRoot "..\package.json"))
+
 $ErrorActionPreference = "Stop"
 
-$packagePath = Join-Path $PSScriptRoot "..\package.json"
+$packagePath = [System.IO.Path]::GetFullPath($PackagePath)
 $package = Get-Content -Raw -Path $packagePath | ConvertFrom-Json
 $allDependencies = @()
 if ($package.dependencies) { $allDependencies += $package.dependencies.PSObject.Properties }
