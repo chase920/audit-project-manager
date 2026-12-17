@@ -161,6 +161,18 @@
 - 遗留：必须生成并提交 package-lock.json，随后恢复 npm ci 与缓存。当前 npm install 只是恢复 CI 的临时兼容措施，不是最终依赖锁定方案。
 - 状态：VERIFY；等待修正后 workflow run。
 
+### 6.5 文档事实校准与入口整合（2026-12-17）
+- `3474485` — README 增加开发者文档入口，链接上手指南、代码地图、历史、问题库、经验手册和质量规范。
+- `0d484cb`、`49f55d8` — CI 依赖安装排错：确认仓库缺少 package-lock.json 后，暂时移除 npm cache 并将 npm ci 改为 npm install。
+- `50c95e4` — 修正 CODE_MAP，明确仓库当前没有 package-lock.json。
+- `31c3c21` — 增加 APM-007，记录缺少 npm lockfile 的可重复构建风险；将 CI 门禁状态标记为待验证。
+- `0443026` — 在经验手册记录 CI 首轮 Setup Node.js 失败和临时恢复方案。
+- `eef8bbe` — 补记本次 CI 排错与修复过程。
+- `5ad5c25` — 将 CI 门禁问题状态修正为 VERIFY，避免配置提交被误报为已验证。
+- 当前最新观察到的验证运行：Actions run `50024405308`，head `eef8bbe`，检查进行中；需以后续 Actions 最终结果更新。
+- 重要取舍：npm install 是临时恢复措施，必须补交 package-lock.json 后恢复 npm ci 和依赖缓存。
+- 状态：DONE-DOC / VERIFY（CI）。
+
 ## 7. 当前迭代基线与已知限制（2026-12-17）
 
 ### 当前分支状态
