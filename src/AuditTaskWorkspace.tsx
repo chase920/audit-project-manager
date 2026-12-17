@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
+import { save as saveFile } from "@tauri-apps/plugin-dialog";
 import { ClipboardList, Plus, Save, History, Paperclip, FileDown } from "lucide-react";
 
 type Task = { id:string; code:string; title:string; category:string; owner:string; priority:string; status:string; planned_start:string|null; planned_end:string|null; description:string; conclusion:string; created_at:string; updated_at:string; evidence_count:number };
@@ -61,7 +61,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   setDraft(task?{id:task.id,code:task.code,title:task.title,category:task.category,owner:task.owner,priority:task.priority,planned_start:task.planned_start||"",planned_end:task.planned_end||"",description:task.description,conclusion:task.conclusion}:emptyDraft());
   setEditing(true);setError("");setNotice("");
  }
- async function save(){
+ async function saveTask(){
   setBusy(true);setError("");setNotice("");
   try{
    const saved=await invoke<Task>("save_audit_task",{projectPath,id:draft.id,code:draft.code,title:draft.title,category:draft.category,owner:draft.owner,priority:draft.priority,plannedStart:draft.planned_start||null,plannedEnd:draft.planned_end||null,description:draft.description,conclusion:draft.conclusion});
@@ -88,7 +88,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   if(!projectPath||busy)return;
   setBusy(true);setError("");setNotice("");
   try{
-   const outputPath=await save({defaultPath:"审计任务清单.csv",filters:[{name:"CSV 文件",extensions:["csv"]}]});
+   const outputPath=await saveFile({defaultPath:"审计任务清单.csv",filters:[{name:"CSV 文件",extensions:["csv"]}]});
    if(!outputPath)return;
    const result=await invoke<string>("export_audit_task_register",{projectPath,outputPath});
    setNotice(result);
@@ -125,7 +125,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
    </div>
    <label style={{display:"block",marginTop:10}}>工作内容<textarea value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})} rows={3}/></label>
    <label style={{display:"block",marginTop:10}}>检查结论<textarea value={draft.conclusion} onChange={e=>setDraft({...draft,conclusion:e.target.value})} rows={3}/></label>
-   <div style={{display:"flex",gap:8,marginTop:12}}><button className="subtle-button" disabled={busy} onClick={save}><Save size={14}/>保存任务</button><button className="subtle-button" onClick={()=>setEditing(false)}>取消</button></div>
+   <div style={{display:"flex",gap:8,marginTop:12}}><button className="subtle-button" disabled={busy} onClick={saveTask}><Save size={14}/>保存任务</button><button className="subtle-button" onClick={()=>setEditing(false)}>取消</button></div>
   </div>}
   <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(0,1fr)",gap:12}}>
    <div style={{minWidth:0}}>
