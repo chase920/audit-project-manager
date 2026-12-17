@@ -1,0 +1,19 @@
+$ErrorActionPreference = "Stop"
+
+$packagePath = Join-Path $PSScriptRoot "..\package.json"
+$package = Get-Content -Raw -Path $packagePath | ConvertFrom-Json
+$allDependencies = @()
+if ($package.dependencies) { $allDependencies += $package.dependencies.PSObject.Properties }
+if ($package.devDependencies) { $allDependencies += $package.devDependencies.PSObject.Properties }
+
+if ($allDependencies.Count -eq 0) {
+    throw "package.json does not declare any direct dependencies."
+}
+
+$unpinned = @($allDependencies | Where-Object { $_.Value -match '^[\^~]' })
+if ($unpinned.Count -gt 0) {
+    $names = ($unpinned | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ", "
+    throw "Direct npm dependencies must use exact versions. Unpinned: $names"
+}
+
+Write-Host "Verified $($allDependencies.Count) exact direct npm dependency versions."
