@@ -81,7 +81,7 @@
 - [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
 - [ ] Complete DOCX / XLSX preview and remaining core modules, then freeze feature scope
 - [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
-- [ ] Resolve all CI / build blockers, including the Windows icon asset
+- [x] Add the missing Windows ICO bundle asset; remaining CI / build blockers still require a real Windows runner
 - [ ] Build Windows installer(s), verify artifacts, and test clean install / upgrade / launch
 - [ ] Windows release candidate and stable release
 
@@ -96,7 +96,7 @@
 
 ## Current validation note
 - Project creation, project opening, and the initial SQLite schema have been committed to the development branch.
-- The latest Actions run checked for this milestone is 49808446005 on windows-latest. Its verification job ended with runner_id=0 and steps=[]; the dependent Windows installer job was skipped. This is a runner allocation/startup failure signal, not a compiler or test result. No Rust tests, frontend build, Windows installer, or Windows 10 runtime validation are claimed as passed.
+- Latest Actions run checked on 2026-12-17: 49974314930 for commit 31a6955315c251c03a117a5fd48ceb0a36f36c28. The verification job ended with runner_id=0 and steps=[]; the dependent Windows installer job was skipped. A retry of the previous run showed the same runner_id=0 condition. This is a GitHub-hosted runner allocation/startup failure signal, not a compiler or test result. No Rust tests, frontend build, Windows installer, or Windows 10 runtime validation are claimed as passed. The missing src-tauri/icons/icon.ico asset has now been added, but its packaging effect remains unverified until a Windows runner executes the build.
 
 
 ## Project backup / restore
