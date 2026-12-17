@@ -20,3 +20,5 @@ The application stores SQL text and metadata only. It must not execute SQL, conn
 - Export is complete, deterministic in structure, and does not overwrite project data.
 - All negative-path tests prove no partial/corrupt export is left behind.
 - No database execution or connection capability is introduced.
+
+- Cross-platform CI includes a Linux regression lane so archive/path handling is checked alongside Windows validation.
