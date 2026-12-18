@@ -78,7 +78,7 @@
 
 ## Milestone 6 — Windows feature completion and release readiness
 - [x] Read-only PDF preview using PDF.js: project-relative path validation, symlink/traversal rejection, 50 MB limit, binary IPC, page navigation and zoom (Windows runtime validation pending)
-- [x] Bounded local read-only DOCX / XLSX preview (30 MiB source, 256 ZIP entries, 8 MiB/XML, 100k DOCX chars, 50×20 XLSX cells; 23 Rust tests; Windows runtime acceptance pending)
+- [x] Bounded local read-only DOCX / XLSX preview using Rust ZIP/OOXML parsing (30 MiB source, 256 ZIP entries, 8 MiB/XML, 100k DOCX chars, 50×20 XLSX cells; 23 focused Rust tests; Windows runtime acceptance pending)
 - [ ] OFD and 7z compatibility evaluation on Windows
 - [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
 - [ ] Complete remaining core modules, then freeze feature scope
@@ -162,3 +162,6 @@
 - PR #38 merged into `feat/sqlite-project-foundation` as `ac7a54f`. Its latest-head run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests.
 - PR #39 merged into `feat/sqlite-project-foundation` as `59d7b43`. Its pre-integration latest-code run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests; the post-PR38 combined revalidation run #576 subsequently passed all Windows frontend/Rust and Unix security checks.
 - Windows installer jobs were skipped in these PR validations by workflow design. The merges establish CI code quality, not Windows 10 physical-device acceptance or release packaging.
+
+- PR #40 merged into `feat/sqlite-project-foundation` as `99dae32`. The Windows frontend build, Clippy, cargo check, full Rust test suite, and Unix path/symlink regression suite all passed in run `50310473352`. The normal PR workflow skipped installer packaging; Windows 10 DOCX/XLSX runtime acceptance remains outstanding.
+- The older Office preview PRs #31 and #32 were closed as superseded. The current foundation now has one structured Rust ZIP/OOXML preview path; the former raw-byte frontend parser and duplicate Rust module were removed.
