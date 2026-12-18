@@ -246,10 +246,11 @@ pub fn export_archive(project_path: &Path, output_path: &Path) -> Result<String,
         let completed = archive.finish().map_err(|e| format!("完成 SQL ZIP 归档失败：{e}"))?;
         completed.sync_all().map_err(|e| format!("刷新 SQL ZIP 归档失败：{e}"))?;
         drop(completed);
-        if target.exists() {
-            return Err("归档目标在写入期间已被创建，请检查后重试".into());
-        }
-        fs::rename(&temporary, &target).map_err(|e| format!("提交 SQL ZIP 归档失败：{e}"))?;
+        // Publish atomically without replacing a destination created concurrently.
+        fs::hard_link(&temporary, &target)
+            .map_err(|e| format!("提交 SQL ZIP 归档失败（目标可能已存在）：{e}"))?;
+        fs::remove_file(&temporary)
+            .map_err(|e| format!("SQL ZIP 归档已提交，但清理临时文件失败：{e}"))?;
         Ok(())
     })();
     if result.is_err() {
