@@ -65,18 +65,17 @@ export default function App() {
   const [focus, setFocus] = useState<{ entityType: string; id: string; nonce: number } | null>(null);
   const [deepLinkInfo, setDeepLinkInfo] = useState("");
   const active = projects.find((p) => p.id === activeId);
-  const logIdsByTitle = new Map<string, string[]>();
+  const logIdByTitle = new Map<string, string>();
   dailyLogs.forEach((log) => {
     const key = log.title.trim().toLocaleLowerCase();
-    const ids = logIdsByTitle.get(key) || [];
-    ids.push(log.id);
-    logIdsByTitle.set(key, ids);
+    if (!logIdByTitle.has(key)) logIdByTitle.set(key, log.id);
   });
   const backlinkCounts = new Map<string, number>();
   dailyLogs.forEach((source) => extractWikiLinks(source.content).forEach((link) => {
-    (logIdsByTitle.get(link.trim().toLocaleLowerCase()) || []).forEach((targetId) => {
-      if (targetId !== source.id) backlinkCounts.set(targetId, (backlinkCounts.get(targetId) || 0) + 1);
-    });
+    const targetId = logIdByTitle.get(link.trim().toLocaleLowerCase());
+    if (targetId && targetId !== source.id) {
+      backlinkCounts.set(targetId, (backlinkCounts.get(targetId) || 0) + 1);
+    }
   }));
   useEffect(() => { setPreviewAsset(null); }, [active?.id]);
 
