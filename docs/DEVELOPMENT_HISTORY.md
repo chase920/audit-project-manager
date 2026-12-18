@@ -378,7 +378,17 @@
 - 新增 Rust `project_registry` 模块及 Tauri `load_project_registry` / `save_project_registry` 命令；前端最近项目列表与活动项目选择迁移到 Tauri 应用数据目录，不再依赖 localStorage。旧 localStorage 数据在 native registry 为空时一次性迁移。
 - 注册表采用版本化 JSON，限制最多 100 个项目；校验 ID/名称/路径长度、控制字符、绝对路径、重复 ID/路径、活动项目引用和 schema 版本；拒绝注册表文件/应用数据目录符号链接；保留离线项目路径。
 - 保存使用唯一临时文件、flush/sync 和同目录发布；前端串行化保存请求，避免同进程并发写入互相覆盖；损坏注册表不在启动时被自动覆盖。
-- 新增 55 个 Rust 测试场景。上一版 CI 的 Unix job 发现 3 个测试字符串在 trim 后未正确构造控制字符，已修复生产校验顺序为检查原始字段再 trim，并在 PR #26 请求全新 Windows/Unix CI。
+- 新增 55 个 Rust 测试场景。上一版 CI 的 Unix job 发现 3 个测试字符串在 trim 后未正确构造控制字符，已修复生产校验顺序为检查原始字段再 trim，并在 PR #27 请求全新 Windows/Unix CI。
 - PR #26 当前仍为 draft；最终提交 CI run `50267492602` 正在执行；上一版修复提交 run `50267313824` 的 Unix 路径/符号链接 job 已通过，Windows 前端构建已通过但 Windows Clippy/测试仍在执行。
 - Windows 10 实机验收仍未完成；本功能不能视为正式交付。
 - 状态：BACKUP-MERGED / REGISTRY-CI-PENDING / PR-27.
+
+### 7.19 / 2026-12-18：DOCX / XLSX 本地只读预览支线
+- 功能分支：`feature/office-preview-v1-2026-12-18`；PR [#28](https://github.com/chase920/audit-project-manager/pull/28)，基于 SQL 归档和备份恢复矩阵已合并后的 foundation。
+- 新增 Rust `office_preview` 模块与 Tauri `read_project_office_preview` 命令；新增前端 `OfficePreviewModal`，在项目资料列表中提供 Word/Excel 预览入口。
+- DOCX：提取正文段落和表格单元格文本，支持多个文本 run 和 XML 常见/数字实体解码。
+- XLSX：读取首个工作表、工作表名称、共享字符串、内联字符串及缓存单元格值；不计算公式。
+- 安全边界：仅允许项目内普通文件，拒绝项目/元数据/数据库/目标路径符号链接和越界路径；30 MiB 文件、256 个 ZIP 条目、单个 XML 8 MiB、DOCX 文本 100,000 字符、XLSX 50 行 × 20 列上限；不落盘解压、不执行宏、不修改文件。
+- 新增 22 个 Rust 测试，覆盖 DOCX 文本/表格/实体、XLSX 工作表关系/共享与内联字符串、路径穿越、恶意关系目标、无效 ZIP、缺失部件、超大 XML、大小限制、符号链接等。
+- PR #28 当前 draft；Actions run `50268542720` 正在执行 Windows 前端/Rust 和 Unix 路径测试，尚未取得最终结果。功能不作为已验收交付。
+- 状态：OFFICE-PREVIEW-CODED / CI-PENDING.
