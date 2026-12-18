@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import SqlWorkspace from "./SqlWorkspace";
 import AnomalyWorkspace from "./AnomalyWorkspace";
 import DeliverableWorkspace from "./DeliverableWorkspace";
@@ -14,7 +14,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, FilePlus, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, Link2, ClipboardList, Activity, HardDriveDownload } from "lucide-react";
 
 type Theme = "light" | "dark" | "graphite";
-type Project = { id: string; name: string; updated: string; path?: string };
+type Project = { id: string; name: string; updated: string; path: string };
 type ProjectRegistry = { version: number; active_project_id: string | null; projects: Project[] };
 type CreatedProject = { id: string; name: string; path: string; database_path: string };
 type AssetItem = { id: string; name: string; relative_path: string; sha256: string; size_bytes: number; version_number: number };
@@ -27,6 +27,7 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [registryReady, setRegistryReady] = useState(false);
   const [registryWritable, setRegistryWritable] = useState(false);
+  const registrySaveQueue = useRef<Promise<void>>(Promise.resolve());
   const [activeView, setActiveView] = useState<"overview" | "sql" | "anomalies" | "deliverables" | "evidence" | "tasks" | "backup" | "insights" | "catalog">("overview");
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -95,9 +96,10 @@ export default function App() {
   useEffect(() => {
     if (!registryReady || !registryWritable) return;
     const registry: ProjectRegistry = { version: 1, active_project_id: activeId, projects };
-    invoke("save_project_registry", { registry }).catch((error) => {
-      window.alert(`保存本机项目列表失败：${String(error)}`);
-    });
+    registrySaveQueue.current = registrySaveQueue.current
+      .catch(() => undefined)
+      .then(() => invoke<void>("save_project_registry", { registry }))
+      .catch((error) => { window.alert(`保存本机项目列表失败：${String(error)}`); });
   }, [projects, activeId, registryReady, registryWritable]);
   useEffect(() => {
     if (!active?.path) { setAssets([]); return; }
