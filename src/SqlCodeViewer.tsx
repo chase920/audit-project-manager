@@ -10,7 +10,6 @@ function tokenizeSql(source: string): Token[] {
     const index = match.index ?? cursor;
     if (index > cursor) tokens.push({ kind: "operator", value: source.slice(cursor, index) });
     const value = match[0];
-    const upper = value.toUpperCase();
     const kind: Token["kind"] = value.startsWith("--") || value.startsWith("/*") ? "comment"
       : value.startsWith("'") || value.startsWith('"') ? "string"
       : /^\d/.test(value) ? "number"
