@@ -253,6 +253,13 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
     if !backup_path.is_absolute() || !destination_parent.is_absolute() {
         return Err("备份和恢复路径必须是绝对路径".into());
     }
+    // Inspect the selected path before canonicalization: canonicalize follows a
+    // symlink and would otherwise erase evidence that the user selected one.
+    let backup_metadata = fs::symlink_metadata(backup_path)
+        .map_err(|e| format!("无法读取备份目录属性：{e}"))?;
+    if backup_metadata.file_type().is_symlink() || !backup_metadata.is_dir() {
+        return Err("备份根目录不能是符号链接或特殊文件".into());
+    }
     let backup = backup_path.canonicalize().map_err(|e| format!("无法访问备份目录：{e}"))?;
     if !backup.is_dir() || !backup.join(MANIFEST_NAME).is_file() {
         return Err("所选目录不是有效的审计项目备份".into());
