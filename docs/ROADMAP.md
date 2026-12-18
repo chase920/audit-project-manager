@@ -78,10 +78,10 @@
 
 ## Milestone 6 — Windows feature completion and release readiness
 - [x] Read-only PDF preview using PDF.js: project-relative path validation, symlink/traversal rejection, 50 MB limit, binary IPC, page navigation and zoom (Windows runtime validation pending)
-- [ ] DOCX / XLSX preview
+- [x] Bounded local read-only DOCX / XLSX preview (22 Rust tests; Windows and Unix CI passed; Windows 10 runtime validation pending)
 - [ ] OFD and 7z compatibility evaluation on Windows
 - [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
-- [ ] Complete DOCX / XLSX preview and remaining core modules, then freeze feature scope
+- [ ] Complete remaining core modules, then freeze feature scope
 - [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
 - [x] Add the missing Windows ICO bundle asset; remaining CI / build blockers still require a real Windows runner
 - [ ] Build Windows installer(s), verify artifacts, and test clean install / upgrade / launch
