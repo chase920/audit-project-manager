@@ -40,8 +40,20 @@ fn validate_project_root(path: &Path) -> Result<PathBuf, String> {
         return Err("项目路径必须是绝对路径".into());
     }
     let root = path.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
-    if !root.is_dir() || !root.join(".audit/project.db").is_file() {
+    if !root.is_dir() {
         return Err("所选目录不是有效的审计项目".into());
+    }
+    let audit_dir = root.join(".audit");
+    let audit_metadata = fs::symlink_metadata(&audit_dir)
+        .map_err(|e| format!("无法读取项目元数据目录：{e}"))?;
+    if audit_metadata.file_type().is_symlink() || !audit_metadata.is_dir() {
+        return Err("项目元数据目录不能是符号链接或特殊文件".into());
+    }
+    let database = audit_dir.join("project.db");
+    let database_metadata = fs::symlink_metadata(&database)
+        .map_err(|e| format!("无法读取项目数据库：{e}"))?;
+    if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
+        return Err("项目数据库必须是项目目录内的普通文件".into());
     }
     Ok(root)
 }
@@ -81,9 +93,12 @@ fn hash_file(path: &Path) -> Result<(u64, String), String> {
 }
 
 fn collect_files(root: &Path, current: &Path, output: &mut Vec<BackupFile>) -> Result<(), String> {
-    let entries = fs::read_dir(current).map_err(|e| format!("无法枚举备份目录：{e}"))?;
+    let mut entries = fs::read_dir(current)
+        .map_err(|e| format!("无法枚举备份目录：{e}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取备份目录项失败：{e}"))?;
+    entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
-        let entry = entry.map_err(|e| format!("读取备份目录项失败：{e}"))?;
         let path = entry.path();
         let kind = entry.file_type().map_err(|e| format!("读取文件类型失败：{e}"))?;
         if kind.is_symlink() {
@@ -108,12 +123,48 @@ fn collect_files(root: &Path, current: &Path, output: &mut Vec<BackupFile>) -> R
 
 fn safe_relative_path(value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
-    if path.as_os_str().is_empty() || path.is_absolute()
+    if value.contains('\\') || path.as_os_str().is_empty() || path.is_absolute()
         || path.components().any(|part| !matches!(part, Component::Normal(_)))
     {
         return Err(format!("备份清单包含不安全的相对路径：{value}"));
     }
     Ok(path.to_path_buf())
+}
+
+/// Resolve a manifest entry without following symlinks at any path component.
+/// Hashing a manifest target before this check could otherwise read outside the
+/// backup directory when an attacker replaces a listed file with a symlink.
+fn resolve_manifest_file(backup_root: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let root = backup_root.canonicalize()
+        .map_err(|e| format!("无法解析备份目录：{e}"))?;
+    let mut current = root.clone();
+    let components: Vec<_> = relative.components().collect();
+    if components.is_empty() {
+        return Err("备份清单包含空文件路径".into());
+    }
+    for (index, component) in components.iter().enumerate() {
+        let Component::Normal(part) = component else {
+            return Err("备份清单包含不安全的路径项".into());
+        };
+        current.push(part);
+        let metadata = fs::symlink_metadata(&current)
+            .map_err(|e| format!("无法读取备份文件 {}：{e}", current.display()))?;
+        if metadata.file_type().is_symlink() {
+            return Err(format!("备份文件路径包含符号链接，拒绝读取：{}", current.display()));
+        }
+        if index + 1 < components.len() && !metadata.is_dir() {
+            return Err("备份清单文件的中间路径项不是目录".into());
+        }
+        if index + 1 == components.len() && !metadata.is_file() {
+            return Err("备份清单目标必须是普通文件".into());
+        }
+    }
+    let canonical = current.canonicalize()
+        .map_err(|e| format!("无法解析备份文件路径：{e}"))?;
+    if !canonical.starts_with(&root) {
+        return Err("备份清单文件超出备份目录，拒绝读取".into());
+    }
+    Ok(canonical)
 }
 
 fn copy_tree(source: &Path, destination: &Path, skip_manifest: bool) -> Result<(), String> {
@@ -235,7 +286,7 @@ pub fn restore_backup(backup_path: &Path, destination_parent: &Path) -> Result<B
         if !expected_casefolded.insert(item.path.to_lowercase()) {
             return Err(format!("备份文件名在大小写不敏感的文件系统上冲突：{}", item.path));
         }
-        let file = backup.join(relative);
+        let file = resolve_manifest_file(&backup, &relative)?;
         let (size, hash) = hash_file(&file)?;
         if size != item.size_bytes || hash != item.sha256 {
             return Err(format!("备份文件校验失败，内容可能已损坏或被修改：{}", item.path));
@@ -287,6 +338,71 @@ mod tests {
         assert!(safe_relative_path(".audit/../../outside.txt").is_err());
         assert!(safe_relative_path("/absolute/path").is_err());
         assert!(safe_relative_path(".audit/project.db").is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_manifest_entries_replaced_with_symlinks_before_hashing() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "备份符号链接防护").unwrap();
+        let payload = project.join("outside-check.txt");
+        fs::write(&payload, "original").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        let backup_root = PathBuf::from(backup.path);
+        let listed_file = backup_root.join("outside-check.txt");
+        fs::remove_file(&listed_file).unwrap();
+        let external = temp.path().join("external-secret.txt");
+        fs::write(&external, "must not be read through manifest").unwrap();
+        symlink(&external, &listed_file).unwrap();
+
+        let error = restore_backup(&backup_root, &restore_parent).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_to_string(&external).unwrap(), "must not be read through manifest");
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn rejects_manifest_paths_with_windows_separator_traversal() {
+        assert!(safe_relative_path("..\\\\outside.txt").is_err());
+        assert!(safe_relative_path("folder\\\\..\\\\outside.txt").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_parent_directory_in_backup_manifest() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "备份父目录符号链接防护").unwrap();
+        fs::write(project.join("01_调阅资料/公共/nested.txt"), "project evidence").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        let backup_root = PathBuf::from(backup.path);
+        let original = backup_root.join("01_调阅资料");
+        let moved = backup_root.join("01_调阅资料-real");
+        fs::rename(&original, &moved).unwrap();
+        let external = temp.path().join("outside-directory");
+        fs::create_dir_all(external.join("公共")).unwrap();
+        fs::write(external.join("公共/nested.txt"), "outside content").unwrap();
+        symlink(&external, &original).unwrap();
+
+        let error = restore_backup(&backup_root, &restore_parent).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_to_string(external.join("公共/nested.txt")).unwrap(), "outside content");
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
     }
 
     #[test]
@@ -420,7 +536,10 @@ mod tests {
         let backup = create_backup(&project, &backup_parent).unwrap();
         fs::remove_file(Path::new(&backup.path).join("底稿.txt")).unwrap();
         let error = restore_backup(Path::new(&backup.path), &restore_parent).unwrap_err();
-        assert!(error.contains("无法读取备份文件"));
+        assert!(
+            error.contains("无法读取备份文件") || error.contains("文件与清单不一致"),
+            "missing backup entry should be rejected before restore: {error}"
+        );
         assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
     }
 
@@ -460,4 +579,67 @@ mod tests {
         let error = restore_backup(Path::new(&backup.path), &backup_parent).unwrap();
         assert!(Path::new(&error.path).is_dir());
     }
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_checkpoint_or_backup_a_symlinked_metadata_directory() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let external = temp.path().join("external");
+        project_store::create_project(&external, "外部项目元数据").unwrap();
+        let linked = temp.path().join("linked-project");
+        fs::create_dir_all(&linked).unwrap();
+        symlink(external.join(".audit"), linked.join(".audit")).unwrap();
+        let backup_parent = temp.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+
+        let error = create_backup(&linked, &backup_parent).unwrap_err();
+        assert!(error.contains("项目元数据目录不能是符号链接"));
+        assert_eq!(fs::read_dir(&backup_parent).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_checkpoint_a_symlinked_project_database() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let external = temp.path().join("external");
+        let created = project_store::create_project(&external, "外部数据库").unwrap();
+        let linked = temp.path().join("linked-project");
+        fs::create_dir_all(linked.join(".audit")).unwrap();
+        symlink(&created.database_path, linked.join(".audit/project.db")).unwrap();
+        let backup_parent = temp.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+
+        let error = create_backup(&linked, &backup_parent).unwrap_err();
+        assert!(error.contains("项目数据库必须是项目目录内的普通文件"));
+        assert_eq!(fs::read_dir(&backup_parent).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_a_symlinked_backup_manifest_before_deserializing_it() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let backup_parent = temp.path().join("backups");
+        let restore_parent = temp.path().join("restores");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        project_store::create_project(&project, "备份清单符号链接保护").unwrap();
+
+        let backup = create_backup(&project, &backup_parent).unwrap();
+        let backup_root = PathBuf::from(backup.path);
+        let manifest = backup_root.join(MANIFEST_NAME);
+        let external = temp.path().join("external-manifest.json");
+        fs::rename(&manifest, &external).unwrap();
+        symlink(&external, &manifest).unwrap();
+
+        let error = restore_backup(&backup_root, &restore_parent).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(fs::read_dir(&restore_parent).unwrap().count(), 0);
+    }
+
 }
