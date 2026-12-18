@@ -142,7 +142,7 @@ pub fn save(app_data_dir: &Path, registry: &ProjectRegistry) -> Result<(), Strin
         // half-written. On Windows, replace an existing destination via a
         // guarded backup/rollback sequence because rename does not replace it.
         if path.exists() {
-            let backup = path.with_file_name(format!(".{REGISTRY_FILE}.{}.bak", std::process::id()));
+            let backup = path.with_file_name(format!(".{REGISTRY_FILE}.{}.{}.bak", std::process::id(), stamp));
             if backup.exists() {
                 fs::remove_file(&backup).map_err(|error| format!("清理旧注册表备份失败：{error}"))?;
             }
