@@ -292,3 +292,55 @@
 5. 发布后补充版本号、安装包链接、SHA-256、验收环境与结果。
 6. 对历史条目只追加更正说明，不抹除曾经发生的失败。
 7. 与 `DEVELOPMENT_EXPERIENCE.md`（通用经验）、`KNOWN_ISSUES.md`（缺陷状态）、`CODE_MAP.md`（当前源码）互相链接，避免重复堆叠。
+
+
+### 7.9 / 2026-12-18：工作台导航补齐
+- 基线：feat/sqlite-project-foundation；功能提交：4af53ed51a1f26e85c3f0e65d9397aac6ab12633；工作流触发配置后续提交：b9780058f5c2caf6916967a6ce6f9e21ac87da34。
+- PR：[#11](https://github.com/chase920/audit-project-manager/pull/11)。
+- 改动：为已存在的审计任务、项目驾驶舱、备份恢复组件增加侧边栏独立入口、视图状态和标题路由。
+- 验证：Actions run 50226406262 成功；前端构建、Rust Clippy、cargo check、Unix 路径回归通过；Rust 测试 180 passed / 0 failed。Windows 安装包 job 按草稿 PR 条件跳过。
+- 未完成：Windows 10 实机导航布局和业务流程验收；集成前仍需处理基础分支与 develop 的分叉。
+- 状态：DONE-CODE / CI-PASS / DEVICE-VERIFY。
+
+### 7.10 / 2026-12-18：项目文件地图界面与筛选
+- 分支：feature/project-file-catalog-ui；PR：[#12](https://github.com/chase920/audit-project-manager/pull/12)。
+- 代码提交：1227ef0bbafa3e0530e8d4cfde7a5e6fc8c519aa；TypeScript 导入修复：01685524a6eba2eec12d98a72a8dac7a7d6caa8a；工作流配置和 UI 文案/哈希上限说明：a5ce108738443ec78d31c3d9b9ff1ceba1eea97d、e027bb572a59b7dedeb2238c4d27b9c9d99915c0。
+- 改动：新增只读项目文件目录界面，接入现有 Rust 文件目录扫描；支持文件名/路径、分类、扩展名、字节范围筛选，按需计算 SHA-256，并可导出 CSV；显示跳过符号链接、特殊文件和扫描截断提示。
+- 安全与边界：不扫描 .audit 内部文件；不跟随符号链接；文件地图不修改原始资料。单文件超过 256 MB 时哈希留空并在 UI 明确说明。
+- 首次验证：run 50226435979 因 FormEvent 作为普通值导入（TS1484）失败；修复提交 01685524a6eba2eec12d98a72a8dac7a7d6caa8a 改为 type-only import，后续 run 50245591633 成功，180 passed / 0 failed。
+- 后续验证：Actions run 50245851042（a5ce108）和 50246202141（e027bb5）均成功；最新提交 e027bb5 的前端构建、Clippy、cargo check、Unix 路径回归通过，Rust 测试 180 passed / 0 failed。
+- 未完成：树形/图形化文件地图、内容级全文索引、Windows 10 实机验证。
+- 状态：DONE-CODE / CI-PASS。
+
+### 7.11 / 2026-12-18：文件地图 CSV 原子发布与真实哈希
+- 分支：feature/catalog-export-atomicity；PR：[#13](https://github.com/chase920/audit-project-manager/pull/13)。
+- 最新提交：750352e1ddad1d8607a49aafec6d2147f05e8470。
+- 改动：移除“检查目标不存在后再 rename”的竞态发布方式；使用同目录临时文件加 hard-link 原子 no-clobber 发布，文件系统不支持时 fail closed；补充已有目标不被覆盖的回归测试。
+- 同步修复：CSV 虽有 SHA-256 列但默认未计算的问题；导出现在对 256 MB 以内文件计算真实 SHA-256，增加已知内容摘要测试。
+- 文档：docs/DEVELOPMENT_PROCESS.md 增加原子无覆盖发布规范。
+- 验证：最新 Actions run 50246186530 成功；前端构建、Rust Clippy、cargo check、Unix 路径回归通过；Rust 测试 182 passed / 0 failed。草稿 PR 的 Windows installer job 跳过。
+- 状态：DONE-CODE / CI-PASS / DEVICE-VERIFY。
+
+### 7.12 / 2026-12-18：每日检查日志 Markdown 预览
+- 分支：feature/markdown-log-preview-v2；PR：[#15](https://github.com/chase920/audit-project-manager/pull/15)。
+- 最新提交：84f06dac90fabe2a4ed025118e12c227d1303aed。
+- 改动：在每日检查日志编辑器增加编辑/预览切换；支持标题、段落、有序/无序列表、引用、围栏代码块、粗体、行内代码和 [[文档名]] 可视标记。
+- 安全边界：通过 React 节点渲染，不使用 dangerouslySetInnerHTML，不调用远程 Markdown 服务；[[文档名]] 目前仅显示标记，尚未实现解析跳转和反向链接。
+- 验证：Actions run 50246066622 成功；前端构建、Clippy、cargo check、Unix 路径回归通过；Rust 测试 180 passed / 0 failed。Windows installer job 跳过。
+- 未完成：完整 Markdown 语法、文档独立持久化、wikilink 解析、双向链接索引、Windows 10 实机验收。
+- 状态：DONE-CODE / CI-PASS / PARTIAL-FEATURE。
+
+### 7.13 / 2026-12-18：SQL 外部运行历史筛选
+- 分支：feature/sql-run-history-filters；PR：[#16](https://github.com/chase920/audit-project-manager/pull/16)。
+- 首次功能提交：913ed0bb1db93c3ab045541fa8eed83adbec62a3；筛选器样式修复：8a5fcb5350e060af228e37b0ea99b4467d59c51e。
+- 改动：在当前脚本的已加载运行记录中增加开始/结束日期、成功/失败/其他结果、平台/执行环境/摘要关键词筛选；显示筛选结果数量并支持清除筛选；选中记录随筛选结果同步。
+- 边界：只筛选本地已记录的外部执行结果，不连接数据库、不执行 SQL、不改变不可变运行记录。
+- 验证：首次提交 Actions run 50246517280 的前端构建、Clippy、cargo check 已通过，完整 Rust 测试仍在运行；样式修复提交 8a5fcb5 的 run 50246951421 正在验证。不得提前标记 CI-PASS。
+- 状态：DONE-CODE / VERIFY。
+
+### 7.14 / 2026-12-18：备份清单确定性回归补强
+- 分支：parallel/regression-fixtures；PR：[#6](https://github.com/chase920/audit-project-manager/pull/6)。
+- 最新提交：6a5045454fd224f602a6dc5c3d489cfae31ad3ab。
+- 改动：确定性测试现在连续创建同一项目快照的两份备份，比较两份 manifest 的完整文件清单，并额外断言路径按字典序排列；避免原测试只验证单份清单已排序、未真正比较重复备份结果的缺陷。
+- 验证：截至记录时，未检索到该提交对应的 PR Actions run；验证状态仍为 pending。
+- 状态：DONE-CODE / VERIFY-PENDING。
