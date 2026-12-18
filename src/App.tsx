@@ -15,6 +15,7 @@ import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Co
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; path?: string };
+type ProjectRegistry = { version: number; active_project_id: string | null; projects: Project[] };
 type CreatedProject = { id: string; name: string; path: string; database_path: string };
 type AssetItem = { id: string; name: string; relative_path: string; sha256: string; size_bytes: number; version_number: number };
 type AssetVersion = { id: string; asset_id: string; version_number: number; sha256: string; snapshot_path: string; size_bytes: number; change_note: string | null; created_at: string };
@@ -22,8 +23,10 @@ type DailyLog = { id: string; log_date: string; title: string; content: string; 
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("apm-theme") as Theme) || "light");
-  const [projects, setProjects] = useState<Project[]>(() => JSON.parse(localStorage.getItem("apm-projects") || "[]") as Project[]);
-  const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem("apm-active-project"));
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [registryReady, setRegistryReady] = useState(false);
+  const [registryWritable, setRegistryWritable] = useState(false);
   const [activeView, setActiveView] = useState<"overview" | "sql" | "anomalies" | "deliverables" | "evidence" | "tasks" | "backup" | "insights" | "catalog">("overview");
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -49,8 +52,53 @@ export default function App() {
   useEffect(() => { setPreviewAsset(null); }, [active?.id]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("apm-theme", theme); }, [theme]);
-  useEffect(() => { localStorage.setItem("apm-projects", JSON.stringify(projects)); }, [projects]);
-  useEffect(() => { if (activeId) localStorage.setItem("apm-active-project", activeId); else localStorage.removeItem("apm-active-project"); }, [activeId]);
+  useEffect(() => {
+    let cancelled = false;
+    async function restoreProjectRegistry() {
+      try {
+        const registry = await invoke<ProjectRegistry>("load_project_registry");
+        if (cancelled) return;
+        setRegistryWritable(true);
+        if (registry.projects.length > 0) {
+          setProjects(registry.projects);
+          setActiveId(registry.active_project_id);
+        } else {
+          // One-time migration from the browser-local registry used by earlier builds.
+          let legacyProjects: Project[] = [];
+          try {
+            const parsed = JSON.parse(localStorage.getItem("apm-projects") || "[]");
+            if (Array.isArray(parsed)) legacyProjects = parsed.filter((item): item is Project =>
+              !!item && typeof item.id === "string" && typeof item.name === "string"
+              && typeof item.path === "string" && item.path.length > 0,
+            );
+          } catch { legacyProjects = []; }
+          const legacyActive = localStorage.getItem("apm-active-project");
+          const migrated: ProjectRegistry = {
+            version: 1,
+            active_project_id: legacyProjects.some((item) => item.id === legacyActive) ? legacyActive : null,
+            projects: legacyProjects.slice(0, 100),
+          };
+          setProjects(migrated.projects);
+          setActiveId(migrated.active_project_id);
+         }
+      } catch (error) {
+        if (!cancelled) {
+          window.alert(`读取本机项目列表失败：${String(error)}。本次会话仍可手动打开项目。`);
+        }
+      } finally {
+        if (!cancelled) setRegistryReady(true);
+      }
+    }
+    void restoreProjectRegistry();
+    return () => { cancelled = true; };
+  }, []);
+  useEffect(() => {
+    if (!registryReady || !registryWritable) return;
+    const registry: ProjectRegistry = { version: 1, active_project_id: activeId, projects };
+    invoke("save_project_registry", { registry }).catch((error) => {
+      window.alert(`保存本机项目列表失败：${String(error)}`);
+    });
+  }, [projects, activeId, registryReady, registryWritable]);
   useEffect(() => {
     if (!active?.path) { setAssets([]); return; }
     let cancelled = false;
