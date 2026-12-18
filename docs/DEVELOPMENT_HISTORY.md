@@ -307,7 +307,8 @@
 - 代码提交：1227ef0bbafa3e0530e8d4cfde7a5e6fc8c519aa；TypeScript 导入修复：01685524a6eba2eec12d98a72a8dac7a7d6caa8a；工作流配置和 UI 文案/哈希上限说明：a5ce108738443ec78d31c3d9b9ff1ceba1eea97d、e027bb572a59b7dedeb2238c4d27b9c9d99915c0。
 - 改动：新增只读项目文件目录界面，接入现有 Rust 文件目录扫描；支持文件名/路径、分类、扩展名、字节范围筛选，按需计算 SHA-256，并可导出 CSV；显示跳过符号链接、特殊文件和扫描截断提示。
 - 安全与边界：不扫描 .audit 内部文件；不跟随符号链接；文件地图不修改原始资料。单文件超过 256 MB 时哈希留空并在 UI 明确说明。
-- 首次验证：run 50226435979 因 FormEvent 作为普通值导入（TS1484）失败；修复提交 01685524a6eba2eec12d98a72a8dac7a7d6caa8a 改为 type-only import，后续 run 50245591633 成功，180 passed / 0 failed。\n- 后续验证：Actions run 50245851042（a5ce108）和 50246202141（e027bb5）均成功；最新提交 e027bb5 的前端构建、Clippy、cargo check、Unix 路径回归通过，Rust 测试 180 passed / 0 failed。
+- 首次验证：run 50226435979 因 FormEvent 作为普通值导入（TS1484）失败；修复提交 01685524a6eba2eec12d98a72a8dac7a7d6caa8a 改为 type-only import，后续 run 50245591633 成功，180 passed / 0 failed。
+- 后续验证：Actions run 50245851042（a5ce108）和 50246202141（e027bb5）均成功；最新提交 e027bb5 的前端构建、Clippy、cargo check、Unix 路径回归通过，Rust 测试 180 passed / 0 failed。
 - 未完成：树形/图形化文件地图、内容级全文索引、Windows 10 实机验证。
 - 状态：DONE-CODE / CI-PASS（已验证提交）/ LATEST-CHECK-PENDING。
 
