@@ -217,9 +217,10 @@ fn docx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
     let mut paragraphs = Vec::new();
     let mut current = String::new();
     let mut truncated = false;
+    let mut total_chars = 0usize;
     let mut rest = xml.as_str();
     while !rest.is_empty() {
-        let text_at = rest.find("<w:t");
+        let text_at = find_opening_tag(rest, "w:t", 0);
         let paragraph_at = rest.find("</w:p>");
         match (text_at, paragraph_at) {
             (Some(text), Some(paragraph)) if paragraph < text => {
@@ -233,9 +234,12 @@ fn docx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
                 let Some(open_end) = after.find('>') else { break; };
                 let content = &after[open_end + 1..];
                 let Some(close) = content.find("</w:t>") else { break; };
-                current.push_str(&decode_xml(&content[..close]));
-                if current.chars().count() > MAX_DOCX_TEXT_CHARS {
-                    current = current.chars().take(MAX_DOCX_TEXT_CHARS).collect();
+                let decoded = decode_xml(&content[..close]);
+                let remaining = MAX_DOCX_TEXT_CHARS.saturating_sub(total_chars);
+                let accepted: String = decoded.chars().take(remaining).collect();
+                total_chars += accepted.chars().count();
+                current.push_str(&accepted);
+                if accepted.chars().count() < decoded.chars().count() || total_chars >= MAX_DOCX_TEXT_CHARS {
                     truncated = true;
                     break;
                 }
