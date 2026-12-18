@@ -16,6 +16,7 @@ mod project_backup;
 mod audit_tasks;
 mod document_preview;
 mod document_text_preview;
+mod office_preview;
 mod project_catalog;
 mod project_registry;
 
@@ -37,7 +38,7 @@ pub fn run() {
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
             get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_integrity_report, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
-            create_project_backup, restore_project_backup, read_project_pdf, read_project_document, build_project_catalog, export_project_file_catalog,
+            create_project_backup, restore_project_backup, read_project_pdf, read_project_document, read_project_office_preview, build_project_catalog, export_project_file_catalog,
             load_project_registry, save_project_registry,
             list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
@@ -404,6 +405,17 @@ fn list_audit_task_evidence(project_path: String, task_id: String) -> Result<Vec
     audit_tasks::list_evidence(std::path::Path::new(&project_path), &task_id)
 }
 
+
+#[tauri::command]
+fn read_project_office_preview(
+    project_path: String,
+    relative_path: String,
+) -> Result<office_preview::OfficePreview, String> {
+    office_preview::read_office_preview(
+        std::path::Path::new(&project_path),
+        &relative_path,
+    )
+}
 
 #[tauri::command]
 fn build_project_catalog(
