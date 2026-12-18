@@ -8,7 +8,7 @@ type Project = { id: string; name: string; updated: string };
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => loadTheme(getStorage()));
   const [projects, setProjects] = useState<Project[]>(() => loadProjects(getStorage()));
-  const [activeId, setActiveId] = useState<string | null>(() => loadActiveProjectId(getStorage(), loadProjects(getStorage())));
+  const [activeId, setActiveId] = useState<string | null>(() => loadActiveProjectId(getStorage(), projects));
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [query, setQuery] = useState("");
