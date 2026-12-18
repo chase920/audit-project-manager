@@ -6,6 +6,7 @@ import ProjectInsightsWorkspace from "./ProjectInsightsWorkspace";
 import EvidenceWorkspace from "./EvidenceWorkspace";
 import ProjectBackupWorkspace from "./ProjectBackupWorkspace";
 import AuditTaskWorkspace from "./AuditTaskWorkspace";
+import MarkdownPreview from "./MarkdownPreview";
 const PdfPreviewModal = React.lazy(() => import("./PdfPreviewModal"));
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -40,6 +41,7 @@ export default function App() {
   const [logDate, setLogDate] = useState(new Date().toISOString().slice(0, 10));
   const [logTitle, setLogTitle] = useState("");
   const [logContent, setLogContent] = useState("");
+  const [logPreview, setLogPreview] = useState(false);
   const [logBusy, setLogBusy] = useState(false);
   const [previewAsset, setPreviewAsset] = useState<AssetItem | null>(null);
   const active = projects.find((p) => p.id === activeId);
@@ -74,6 +76,7 @@ export default function App() {
     setLogDate(log?.log_date || new Date().toISOString().slice(0, 10));
     setLogTitle(log?.title || "");
     setLogContent(log?.content || "");
+    setLogPreview(false);
     setLogEditorOpen(true);
   }
 
@@ -307,7 +310,7 @@ export default function App() {
       </div>
       <footer className="statusbar"><span><i />本地工作空间</span><span>Audit Project Manager <b>0.1.0</b></span></footer>
     </main>
-    {logEditorOpen && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setLogEditorOpen(false); }}><form className="modal" onSubmit={saveLog}><div className="modal-top"><div className="modal-icon"><BookOpen size={20} /></div><button type="button" className="icon-button" onClick={() => setLogEditorOpen(false)}><X size={18} /></button></div><h2>{editingLogId ? "编辑检查日志" : "新建检查日志"}</h2><label className="field-label" htmlFor="log-date">检查日期</label><input id="log-date" type="date" value={logDate} onChange={(e) => setLogDate(e.target.value)} required /><label className="field-label path-label" htmlFor="log-title">日志标题</label><input id="log-title" value={logTitle} onChange={(e) => setLogTitle(e.target.value)} placeholder="例如：核查跨境业务数据" maxLength={120} required /><label className="field-label path-label" htmlFor="log-content">检查过程与结论</label><textarea id="log-content" value={logContent} onChange={(e) => setLogContent(e.target.value)} placeholder="记录检查事项、发现、处理情况及后续安排…" rows={7} style={{ width: "100%", resize: "vertical", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface-2)", color: "var(--text)", padding: 11, font: "inherit", fontSize: 11 }} /><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setLogEditorOpen(false)}>取消</button><button type="submit" className="primary-button" disabled={!logDate || !logTitle.trim() || logBusy}>{logBusy ? "保存中…" : "保存日志"}</button></div></form></div>}
+    {logEditorOpen && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setLogEditorOpen(false); }}><form className="modal" onSubmit={saveLog}><div className="modal-top"><div className="modal-icon"><BookOpen size={20} /></div><button type="button" className="icon-button" onClick={() => setLogEditorOpen(false)}><X size={18} /></button></div><h2>{editingLogId ? "编辑检查日志" : "新建检查日志"}</h2><label className="field-label" htmlFor="log-date">检查日期</label><input id="log-date" type="date" value={logDate} onChange={(e) => setLogDate(e.target.value)} required /><label className="field-label path-label" htmlFor="log-title">日志标题</label><input id="log-title" value={logTitle} onChange={(e) => setLogTitle(e.target.value)} placeholder="例如：核查跨境业务数据" maxLength={120} required /><div className="field-label path-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}><span>检查过程与结论（Markdown）</span><span style={{ display: "flex", gap: 6 }}><button type="button" className={logPreview ? "subtle-button" : "primary-button"} onClick={() => setLogPreview(false)}>编辑</button><button type="button" className={logPreview ? "primary-button" : "subtle-button"} onClick={() => setLogPreview(true)}>预览</button></span></div>{logPreview ? <div style={{ minHeight: 190, maxHeight: 360, overflowY: "auto", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface-2)", color: "var(--text)", padding: 14, fontSize: 12 }}><MarkdownPreview content={logContent} /></div> : <textarea id="log-content" value={logContent} onChange={(e) => setLogContent(e.target.value)} placeholder={"# 检查事项\n\n记录检查过程、发现和结论…\n\n- 已完成事项\n- 后续安排\n\n关联文档可写作 [[审计方案]]"} rows={9} style={{ width: "100%", resize: "vertical", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface-2)", color: "var(--text)", padding: 11, font: "inherit", fontSize: 11 }} />}<small style={{ display: "block", color: "var(--muted)", marginTop: 6 }}>支持标题、列表、引用、代码块、粗体、行内代码和 [[文档名]] 关联标记；文档跳转与反向链接索引将在后续迭代接入。</small><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setLogEditorOpen(false)}>取消</button><button type="submit" className="primary-button" disabled={!logDate || !logTitle.trim() || logBusy}>{logBusy ? "保存中…" : "保存日志"}</button></div></form></div>}
     {previewAsset && active?.path && <Suspense fallback={<div className="modal-backdrop"><div className="modal">正在加载 PDF 预览组件…</div></div>}><PdfPreviewModal projectPath={active.path} relativePath={previewAsset.relative_path} title={previewAsset.name} onClose={() => setPreviewAsset(null)} /></Suspense>}
     {showCreate && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowCreate(false); }}><form className="modal" onSubmit={createProject}><div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="icon-button" onClick={() => setShowCreate(false)}><X size={18} /></button></div><h2>新建审计项目</h2><p>为本次审计建立独立的工作空间。</p><label className="field-label" htmlFor="project-name">项目名称</label><input id="project-name" autoFocus value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="例如：2026 年度专项审计" maxLength={80} />
           <label className="field-label path-label" htmlFor="project-path">项目存放位置</label>
