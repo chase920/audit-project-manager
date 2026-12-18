@@ -8,8 +8,6 @@ on:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
   push:
-    branches:
-      - feat/sqlite-project-foundation
     tags:
       - "v*"
 
@@ -64,7 +62,6 @@ jobs:
   build-windows:
     name: Build Windows installers
     needs: [verify, verify-unix-security]
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - name: Checkout
