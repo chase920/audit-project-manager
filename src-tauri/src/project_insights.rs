@@ -402,12 +402,12 @@ mod tests {
         assert_eq!(stats.sql_script_count, 1);
         assert_eq!(stats.sql_run_count, 1);
         assert_eq!(stats.deliverable_count, 1);
-        let results = search(&root, "RWA", None).unwrap();
+        let results = search(&root, "RWA", None, None, None).unwrap();
         for kind in ["asset", "daily_log", "anomaly", "sql_script", "sql_run", "deliverable"] {
             assert!(results.iter().any(|r| r.entity_type == kind), "missing search category: {kind}");
         }
         assert!(results.iter().any(|r| r.entity_type == "asset" && r.id == asset.id));
-        let run_results = search(&root, "RWA", Some("sql_run")).unwrap();
+        let run_results = search(&root, "RWA", Some("sql_run"), None, None).unwrap();
         assert_eq!(run_results.len(), 1);
         assert_eq!(run_results[0].id, "run-1");
         let activity = recent_activity(&root, 50).unwrap();
@@ -426,7 +426,7 @@ mod tests {
             "INSERT INTO deliverables(id,title,status,relative_path,description) VALUES ('legacy-1','历史审计报告','draft',NULL,'尚未归档文件')",
             [],
         ).unwrap();
-        let results = search(&root, "历史审计报告", None).unwrap();
+        let results = search(&root, "历史审计报告", None, None, None).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].snippet, "");
         // Integrity inspection must remain read-only and tolerate a v1 project without v2 tables.
@@ -632,7 +632,7 @@ mod tests {
         let stats=stats(&root).unwrap();
         assert_eq!(stats.audit_task_count,1);
         assert_eq!(stats.active_task_count,1);
-        let found=search(&root,"衍生品",Some("audit_task")).unwrap();
+        let found=search(&root,"衍生品",Some("audit_task"),None,None).unwrap();
         assert_eq!(found.len(),1);
         assert_eq!(found[0].id,task.id);
         let activity=recent_activity(&root,10).unwrap();
@@ -694,9 +694,34 @@ mod tests {
     }
 
     #[test]
+    fn search_applies_validated_inclusive_date_range_to_all_entity_types() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "日期范围检索测试").unwrap();
+        let old = daily_logs::save_daily_log(&root, None, "2026-12-10", "日期范围核查旧记录", "关键词命中").unwrap();
+        let recent = daily_logs::save_daily_log(&root, None, "2026-12-18", "日期范围核查新记录", "关键词命中").unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-10 08:00:00' WHERE id=?1", params![old.id]).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-18 08:00:00' WHERE id=?1", params![recent.id]).unwrap();
+
+        let results = search(&root, "日期范围核查", Some("daily_log"), Some("2026-12-15"), Some("2026-12-20")).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].id, recent.id);
+        let unbounded = search(&root, "日期范围核查", Some("daily_log"), None, None).unwrap();
+        assert_eq!(unbounded.len(), 2);
+    }
+
+    #[test]
+    fn search_rejects_invalid_or_reversed_date_bounds() {
+        assert!(search(Path::new("/not/a/project"), "valid", None, Some("2026-02-30"), None).is_err());
+        assert!(search(Path::new("/not/a/project"), "valid", None, Some("2026/12/01"), None).is_err());
+        assert!(search(Path::new("/not/a/project"), "valid", None, Some("2026-12-20"), Some("2026-12-10")).is_err());
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
-        assert!(search(Path::new("/not/a/project"), "x", None).is_err());
-        assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
-        assert!(search(Path::new("/not/a/project"), "valid", Some("unknown")).is_err());
+        assert!(search(Path::new("/not/a/project"), "x", None, None, None).is_err());
+        assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None, None, None).is_err());
+        assert!(search(Path::new("/not/a/project"), "valid", Some("unknown"), None, None).is_err());
     }
 }
