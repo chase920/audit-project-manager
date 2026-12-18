@@ -366,3 +366,19 @@
 - 旧 PR #21 的修复提交 `df7d2c686560cee6fe7f54c522808da366b8aab5` 对应 Actions run `50265378542`：Unix 路径/符号链接 job 已通过；Windows 前端构建、Clippy、cargo check 已通过；完整 Rust 测试仍在运行。
 - 下一步：为 PR #23 获取独立的 Windows/Unix CI 结果；完成全量测试后再审查并合并，关闭被替代的 PR #21；继续其他独立支线，不把 CI 等待当作研发停止条件。
 - 状态：CODE-PORTED / VERIFY-PENDING。
+
+### 7.17 / 2026-12-18：备份恢复矩阵通过 Windows/Unix CI 并合并
+- PR [#23](https://github.com/chase920/audit-project-manager/pull/23) 已 squash 合并至 `feat/sqlite-project-foundation`，合并提交 `4fefe3cfae4453472d0d9fbd34979c1e9cf03c32`。
+- 集成 113 个备份/恢复矩阵场景、8 个跨模块回归测试、备份根目录符号链接拒绝修复；保留 SQL ZIP 归档及最新项目打开路径防护。
+- 独立 CI run `50265862881`：Windows 前端构建、Clippy、cargo check、Rust 全量测试通过；Unix 路径/符号链接测试通过。安装包 job 在此 PR 事件中跳过，不能据此声称安装包构建通过。
+- 旧 PR #21 因基线变更关闭，由 PR #23 替代。
+
+### 7.18 / 2026-12-18：本机项目注册表持久化功能开发
+- 功能分支：`feature/native-project-registry-v3-2026-12-18`；PR [#26](https://github.com/chase920/audit-project-manager/pull/26)，以 PR #23 合并后的最新 foundation 为基线。
+- 新增 Rust `project_registry` 模块及 Tauri `load_project_registry` / `save_project_registry` 命令；前端最近项目列表与活动项目选择迁移到 Tauri 应用数据目录，不再依赖 localStorage。旧 localStorage 数据在 native registry 为空时一次性迁移。
+- 注册表采用版本化 JSON，限制最多 100 个项目；校验 ID/名称/路径长度、控制字符、绝对路径、重复 ID/路径、活动项目引用和 schema 版本；拒绝注册表文件/应用数据目录符号链接；保留离线项目路径。
+- 保存使用唯一临时文件、flush/sync 和同目录发布；前端串行化保存请求，避免同进程并发写入互相覆盖；损坏注册表不在启动时被自动覆盖。
+- 新增 55 个 Rust 测试场景。上一版 CI 的 Unix job 发现 3 个测试字符串在 trim 后未正确构造控制字符，已修复生产校验顺序为检查原始字段再 trim，并在 PR #26 请求全新 Windows/Unix CI。
+- PR #26 当前仍为 draft；最新 CI run `50267313824` 正在执行，前端构建、Clippy、cargo check、Rust 测试和 Unix 符号链接测试尚待最终结论。
+- Windows 10 实机验收仍未完成；本功能不能视为正式交付。
+- 状态：BACKUP-MERGED / REGISTRY-CI-PENDING.
