@@ -13,7 +13,7 @@ const emptyDraft=():Draft=>({id:null,code:"",title:"",category:"综合核查",ow
 const statusLabels:Record<string,string>={planned:"待开展",in_progress:"进行中",blocked:"受阻",completed:"已完成",cancelled:"已取消"};
 const priorityLabels:Record<string,string>={low:"低",normal:"普通",high:"高",urgent:"紧急"};
 
-export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
+export default function AuditTaskWorkspace({projectPath,focusId}:{projectPath:string;focusId?:string}) {
  const [tasks,setTasks]=useState<Task[]>([]),[assets,setAssets]=useState<Asset[]>([]),[events,setEvents]=useState<Event[]>([]),[evidence,setEvidence]=useState<Evidence[]>([]),[stats,setStats]=useState<ProjectStats|null>(null);
  const [selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Draft>(emptyDraft()),[editing,setEditing]=useState(false),[evidenceAssetId,setEvidenceAssetId]=useState("");
  const [filter,setFilter]=useState("all"),[query,setQuery]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -35,6 +35,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
  },[projectPath,filter,query]);
  useEffect(()=>{load().catch(e=>setError(String(e)));return()=>{loadSequence.current+=1;};},[load]);
  useEffect(()=>{detailSequence.current+=1;setSelected(null);setEvents([]);setEvidence([]);setEditing(false);return()=>{detailSequence.current+=1;};},[projectPath]);
+ useEffect(()=>{if(!focusId)return;const target=tasks.find(t=>t.id===focusId);if(target)chooseTask(target);},[focusId,tasks]);
  const current=useMemo(()=>tasks.find(t=>t.id===selected)||null,[tasks,selected]);
  useEffect(()=>{
   if(selected&&!tasks.some(task=>task.id===selected)){
@@ -129,7 +130,7 @@ export default function AuditTaskWorkspace({projectPath}:{projectPath:string}) {
   </div>}
   <div style={{display:"grid",gridTemplateColumns:"minmax(0,1.1fr) minmax(0,1fr)",gap:"var(--sp-12)"}}>
    <div style={{minWidth:0}}>
-    {loading?<p style={{color:"var(--muted)",fontSize:"var(--fs-13)"}}>正在读取审计任务…</p>:tasks.length===0?<p style={{color:"var(--muted)",fontSize:"var(--fs-13)"}}>暂无任务，可新增审计任务建立计划。</p>:tasks.map(task=><button key={task.id} onClick={()=>chooseTask(task)} style={{display:"block",width:"100%",textAlign:"left",padding:"var(--sp-11)",marginBottom:"var(--sp-7)",border:"1px solid var(--border)",borderRadius:9,background:selected===task.id?"var(--surface-hover)":"transparent",color:"inherit"}}>
+    {loading?<p style={{color:"var(--muted)",fontSize:"var(--fs-13)"}}>正在读取审计任务…</p>:tasks.length===0?<p style={{color:"var(--muted)",fontSize:"var(--fs-13)"}}>暂无任务，可新增审计任务建立计划。</p>:tasks.map(task=><button key={task.id} data-task-id={task.id} onClick={()=>chooseTask(task)} style={{display:"block",width:"100%",textAlign:"left",padding:"var(--sp-11)",marginBottom:"var(--sp-7)",border:"1px solid var(--border)",borderRadius:9,background:selected===task.id?"var(--surface-hover)":"transparent",color:"inherit"}}>
      <div data-fg="8" style={{display:"flex",justifyContent:"space-between",gap:"var(--sp-8)"}}><strong>{task.code} · {task.title}</strong><span style={{fontSize:"var(--fs-11)",color:"var(--muted)",whiteSpace:"nowrap"}}>{statusLabels[task.status]}</span></div>
      <div style={{fontSize:"var(--fs-11)",color:"var(--muted)",marginTop:"var(--sp-5)"}}>{task.owner||"未分配"} · {priorityLabels[task.priority]}优先级 · {task.planned_end||"未设期限"} · {task.evidence_count}项证据</div>
     </button>)}

@@ -102,3 +102,60 @@
 /* 界面缩放（body zoom）会让 100vh 物理高度变成 scale 倍，这里用变量补偿，避免总是出现滚动条 */
 body{min-height:var(--app-viewport-h,100vh)}
 .app-shell{min-height:var(--app-viewport-h,100vh)}
+
+/* DOCX / XLSX 只读预览 */
+.docx-preview{width:min(820px,100%);background:var(--surface,#fff);border:1px solid var(--border);border-radius:10px;padding:var(--sp-24) var(--sp-28);color:var(--text);font-size:var(--fs-12);line-height:1.8;overflow-wrap:anywhere}
+.docx-preview h1{font-size:var(--fs-23);margin:0 0 var(--sp-12);line-height:1.4}
+.docx-preview h2{font-size:var(--fs-17);margin:var(--sp-18) 0 var(--sp-9);line-height:1.45}
+.docx-preview h3{font-size:var(--fs-14);margin:var(--sp-15) 0 var(--sp-7)}
+.docx-preview h4,.docx-preview h5,.docx-preview h6{font-size:var(--fs-12);margin:var(--sp-12) 0 var(--sp-6)}
+.docx-preview p{margin:0 0 var(--sp-9)}
+.docx-preview ul,.docx-preview ol{margin:0 0 var(--sp-10);padding-left:var(--sp-23)}
+.docx-preview li{margin:var(--sp-3) 0}
+.docx-preview table{border-collapse:collapse;width:100%;margin:var(--sp-10) 0 var(--sp-15);font-size:var(--fs-11)}
+.docx-preview td,.docx-preview th{border:1px solid var(--line);padding:var(--sp-6) var(--sp-9);vertical-align:top;text-align:left}
+.docx-preview th{background:var(--surface-2);font-weight:600}
+.docx-preview img{max-width:100%;height:auto}
+.docx-preview a{color:var(--accent);text-decoration:underline}
+.docx-preview blockquote{margin:var(--sp-9) 0;padding:var(--sp-6) var(--sp-12);border-left:3px solid var(--line);color:var(--muted)}
+.docx-preview > :last-child{margin-bottom:0}
+.xlsx-preview-table{border-collapse:collapse;background:var(--surface,#fff);font-size:var(--fs-11);line-height:1.6;color:var(--text)}
+.xlsx-preview-table td{border:1px solid var(--line);padding:var(--sp-5) var(--sp-9);white-space:nowrap;max-width:380px;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+.xlsx-preview-table tr:first-child td{background:var(--surface-2);font-weight:600}
+
+/* 文件地图 */
+.filemap-workspace{margin:0 0 var(--sp-22);min-width:0}
+.filemap-filter{display:flex;align-items:center;gap:var(--sp-7);flex-wrap:wrap;margin-bottom:var(--sp-11);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:var(--sp-10) var(--sp-12)}
+.no-flex-gap .filemap-filter > * + *{margin-left:var(--sp-7)}
+.filemap-filter input:not([type="checkbox"]),.filemap-filter select{height:32px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:0 var(--sp-9);font-size:var(--fs-10);min-width:0}
+.filemap-filter input[type="text"],.filemap-filter input:not([type]):first-child{flex:1;min-width:180px}
+.filemap-filter input[aria-label="按扩展名筛选"]{width:110px}
+.filemap-filter input[aria-label="最小文件大小（字节）"],.filemap-filter input[aria-label="最大文件大小（字节）"]{width:96px}
+.filemap-filter input[aria-label="结果数量上限"]{width:82px}
+.filemap-filter .primary-button{height:32px;font-size:var(--fs-10);padding:0 var(--sp-12)}
+.filemap-hash-toggle{display:inline-flex;align-items:center;gap:var(--sp-5);font-size:var(--fs-10);color:var(--muted);white-space:nowrap}
+.filemap-summary{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-14);font-size:var(--fs-10);color:var(--muted);margin:0 0 var(--sp-11);padding:var(--sp-8) var(--sp-12);background:var(--surface-2);border:1px solid var(--line);border-radius:8px}
+.no-flex-gap .filemap-summary > * + *{margin-left:var(--sp-14)}
+.filemap-summary b{color:var(--text);font-weight:600}
+.filemap-warn{color:#a56d19}
+.filemap-layout{display:grid;grid-template-columns:minmax(230px,300px) minmax(0,1fr);gap:var(--sp-11);align-items:start}
+.filemap-dirs{list-style:none;margin:0;padding:0;max-height:520px;overflow:auto}
+.filemap-dirs li{display:flex;justify-content:space-between;align-items:baseline;gap:var(--sp-9);padding:var(--sp-7) 0;border-bottom:1px solid var(--line);font-size:var(--fs-10)}
+.no-flex-gap .filemap-dirs li > * + *{margin-left:var(--sp-9)}
+.filemap-dirs li:last-child{border-bottom:0}
+.filemap-dir-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filemap-dirs small{font-size:var(--fs-9);color:var(--muted);white-space:nowrap}
+.filemap-table-wrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.filemap-table{border-collapse:collapse;width:100%;font-size:var(--fs-10)}
+.filemap-table th{position:sticky;top:0;background:var(--surface-2);text-align:left;padding:var(--sp-7) var(--sp-9);border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap;z-index:1}
+.filemap-table td{padding:var(--sp-7) var(--sp-9);border-bottom:1px solid var(--line);vertical-align:top}
+.filemap-table tr:last-child td{border-bottom:0}
+.filemap-table td:first-child{min-width:180px;max-width:340px}
+.filemap-table td:first-child b,.filemap-table td:first-child small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filemap-table td:first-child small{font-size:var(--fs-9);color:var(--muted);margin-top:var(--sp-2)}
+.filemap-table code{font-size:var(--fs-9);color:var(--muted);white-space:nowrap}
+.filemap-num{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)}
+.filemap-tag{display:inline-block;padding:var(--sp-2) var(--sp-7);border-radius:5px;background:var(--surface-2);color:var(--muted);font-size:var(--fs-9);white-space:nowrap}
+@media(max-width:900px){.filemap-layout{grid-template-columns:1fr}}
+.insights-result-link{cursor:pointer;border-radius:6px}
+.insights-result-link:hover{background:var(--surface-2)}

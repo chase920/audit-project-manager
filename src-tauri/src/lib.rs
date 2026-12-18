@@ -14,6 +14,7 @@ mod evidence_links;
 mod project_backup;
 mod audit_tasks;
 mod document_preview;
+mod document_text_preview;
 mod project_catalog;
 
 pub fn run() {
@@ -28,8 +29,8 @@ pub fn run() {
             list_sql_run_amendments, export_sql_bundle,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
-            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
-            create_project_backup, restore_project_backup, read_project_pdf, build_project_catalog, export_project_file_catalog,
+            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_integrity_report, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
+            create_project_backup, restore_project_backup, read_project_pdf, read_project_document, build_project_catalog, export_project_file_catalog,
             list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
         ])
@@ -249,6 +250,11 @@ fn export_project_summary(project_path: String, output_path: String) -> Result<S
 }
 
 #[tauri::command]
+fn export_integrity_report(project_path: String, output_path: String) -> Result<String, String> {
+    project_reports::export_integrity_report(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
+}
+
+#[tauri::command]
 fn export_evidence_register(project_path: String, output_path: String) -> Result<String, String> {
     project_reports::export_evidence_register(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
 }
@@ -290,6 +296,20 @@ type PdfPayload = tauri::ipc::Response;
 #[tauri::command]
 fn read_project_pdf(project_path: String, relative_path: String) -> Result<PdfPayload, String> {
     document_preview::read_pdf(
+        std::path::Path::new(&project_path),
+        &relative_path,
+    )
+}
+
+#[cfg(feature = "uos20")]
+type DocumentPayload = String;
+
+#[cfg(not(feature = "uos20"))]
+type DocumentPayload = tauri::ipc::Response;
+
+#[tauri::command]
+fn read_project_document(project_path: String, relative_path: String) -> Result<DocumentPayload, String> {
+    document_text_preview::read_document(
         std::path::Path::new(&project_path),
         &relative_path,
     )

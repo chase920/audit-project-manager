@@ -28,7 +28,7 @@ const emptyStats: Stats = {
   overdue_task_count: 0, due_soon_task_count: 0, unassigned_task_count: 0, tasks_without_evidence_count: 0,
 };
 
-export default function ProjectInsightsWorkspace({ projectPath }: { projectPath: string }) {
+export default function ProjectInsightsWorkspace({ projectPath, onOpenResult }: { projectPath: string; onOpenResult?: (entityType: string, id: string) => void }) {
   const [stats, setStats] = useState<Stats>(emptyStats);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -145,6 +145,22 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
     }
   }
 
+  async function exportIntegrityReport() {
+    if (!integrity || exporting || !projectPath) return;
+    setExporting(true);
+    setExportMessage("");
+    setError("");
+    try {
+      const outputPath = await save({ defaultPath: "项目完整性检查报告.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
+      if (!outputPath) return;
+      setExportMessage(await invoke<string>("export_integrity_report", { projectPath, outputPath }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const cards = [
     { label: "项目资料", value: stats.asset_count, icon: FolderOpen },
     { label: "检查日志", value: stats.daily_log_count, icon: BookOpen },
@@ -198,7 +214,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
         </form>
         {searchError && <p className="insights-error">{searchError}</p>}
         {results.length > 0 ? <div className="insights-results">{results.map(item =>
-          <article className="insights-result" key={item.entity_type + item.id}>
+          <article className="insights-result insights-result-link" key={item.entity_type + item.id} role={onOpenResult ? "button" : undefined} tabIndex={onOpenResult ? 0 : undefined} title={onOpenResult ? "点击打开对应模块" : undefined} onClick={() => onOpenResult?.(item.entity_type, item.id)} onKeyDown={(event) => { if (onOpenResult && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onOpenResult(item.entity_type, item.id); } }}>
             <div><span>{item.entity_label}</span><b>{item.title}</b><small>{item.snippet || "暂无摘要"}</small></div>
             <time>{item.updated_at}</time>
           </article>
@@ -209,6 +225,7 @@ export default function ProjectInsightsWorkspace({ projectPath }: { projectPath:
         <div className="insights-panel-heading"><div><Database size={16} /><h3>项目完整性检查</h3></div><span>只读检查，不修改项目数据</span></div>
         <p className="insights-check-desc">检查 SQLite 数据库、资料、成果、历史快照、SQL 脚本及运行结果附件的 SHA-256 完整性，以及证据关联是否指向有效记录。</p>
         <button className="outline-button" onClick={() => void runIntegrityCheck()} disabled={checking}><ShieldCheck size={14} />{checking ? "正在检查…" : "立即执行完整性检查"}</button>
+        {integrity && <button className="outline-button" onClick={() => void exportIntegrityReport()} disabled={exporting}><FileText size={14} />导出完整性报告</button>}
         {integrity && <div className="integrity-result">
           <div className="integrity-summary"><b>{integrity.database_status === "ok" && integrity.issues.length === 0 ? "检查通过" : "发现需要关注的项目"}</b><small>检查时间标识：{integrity.checked_at}</small></div>
           <div className="integrity-metrics"><span>数据库：{integrity.database_status}</span><span>缺失资料：{integrity.missing_asset_count}</span><span>缺失成果：{integrity.missing_deliverable_count}</span><span>缺失资料快照：{integrity.missing_asset_snapshot_count}</span><span>缺失成果快照：{integrity.missing_deliverable_snapshot_count}</span><span>缺失 SQL 附件：{integrity.missing_sql_artifact_count}</span><span>资料哈希异常：{integrity.asset_hash_mismatch_count}</span><span>成果哈希异常：{integrity.deliverable_hash_mismatch_count}</span><span>资料快照异常：{integrity.asset_snapshot_hash_mismatch_count}</span><span>成果快照异常：{integrity.deliverable_snapshot_hash_mismatch_count}</span><span>SQL 脚本哈希异常：{integrity.sql_script_hash_mismatch_count}</span><span>SQL 结果附件异常：{integrity.sql_artifact_hash_mismatch_count}</span><span>外键违规：{integrity.foreign_key_violation_count}</span><span>异常关联：{integrity.orphan_link_count}</span></div>
