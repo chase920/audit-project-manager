@@ -30,11 +30,13 @@ pub fn import_asset(
         _ => return Err("资料类别仅支持 public 或 specialized".into()),
     };
 
+    let project_metadata = fs::symlink_metadata(project_path)
+        .map_err(|e| format!("无法检查项目目录：{e}"))?;
+    if project_metadata.file_type().is_symlink() || !project_metadata.is_dir() {
+        return Err("项目路径必须是普通目录，不能是符号链接或特殊文件".into());
+    }
     let project_root = project_path.canonicalize()
         .map_err(|e| format!("无法访问项目目录：{e}"))?;
-    if !project_root.is_dir() {
-        return Err("项目路径不是文件夹".into());
-    }
     let source = source_path.canonicalize()
         .map_err(|e| format!("无法访问待导入文件：{e}"))?;
     if !source.is_file() {
@@ -395,6 +397,51 @@ mod tests {
         let unknown = temp.path().join("evidence.custom");
         fs::write(&unknown, b"arbitrary bytes").unwrap();
         assert!(validate_file_signature(&unknown, "evidence.custom").is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_root_before_import() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let project_root = temp.path().join("real-project");
+        let alias = temp.path().join("project-alias");
+        let source = temp.path().join("evidence.txt");
+        fs::write(&source, b"evidence").unwrap();
+        project_store::create_project(&project_root, "项目根目录符号链接测试").unwrap();
+        symlink(&project_root, &alias).unwrap();
+
+        let error = import_asset(&alias, &source, "public", None).unwrap_err();
+        assert!(error.contains("符号链接"));
+        assert_eq!(
+            fs::read_dir(project_root.join("01_调阅资料/公共")).unwrap().count(),
+            0,
+        );
+    }
+
+    #[test]
+    fn database_transaction_failure_removes_published_asset_and_snapshot_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let project_root = temp.path().join("project");
+        let source = temp.path().join("evidence.txt");
+        fs::write(&source, b"evidence that must not be partially imported").unwrap();
+        project_store::create_project(&project_root, "事务回滚清理测试").unwrap();
+
+        let database = project_root.join(".audit/project.db");
+        fs::remove_file(&database).unwrap();
+        drop(Connection::open(&database).unwrap());
+
+        let error = import_asset(&project_root, &source, "public", None).unwrap_err();
+        assert!(error.contains("无法登记资料信息"));
+
+        let public_directory = project_root.join("01_调阅资料/公共");
+        assert_eq!(fs::read_dir(public_directory).unwrap().count(), 0);
+
+        let versions_root = project_root.join(".audit/versions/assets");
+        for asset_directory in fs::read_dir(versions_root).unwrap() {
+            let asset_directory = asset_directory.unwrap();
+            assert_eq!(fs::read_dir(asset_directory.path()).unwrap().count(), 0);
+        }
     }
 
     #[cfg(unix)]
