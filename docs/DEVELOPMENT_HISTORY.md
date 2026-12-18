@@ -385,11 +385,11 @@
 - 状态：BACKUP-MERGED / REGISTRY-CI-PENDING / PR-29.
 
 ### 7.19 / 2026-12-18：DOCX / XLSX 本地只读预览支线
-- 功能分支：`feature/office-preview-v2-2026-12-18`；PR [#30](https://github.com/chase920/audit-project-manager/pull/30)，基于 SQL 归档和备份恢复矩阵已合并后的 foundation。
+- 功能分支：`feature/office-preview-v3-2026-12-18`；PR [#31](https://github.com/chase920/audit-project-manager/pull/31)，基于 SQL 归档和备份恢复矩阵已合并后的 foundation。
 - 新增 Rust `office_preview` 模块与 Tauri `read_project_office_preview` 命令；新增前端 `OfficePreviewModal`，在项目资料列表中提供 Word/Excel 预览入口。
 - DOCX：提取正文段落和表格单元格文本，支持多个文本 run 和 XML 常见/数字实体解码。
 - XLSX：读取首个工作表、工作表名称、共享字符串、内联字符串及缓存单元格值；不计算公式。
 - 安全边界：仅允许项目内普通文件，拒绝项目/元数据/数据库/目标路径符号链接和越界路径；30 MiB 文件、256 个 ZIP 条目、单个 XML 8 MiB、DOCX 文本 100,000 字符、XLSX 50 行 × 20 列上限；不落盘解压、不执行宏、不修改文件。
 - 新增 22 个 Rust 测试，覆盖 DOCX 文本/表格/实体、XLSX 工作表关系/共享与内联字符串、路径穿越、恶意关系目标、无效 ZIP、缺失部件、超大 XML、大小限制、符号链接等。
-- PR #28 首轮 Unix 测试发现缺少 TempDir 导入，已修正并由 PR #30 替代。PR #30 当前 draft；Actions run `50268822089` 正在执行 Windows 前端/Rust 和 Unix 路径测试，尚未取得最终结果。功能不作为已验收交付。
-- 状态：OFFICE-PREVIEW-CODED / CI-PENDING / PR-30.
+- PR #28 首轮 Unix 测试发现缺少 TempDir 导入；PR #30 修正后，Unix 测试又发现列截断提前结束整个 XLSX 工作表的问题，现已修复并由 PR #31 替代。PR #31 当前 draft；Actions run `50269130973` 正在执行 Windows 前端/Rust 和 Unix 路径测试，尚未取得最终结果。功能不作为已验收交付。
+- 状态：OFFICE-PREVIEW-CODED / CI-PENDING / PR-31.
