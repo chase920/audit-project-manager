@@ -45,13 +45,6 @@
 - 建议：先定义 ESLint 规则和关键用户行为测试范围，再选择 Vitest/Testing Library；避免只为增加工具数量而引入依赖。
 - 验收：新建项目、名称校验、项目切换、搜索过滤、主题持久化等关键行为有稳定断言。
 
-### APM-006：localStorage 读入缺少健壮性恢复
-- 状态：OPEN（当前原型的健壮性问题）
-- 位置：`src/App.tsx`
-- 现象：初始 state 直接 JSON.parse localStorage 值；若内容损坏，组件初始化可能抛出异常；theme 值也直接断言为 Theme。
-- 影响：本地缓存损坏或被手工修改可能导致启动失败/无效主题。
-- 建议：短期加安全解析、schema 校验和默认恢复；业务持久化落地后迁移到 SQLite，不把 localStorage 变成第二套权威数据源。
-- 回归：无键、空值、非法 JSON、错误字段类型、未知主题值、异常 active project ID。
 
 ### APM-006：localStorage 读入缺少健壮性恢复
 - 状态：IN PROGRESS（本支线增加安全读取、损坏数据隔离和自动化测试；待 PR CI 验证）
