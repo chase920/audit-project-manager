@@ -509,4 +509,9 @@ mod tests {
         assert_eq!(load(&dir).unwrap(), value);
     }
 
+    #[test] fn recognizes_posix_rooted_paths_on_all_build_hosts() {
+        assert!(is_absolute_path("/var/lib/audit-project"));
+        assert!(is_absolute_path("/审计项目/天津分部"));
+    }
+
 }
