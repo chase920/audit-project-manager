@@ -78,7 +78,7 @@
 
 ## Milestone 6 — Windows feature completion and release readiness
 - [x] Read-only PDF preview using PDF.js: project-relative path validation, symlink/traversal rejection, 50 MB limit, binary IPC, page navigation and zoom (Windows runtime validation pending)
-- [x] Bounded local read-only DOCX / XLSX preview (DOCX text paragraphs; XLSX first worksheet, cached values, first 50 rows × 20 columns; full Office layout, formula recalculation, charts and macros are not executed/rendered)
+- [ ] Bounded local read-only DOCX / XLSX preview implemented in `feature/office-preview-v1-2026-12-18` (22 tests added; awaiting Windows/Unix CI before marking complete)
 - [ ] OFD and 7z compatibility evaluation on Windows
 - [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
 - [ ] Complete DOCX / XLSX preview and remaining core modules, then freeze feature scope
