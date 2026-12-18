@@ -310,7 +310,7 @@
 - 首次验证：run 50226435979 因 FormEvent 作为普通值导入（TS1484）失败；修复提交 01685524a6eba2eec12d98a72a8dac7a7d6caa8a 改为 type-only import，后续 run 50245591633 成功，180 passed / 0 failed。
 - 后续验证：Actions run 50245851042（a5ce108）和 50246202141（e027bb5）均成功；最新提交 e027bb5 的前端构建、Clippy、cargo check、Unix 路径回归通过，Rust 测试 180 passed / 0 failed。
 - 未完成：树形/图形化文件地图、内容级全文索引、Windows 10 实机验证。
-- 状态：DONE-CODE / CI-PASS（已验证提交）/ LATEST-CHECK-PENDING。
+- 状态：DONE-CODE / CI-PASS。
 
 ### 7.11 / 2026-12-18：文件地图 CSV 原子发布与真实哈希
 - 分支：feature/catalog-export-atomicity；PR：[#13](https://github.com/chase920/audit-project-manager/pull/13)。
