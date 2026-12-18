@@ -329,6 +329,20 @@ fn csv_field(value: &str) -> String {
     format!("\"{}\"", neutralized.replace('"', "\"\""))
 }
 
+fn publish_catalog_file_no_clobber(temporary: &Path, target: &Path) -> Result<(), String> {
+    fs::hard_link(temporary, target).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            "导出目标在写入期间已被创建".to_string()
+        } else {
+            format!("无法安全发布目录清单（需要同一文件系统支持硬链接）：{error}")
+        }
+    })?;
+    // The target is now atomically visible and cannot have replaced an existing path.
+    // A cleanup failure must not be reported as a failed export after publication.
+    let _ = fs::remove_file(temporary);
+    Ok(())
+}
+
 pub fn export_catalog_csv(project_path: &Path, output_path: &Path) -> Result<usize, String> {
     if !output_path.is_absolute() {
         return Err("目录清单导出路径必须是绝对路径".into());
@@ -352,7 +366,7 @@ pub fn export_catalog_csv(project_path: &Path, output_path: &Path) -> Result<usi
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("检查导出目标失败：{error}")),
     }
-    let report = build_catalog(&root, CatalogFilter::default())?;
+    let report = build_catalog(&root, CatalogFilter { include_hash: true, ..CatalogFilter::default() })?;
     let mut csv = String::from("文件名,相对路径,扩展名,分类,字节数,修改时间(Unix毫秒),目录深度,SHA-256\n");
     for entry in &report.entries {
         let modified = entry.modified_unix_ms.map(|value| value.to_string()).unwrap_or_default();
@@ -373,8 +387,7 @@ pub fn export_catalog_csv(project_path: &Path, output_path: &Path) -> Result<usi
         file.write_all(csv.as_bytes()).map_err(|error| format!("写入目录清单失败：{error}"))?;
         file.sync_all().map_err(|error| format!("刷新目录清单失败：{error}"))?;
         drop(file);
-        if target.exists() { return Err("导出目标在写入期间已被创建".into()); }
-        fs::rename(&temporary, &target).map_err(|error| format!("提交目录清单失败：{error}"))?;
+        publish_catalog_file_no_clobber(&temporary, &target)?;
         Ok(report.entries.len())
     })();
     if result.is_err() { let _ = fs::remove_file(&temporary); }
@@ -784,6 +797,21 @@ mod tests {
     }
 
     #[test]
+    fn csv_export_includes_sha256_for_files_within_hash_limit() {
+        let (temp, root) = fixture();
+        put(&root, "evidence.txt", b"known content");
+        let output = temp.path().join("hashes.csv");
+
+        export_catalog_csv(&root, &output).unwrap();
+
+        let csv = fs::read_to_string(output).unwrap();
+        let expected = format!("\"{}\"",
+            Sha256::digest(b"known content").iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        );
+        assert!(csv.contains(&expected));
+    }
+
+    #[test]
     fn csv_export_contains_header_and_rows() {
         let (temp, root) = fixture();
         put(&root, "a.txt", b"abc");
@@ -829,6 +857,21 @@ mod tests {
     fn csv_export_rejects_target_inside_project() {
         let (_temp, root) = fixture();
         assert!(export_catalog_csv(&root, &root.join("catalog.csv")).unwrap_err().contains("之外"));
+    }
+
+    #[test]
+    fn atomic_catalog_publish_refuses_to_replace_existing_target() {
+        let temp = tempfile::tempdir().unwrap();
+        let staged = temp.path().join("staged.tmp");
+        let target = temp.path().join("result.csv");
+        fs::write(&staged, "new content").unwrap();
+        fs::write(&target, "keep original").unwrap();
+
+        let error = publish_catalog_file_no_clobber(&staged, &target).unwrap_err();
+
+        assert!(error.contains("已被创建"));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "keep original");
+        assert_eq!(fs::read_to_string(&staged).unwrap(), "new content");
     }
 
     #[test]

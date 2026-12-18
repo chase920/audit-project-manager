@@ -26,3 +26,12 @@ The last observed Windows Actions run completed the frontend build but failed du
 
 ## SQL boundary
 The application stores SQL scripts, immutable script versions, user-entered external run records, result summaries, and imported result files. It does not connect to databases, execute SQL, store production credentials, or automate browser workflows.
+
+
+## Atomic no-overwrite file publication
+
+- Exported files must not be published with a check-then-rename sequence: another process can create the destination between the existence check and rename, and rename may replace it on some platforms.
+- Stage the complete output in a uniquely created temporary file in the destination directory, flush it, then publish with an atomic no-clobber primitive such as a same-filesystem hard link.
+- If the filesystem does not support the required no-clobber primitive, fail closed and explain the limitation. Do not fall back to a potentially overwriting rename.
+- Add a regression test that attempts publication when the destination already exists and verifies the original bytes remain unchanged.
+- After successful publication, temporary-file cleanup failure must not be reported as if publication failed; otherwise the caller may retry and create confusing duplicate output.
