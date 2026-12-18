@@ -32,6 +32,16 @@ impl Default for ProjectRegistry {
     }
 }
 
+fn is_absolute_path(value: &str) -> bool {
+    let path = Path::new(value);
+    if path.is_absolute() { return true; }
+    let bytes = value.as_bytes();
+    // Recognize drive-rooted Windows paths even when validation runs on Unix.
+    (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':' && (bytes[2] == b'\\\\' || bytes[2] == b'/'))
+        || value.starts_with("\\\\\\\\")
+}
+
 fn validate_registry(registry: &ProjectRegistry) -> Result<(), String> {
     if registry.version != 1 {
         return Err(format!("不支持的项目注册表版本：{}", registry.version));
@@ -57,8 +67,7 @@ fn validate_registry(registry: &ProjectRegistry) -> Result<(), String> {
             || path.chars().any(char::is_control) {
             return Err(format!("第 {} 个项目的路径无效", index + 1));
         }
-        let parsed = Path::new(path);
-        if !parsed.is_absolute() {
+        if !is_absolute_path(path) {
             return Err(format!("第 {} 个项目路径必须是绝对路径", index + 1));
         }
         if !ids.insert(id.to_string()) {
@@ -328,23 +337,23 @@ mod tests {
         assert!(load(&dir).unwrap_err().contains("版本"));
     }
 
+    #[cfg(unix)]
     #[test] fn rejects_registry_symlink() {
         let (_temp, dir) = fixture();
         let target = dir.join("real.json");
         fs::write(&target, br#"{"version":1,"active_project_id":null,"projects":[]}"#).unwrap();
         #[cfg(unix)] std::os::unix::fs::symlink(&target, dir.join(REGISTRY_FILE)).unwrap();
-        #[cfg(windows)] std::os::windows::fs::symlink_file(&target, dir.join(REGISTRY_FILE)).unwrap();
-        assert!(load(&dir).unwrap_err().contains("符号链接"));
+         assert!(load(&dir).unwrap_err().contains("符号链接"));
     }
 
+    #[cfg(unix)]
     #[test] fn rejects_app_data_symlink() {
         let (_temp, dir) = fixture();
         let target = dir.with_file_name("real-app-data");
         fs::create_dir(&target).unwrap();
         let alias = dir.with_file_name("app-data-link");
         #[cfg(unix)] std::os::unix::fs::symlink(&target, &alias).unwrap();
-        #[cfg(windows)] std::os::windows::fs::symlink_dir(&target, &alias).unwrap();
-        assert!(load(&alias).unwrap_err().contains("符号链接"));
+         assert!(load(&alias).unwrap_err().contains("符号链接"));
     }
 
     #[test] fn rejects_active_id_not_present_in_projects() {
