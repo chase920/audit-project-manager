@@ -28,6 +28,6 @@ export default function SqlCodeViewer({ content }: { content: string }) {
   return <pre className="sql-code sql-code-highlight" aria-label="SQL 语法高亮预览"><code>
     {tokens.map((token, index) => token.kind === "operator"
       ? <span key={index}>{token.value}</span>
-      : <span key={index} className={\`sql-token-\${token.kind}\`}>{token.value}</span>)}
+      : <span key={index} className={"sql-token-" + token.kind}>{token.value}</span>)}
   </code></pre>;
 }
