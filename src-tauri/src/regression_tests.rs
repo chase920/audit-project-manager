@@ -22,7 +22,7 @@ fn schema_upgrade_is_idempotent_and_preserves_existing_module_data() {
 
     let evidence_source = temp.path().join("source-evidence.txt");
     fs::write(&evidence_source, "原始证据内容").unwrap();
-    let asset = asset_import::import_asset(&root, &evidence_source, "specialized", None).unwrap();
+    let _asset = asset_import::import_asset(&root, &evidence_source, "specialized", None).unwrap();
 
     let script = sql_scripts::save_script(
         &root, None, "迁移前 SQL", Some("核查"), Some("Oracle"),
