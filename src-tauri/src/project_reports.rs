@@ -121,6 +121,36 @@ pub fn export_summary(project: &Path, output: &Path) -> Result<String, String> {
     Ok(format!("已导出项目汇总报告（{} 字节）", report.len()))
 }
 
+pub fn export_integrity_report(project: &Path, output: &Path) -> Result<String, String> {
+    let (root, _db) = open_db(project)?;
+    validate_output(&root, output, "md")?;
+    let integrity = project_insights::integrity(project)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let passed = integrity.database_status == "ok" && integrity.issues.is_empty();
+    let mut report = String::new();
+    report.push_str("# 项目完整性检查报告\n\n");
+    report.push_str(&format!("- 生成时间（Unix 时间戳）：{}\n- 检查时间标识：{}\n- 检查结论：{}\n\n",
+        now, markdown_inline(&integrity.checked_at), if passed { "检查通过" } else { "发现需要关注的项目" }));
+    report.push_str("## 检查指标\n\n| 指标 | 数量 |\n|---|---:|\n");
+    report.push_str(&format!("| SQLite 数据库状态 | {} |\n| 缺失资料文件 | {} |\n| 缺失成果文件 | {} |\n| 缺失资料历史快照 | {} |\n| 缺失成果历史快照 | {} |\n| 缺失 SQL 运行结果附件 | {} |\n| 资料 SHA-256 不匹配 | {} |\n| 成果 SHA-256 不匹配 | {} |\n| 资料历史快照 SHA-256 不匹配 | {} |\n| 成果历史快照 SHA-256 不匹配 | {} |\n| SQL 脚本版本哈希不匹配 | {} |\n| SQL 运行结果附件哈希不匹配 | {} |\n| SQLite 外键违规 | {} |\n| 悬空证据关联 | {} |\n",
+        markdown_inline(&integrity.database_status), integrity.missing_asset_count, integrity.missing_deliverable_count,
+        integrity.missing_asset_snapshot_count, integrity.missing_deliverable_snapshot_count, integrity.missing_sql_artifact_count,
+        integrity.asset_hash_mismatch_count, integrity.deliverable_hash_mismatch_count, integrity.asset_snapshot_hash_mismatch_count,
+        integrity.deliverable_snapshot_hash_mismatch_count, integrity.sql_script_hash_mismatch_count,
+        integrity.sql_artifact_hash_mismatch_count, integrity.foreign_key_violation_count, integrity.orphan_link_count));
+    report.push_str("\n## 问题清单\n\n");
+    if integrity.issues.is_empty() {
+        report.push_str("未发现数据库、文件路径、资料/成果快照、SQL 附件、内容哈希、数据库外键或证据关联异常。\n");
+    } else {
+        for (index, issue) in integrity.issues.iter().enumerate() {
+            report.push_str(&format!("{}. {}\n", index + 1, markdown_inline(issue)));
+        }
+    }
+    report.push_str("\n---\n本报告由审计项目管理器在本机生成；完整性检查为只读检查，不会自动修复或修改项目证据。\n");
+    write_export(output, &report)?;
+    Ok(format!("已导出项目完整性检查报告（{} 字节）", report.len()))
+}
+
 pub fn export_evidence_register(project: &Path, output: &Path) -> Result<String, String> {
     crate::audit_tasks::ensure_schema(project)?;
     let _ = crate::deliverables::list(project)?;
@@ -336,6 +366,31 @@ mod tests {
         assert!(csv.contains("'@负责人"));
         assert!(csv.contains("已形成检查结论"));
         assert!(csv.lines().nth(1).unwrap().contains(",1,"));
+    }
+
+    #[test]
+    fn exports_integrity_report_markdown_for_clean_project() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("project");
+        project_store::create_project(&root,"完整性报告测试").unwrap();
+        let output=temp.path().join("integrity.md");
+        let message=export_integrity_report(&root,&output).unwrap();
+        let md=fs::read_to_string(output).unwrap();
+        assert!(message.contains("完整性检查报告"));
+        assert!(md.starts_with("# 项目完整性检查报告"));
+        assert!(md.contains("检查结论：检查通过"));
+        assert!(md.contains("| SQLite 数据库状态 | ok |"));
+        assert!(md.contains("未发现数据库、文件路径"));
+    }
+
+    #[test]
+    fn integrity_report_rejects_unsafe_destinations_and_extension() {
+        let temp=tempfile::tempdir().unwrap();
+        let root=temp.path().join("project");
+        project_store::create_project(&root,"完整性报告路径测试").unwrap();
+        assert!(export_integrity_report(&root,Path::new("relative.md")).is_err());
+        assert!(export_integrity_report(&root,&root.join(".audit").join("integrity.md")).is_err());
+        assert!(export_integrity_report(&root,&temp.path().join("integrity.txt")).is_err());
     }
 
     #[test]
