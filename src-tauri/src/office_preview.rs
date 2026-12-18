@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use zip::ZipArchive;
 
@@ -151,36 +151,52 @@ fn decode_xml(value: &str) -> String {
     output
 }
 
-fn text_nodes(xml: &str, tag: &str) -> Vec<String> {
+fn find_opening_tag(xml: &str, tag: &str, from: usize) -> Option<usize> {
     let opening = format!("<{tag}");
+    let mut offset = from;
+    while let Some(relative) = xml[offset..].find(&opening) {
+        let start = offset + relative;
+        let boundary = xml.as_bytes().get(start + opening.len()).copied();
+        if matches!(boundary, Some(b'>') | Some(b'/') | Some(b' ') | Some(b'\t') | Some(b'\r') | Some(b'\n')) {
+            return Some(start);
+        }
+        offset = start + opening.len();
+    }
+    None
+}
+
+fn text_nodes(xml: &str, tag: &str) -> Vec<String> {
     let closing = format!("</{tag}>");
     let mut values = Vec::new();
-    let mut rest = xml;
-    while let Some(start) = rest.find(&opening) {
-        let after_open = &rest[start..];
-        let Some(open_end) = after_open.find('>') else { break; };
-        let content = &after_open[open_end + 1..];
+    let mut offset = 0usize;
+    while let Some(start) = find_opening_tag(xml, tag, offset) {
+        let Some(open_end_relative) = xml[start..].find('>') else { break; };
+        let content_start = start + open_end_relative + 1;
+        let content = &xml[content_start..];
         let Some(close) = content.find(&closing) else { break; };
         values.push(decode_xml(&content[..close]));
-        rest = &content[close + closing.len()..];
+        offset = content_start + close + closing.len();
     }
     values
 }
 
-fn blocks<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
-    let opening = format!("<{tag}");
+fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
     let closing = format!("</{tag}>");
     let mut result = Vec::new();
-    let mut rest = xml;
-    while let Some(start) = rest.find(&opening) {
-        let after_open = &rest[start..];
-        let Some(open_end) = after_open.find('>') else { break; };
-        let content = &after_open[open_end + 1..];
+    let mut offset = 0usize;
+    while let Some(start) = find_opening_tag(xml, tag, offset) {
+        let Some(open_end_relative) = xml[start..].find('>') else { break; };
+        let open_end = start + open_end_relative + 1;
+        let content = &xml[open_end..];
         let Some(close) = content.find(&closing) else { break; };
-        result.push(&content[..close]);
-        rest = &content[close + closing.len()..];
+        result.push((&xml[start..open_end], &content[..close]));
+        offset = open_end + close + closing.len();
     }
     result
+}
+
+fn blocks<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
+    elements(xml, tag).into_iter().map(|(_, content)| content).collect()
 }
 
 fn attribute(tag: &str, name: &str) -> Option<String> {
@@ -256,16 +272,16 @@ fn column_index(reference: &str) -> Option<usize> {
 }
 
 fn workbook_first_sheet(xml: &str) -> (String, String) {
-    let sheet = blocks(xml, "sheet").into_iter().next().unwrap_or("");
-    let name = attribute(sheet, "name").unwrap_or_else(|| "工作表 1".into());
-    let relationship = attribute(sheet, "r:id").unwrap_or_else(|| "rId1".into());
+    let (sheet_tag, _) = elements(xml, "sheet").into_iter().next().unwrap_or(("", ""));
+    let name = attribute(sheet_tag, "name").unwrap_or_else(|| "工作表 1".into());
+    let relationship = attribute(sheet_tag, "r:id").unwrap_or_else(|| "rId1".into());
     (name, relationship)
 }
 
 fn worksheet_target(xml: &str, relationship: &str) -> Result<String, String> {
-    for rel in blocks(xml, "Relationship") {
-        if attribute(rel, "Id").as_deref() == Some(relationship) {
-            let target = attribute(rel, "Target").ok_or("工作簿关系缺少目标路径")?;
+    for (rel_tag, _) in elements(xml, "Relationship") {
+        if attribute(rel_tag, "Id").as_deref() == Some(relationship) {
+            let target = attribute(rel_tag, "Target").ok_or("工作簿关系缺少目标路径")?;
             let normalized = target.trim_start_matches('/');
             if normalized.split('/').any(|part| part == ".." || part.is_empty()) {
                 return Err("工作簿关系包含不安全路径".into());
@@ -301,18 +317,16 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
             break;
         }
         let mut values = vec![String::new(); MAX_XLSX_COLUMNS];
-        for cell in blocks(row, "c") {
+        for (cell_tag, cell) in elements(row, "c") {
             if cell_count >= MAX_XLSX_CELLS {
                 truncated = true;
                 break;
             }
-            let tag_end = cell.find('>').unwrap_or(0);
-            let tag = &cell[..tag_end];
-            let reference = attribute(tag, "r").unwrap_or_default();
+            let reference = attribute(cell_tag, "r").unwrap_or_default();
             let Some(column) = column_index(&reference).filter(|column| *column < MAX_XLSX_COLUMNS) else {
                 continue;
             };
-            let cell_type = attribute(tag, "t").unwrap_or_default();
+            let cell_type = attribute(cell_tag, "t").unwrap_or_default();
             let value = if cell_type == "inlineStr" {
                 text_nodes(cell, "t").join("")
             } else {
