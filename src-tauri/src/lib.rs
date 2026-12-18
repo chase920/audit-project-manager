@@ -238,8 +238,8 @@ fn get_project_stats(project_path: String) -> Result<project_insights::ProjectSt
 }
 
 #[tauri::command]
-fn search_project(project_path: String, query: String, entity_type: Option<String>) -> Result<Vec<project_insights::ProjectSearchResult>, String> {
-    project_insights::search(std::path::Path::new(&project_path), &query, entity_type.as_deref())
+fn search_project(project_path: String, query: String, entity_type: Option<String>, date_from: Option<String>, date_to: Option<String>) -> Result<Vec<project_insights::ProjectSearchResult>, String> {
+    project_insights::search(std::path::Path::new(&project_path), &query, entity_type.as_deref(), date_from.as_deref(), date_to.as_deref())
 }
 
 #[tauri::command]

@@ -33,6 +33,8 @@ export default function ProjectInsightsWorkspace({ projectPath, onOpenResult }: 
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [entityType, setEntityType] = useState("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -84,11 +86,15 @@ export default function ProjectInsightsWorkspace({ projectPath, onOpenResult }: 
   async function runSearch(event: React.FormEvent) {
     event.preventDefault();
     if (query.trim().length < 2 || searching) return;
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      setSearchError("开始日期不能晚于结束日期。");
+      return;
+    }
     const sequence = ++searchSequence.current;
     setSearching(true);
     setSearchError("");
     try {
-      const value = await invoke<SearchResult[]>("search_project", { projectPath, query: query.trim(), entityType: entityType === "all" ? null : entityType });
+      const value = await invoke<SearchResult[]>("search_project", { projectPath, query: query.trim(), entityType: entityType === "all" ? null : entityType, dateFrom: dateFrom || null, dateTo: dateTo || null });
       if (sequence === searchSequence.current) setResults(value);
     } catch (e) {
       if (sequence === searchSequence.current) {
@@ -197,7 +203,7 @@ export default function ProjectInsightsWorkspace({ projectPath, onOpenResult }: 
 
     <div className="insights-panels">
       <section className="insights-panel">
-        <div className="insights-panel-heading"><div><Search size={16} /><h3>跨模块统一检索</h3></div><span>资料 · 日志 · 疑点 · SQL脚本/运行 · 成果</span></div>
+        <div className="insights-panel-heading"><div><Search size={16} /><h3>跨模块统一检索</h3></div><span>资料 · 日志 · 疑点 · SQL脚本/运行 · 成果 · 日期范围</span></div>
         <form className="insights-search" onSubmit={runSearch}>
           <select value={entityType} onChange={e => setEntityType(e.target.value)} aria-label="筛选检索类型">
             <option value="all">全部类型</option>
@@ -210,6 +216,8 @@ export default function ProjectInsightsWorkspace({ projectPath, onOpenResult }: 
             <option value="audit_task">审计任务</option>
           </select>
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入关键词，例如：RWA、跨境、账户…" maxLength={100} />
+          <label className="insights-date-filter">开始日期<input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} aria-label="检索开始日期" /></label>
+          <label className="insights-date-filter">结束日期<input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} aria-label="检索结束日期" /></label>
           <button className="primary-button" type="submit" disabled={query.trim().length < 2 || searching}><Search size={14} />{searching ? "检索中…" : "检索"}</button>
         </form>
         {searchError && <p className="insights-error">{searchError}</p>}
@@ -218,7 +226,7 @@ export default function ProjectInsightsWorkspace({ projectPath, onOpenResult }: 
             <div><span>{item.entity_label}</span><b>{item.title}</b><small>{item.snippet || "暂无摘要"}</small></div>
             <time>{item.updated_at}</time>
           </article>
-        )}</div> : <div className="insights-hint">{query.trim().length >= 2 && !searching && !searchError ? "没有找到匹配记录。" : "一次检索项目内六类业务数据，可按类型筛选，最多展示 100 条结果。"}</div>}
+        )}</div> : <div className="insights-hint">{query.trim().length >= 2 && !searching && !searchError ? "没有找到匹配记录。" : "一次检索项目内七类业务数据，可按类型和更新时间范围筛选，最多展示 100 条结果。"}</div>}
       </section>
 
       <section className="insights-panel">

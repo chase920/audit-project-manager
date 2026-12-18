@@ -127,11 +127,41 @@ pub fn recent_activity(project: &Path, limit: i64) -> Result<Vec<ActivityItem>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取项目最近活动失败：{e}"))
 }
 
-pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<Vec<ProjectSearchResult>, String> {
+fn validate_date_bound<'a>(value: Option<&'a str>, label: &str) -> Result<Option<&'a str>, String> {
+    let Some(value) = value.filter(|item| !item.trim().is_empty()) else { return Ok(None); };
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-'
+        || !bytes.iter().enumerate().all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+    {
+        return Err(format!("{label}必须使用 YYYY-MM-DD 日期格式"));
+    }
+    let year = value[0..4].parse::<i32>().map_err(|_| format!("{label}日期无效"))?;
+    let month = value[5..7].parse::<u32>().map_err(|_| format!("{label}日期无效"))?;
+    let day = value[8..10].parse::<u32>().map_err(|_| format!("{label}日期无效"))?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    if year == 0 || day == 0 || day > days {
+        return Err(format!("{label}日期无效"));
+    }
+    Ok(Some(value))
+}
+
+pub fn search(project: &Path, query: &str, entity_type: Option<&str>, date_from: Option<&str>, date_to: Option<&str>) -> Result<Vec<ProjectSearchResult>, String> {
     let term = query.trim();
     if term.chars().count() < 2 { return Err("请输入至少 2 个字符进行跨模块检索".into()); }
     if term.chars().count() > 100 { return Err("检索词不能超过 100 个字符".into()); }
     let entity_type = entity_type.filter(|v| !v.trim().is_empty());
+    let date_from = validate_date_bound(date_from, "开始日期")?;
+    let date_to = validate_date_bound(date_to, "结束日期")?;
+    if date_from.zip(date_to).is_some_and(|(start, end)| start > end) {
+        return Err("开始日期不能晚于结束日期".into());
+    }
     if entity_type.is_some_and(|v| !matches!(v, "asset" | "daily_log" | "anomaly" | "sql_script" | "sql_run" | "deliverable" | "audit_task")) {
         return Err("检索类型无效".into());
     }
@@ -161,9 +191,9 @@ pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<
             UNION ALL
             SELECT t.id, 'audit_task', '审计任务', t.code || ' · ' || t.title, substr(t.description || ' ' || t.conclusion || ' ' || t.owner,1,220), t.updated_at
             FROM audit_tasks t WHERE instr(lower(t.code || ' ' || t.title || ' ' || t.description || ' ' || t.conclusion || ' ' || t.owner), lower(?1)) > 0
-        ) WHERE (?2 IS NULL OR entity_type=?2) ORDER BY updated_at DESC LIMIT 100"
+         ) WHERE (?2 IS NULL OR entity_type=?2)\n          AND (?3 IS NULL OR date(updated_at)>=date(?3))\n          AND (?4 IS NULL OR date(updated_at)<=date(?4))\n          ORDER BY updated_at DESC LIMIT 100"
     ).map_err(|e| format!("准备跨模块检索失败：{e}"))?;
-    let rows = stmt.query_map(params![term, entity_type], |r| Ok(ProjectSearchResult {
+    let rows = stmt.query_map(params![term, entity_type, date_from, date_to], |r| Ok(ProjectSearchResult {
         id: r.get(0)?, entity_type: r.get(1)?, entity_label: r.get(2)?,
         title: r.get(3)?, snippet: r.get(4)?, updated_at: r.get(5)?,
     })).map_err(|e| format!("执行跨模块检索失败：{e}"))?;
@@ -372,12 +402,12 @@ mod tests {
         assert_eq!(stats.sql_script_count, 1);
         assert_eq!(stats.sql_run_count, 1);
         assert_eq!(stats.deliverable_count, 1);
-        let results = search(&root, "RWA", None).unwrap();
+        let results = search(&root, "RWA", None, None, None).unwrap();
         for kind in ["asset", "daily_log", "anomaly", "sql_script", "sql_run", "deliverable"] {
             assert!(results.iter().any(|r| r.entity_type == kind), "missing search category: {kind}");
         }
         assert!(results.iter().any(|r| r.entity_type == "asset" && r.id == asset.id));
-        let run_results = search(&root, "RWA", Some("sql_run")).unwrap();
+        let run_results = search(&root, "RWA", Some("sql_run"), None, None).unwrap();
         assert_eq!(run_results.len(), 1);
         assert_eq!(run_results[0].id, "run-1");
         let activity = recent_activity(&root, 50).unwrap();
@@ -396,7 +426,7 @@ mod tests {
             "INSERT INTO deliverables(id,title,status,relative_path,description) VALUES ('legacy-1','历史审计报告','draft',NULL,'尚未归档文件')",
             [],
         ).unwrap();
-        let results = search(&root, "历史审计报告", None).unwrap();
+        let results = search(&root, "历史审计报告", None, None, None).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].snippet, "");
         // Integrity inspection must remain read-only and tolerate a v1 project without v2 tables.
@@ -602,7 +632,7 @@ mod tests {
         let stats=stats(&root).unwrap();
         assert_eq!(stats.audit_task_count,1);
         assert_eq!(stats.active_task_count,1);
-        let found=search(&root,"衍生品",Some("audit_task")).unwrap();
+        let found=search(&root,"衍生品",Some("audit_task"),None,None).unwrap();
         assert_eq!(found.len(),1);
         assert_eq!(found[0].id,task.id);
         let activity=recent_activity(&root,10).unwrap();
@@ -664,9 +694,40 @@ mod tests {
     }
 
     #[test]
+    fn search_applies_validated_inclusive_date_range_to_all_entity_types() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "日期范围检索测试").unwrap();
+        let old = daily_logs::save_daily_log(&root, None, "2026-12-10", "日期范围核查旧记录", "关键词命中").unwrap();
+        let start = daily_logs::save_daily_log(&root, None, "2026-12-15", "日期范围核查开始边界", "关键词命中").unwrap();
+        let recent = daily_logs::save_daily_log(&root, None, "2026-12-18", "日期范围核查新记录", "关键词命中").unwrap();
+        let end = daily_logs::save_daily_log(&root, None, "2026-12-20", "日期范围核查结束边界", "关键词命中").unwrap();
+        let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-10 08:00:00' WHERE id=?1", params![old.id]).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-15 08:00:00' WHERE id=?1", params![start.id]).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-18 08:00:00' WHERE id=?1", params![recent.id]).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-20 08:00:00' WHERE id=?1", params![end.id]).unwrap();
+
+        let results = search(&root, "日期范围核查", Some("daily_log"), Some("2026-12-15"), Some("2026-12-20")).unwrap();
+        assert_eq!(results.len(), 3);
+        assert!(results.iter().any(|item| item.id == start.id));
+        assert!(results.iter().any(|item| item.id == recent.id));
+        assert!(results.iter().any(|item| item.id == end.id));
+        let unbounded = search(&root, "日期范围核查", Some("daily_log"), None, None).unwrap();
+        assert_eq!(unbounded.len(), 4);
+    }
+
+    #[test]
+    fn search_rejects_invalid_or_reversed_date_bounds() {
+        assert!(search(Path::new("/not/a/project"), "valid", None, Some("2026-02-30"), None).is_err());
+        assert!(search(Path::new("/not/a/project"), "valid", None, Some("2026/12/01"), None).is_err());
+        assert!(search(Path::new("/not/a/project"), "valid", None, Some("2026-12-20"), Some("2026-12-10")).is_err());
+    }
+
+    #[test]
     fn rejects_short_and_oversized_search_terms() {
-        assert!(search(Path::new("/not/a/project"), "x", None).is_err());
-        assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None).is_err());
-        assert!(search(Path::new("/not/a/project"), "valid", Some("unknown")).is_err());
+        assert!(search(Path::new("/not/a/project"), "x", None, None, None).is_err());
+        assert!(search(Path::new("/not/a/project"), &"x".repeat(101), None, None, None).is_err());
+        assert!(search(Path::new("/not/a/project"), "valid", Some("unknown"), None, None).is_err());
     }
 }
