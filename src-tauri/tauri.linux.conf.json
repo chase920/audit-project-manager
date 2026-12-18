@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "audit-project-manager",
+  "mainBinaryName": "audit-project-manager",
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb"
+    ],
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "desktopTemplate": "linux/audit-project-manager.desktop.hbs"
+      }
+    }
+  }
+}

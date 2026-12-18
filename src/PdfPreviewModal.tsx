@@ -6,6 +6,15 @@ import { ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
+function decodeBase64(encoded: string): Uint8Array {
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
 export default function PdfPreviewModal({
   projectPath,
   relativePath,
@@ -37,10 +46,12 @@ export default function PdfPreviewModal({
     documentRef.current = null;
 
     async function loadPdf() {
-      const data = await invoke<ArrayBuffer>("read_project_pdf", { projectPath, relativePath });
+      // Tauri 2 returns the raw PDF as an ArrayBuffer; the UOS 20 (Tauri 1) build returns base64 text.
+      const payload = await invoke<ArrayBuffer | string>("read_project_pdf", { projectPath, relativePath });
       if (disposed) return;
+      const data = typeof payload === "string" ? decodeBase64(payload) : new Uint8Array(payload);
       loadingTask = getDocument({
-        data: new Uint8Array(data),
+        data,
         enableXfa: false,
       });
       const pdf = await loadingTask.promise;

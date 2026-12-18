@@ -283,8 +283,14 @@ fn delete_evidence_link(project_path: String, link_id: String) -> Result<(), Str
     evidence_links::delete_link(std::path::Path::new(&project_path), &link_id)
 }
 
+#[cfg(not(feature = "uos20"))]
+type PdfPayload = tauri::ipc::Response;
+
+#[cfg(feature = "uos20")]
+type PdfPayload = String;
+
 #[tauri::command]
-fn read_project_pdf(project_path: String, relative_path: String) -> Result<tauri::ipc::Response, String> {
+fn read_project_pdf(project_path: String, relative_path: String) -> Result<PdfPayload, String> {
     document_preview::read_pdf(
         std::path::Path::new(&project_path),
         &relative_path,
