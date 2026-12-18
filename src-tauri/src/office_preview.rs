@@ -335,9 +335,13 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
                 break;
             }
             let reference = attribute(cell_tag, "r").unwrap_or_default();
-            let Some(column) = column_index(&reference).filter(|column| *column < MAX_XLSX_COLUMNS) else {
+            let Some(column) = column_index(&reference) else {
                 continue;
             };
+            if column >= MAX_XLSX_COLUMNS {
+                truncated = true;
+                continue;
+            }
             let cell_type = attribute(cell_tag, "t").unwrap_or_default();
             let value = if cell_type == "inlineStr" {
                 text_nodes(cell, "t").join("")
