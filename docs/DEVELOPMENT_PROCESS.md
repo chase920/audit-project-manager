@@ -27,11 +27,14 @@ The last observed Windows Actions run completed the frontend build but failed du
 ## SQL boundary
 The application stores SQL scripts, immutable script versions, user-entered external run records, result summaries, and imported result files. It does not connect to databases, execute SQL, store production credentials, or automate browser workflows.
 
+## Database path safety standard (2026-12-18)
 
-## Atomic no-overwrite file publication
+Every business module that opens the project SQLite database must validate the filesystem objects before opening the database:
+- Resolve the selected project root to its canonical path.
+- Inspect `.audit` with `symlink_metadata`; reject symlinks and non-directory objects.
+- Inspect `.audit/project.db` with `symlink_metadata`; reject symlinks and non-regular files.
+- Use explicit SQLite open flags. Read-only operations use `SQLITE_OPEN_READ_ONLY`; modules that perform schema migrations or writes must use `SQLITE_OPEN_READ_WRITE`.
+- Add Unix symlink regression tests where the platform supports symlink creation. Keep Windows-safe tests for ordinary path behavior; do not assume Unix case sensitivity or invalid filename characters.
+- Do not treat a successful compile as proof of path safety. Run the full Rust test suite and inspect both Unix and Windows CI results.
 
-- Exported files must not be published with a check-then-rename sequence: another process can create the destination between the existence check and rename, and rename may replace it on some platforms.
-- Stage the complete output in a uniquely created temporary file in the destination directory, flush it, then publish with an atomic no-clobber primitive such as a same-filesystem hard link.
-- If the filesystem does not support the required no-clobber primitive, fail closed and explain the limitation. Do not fall back to a potentially overwriting rename.
-- Add a regression test that attempts publication when the destination already exists and verifies the original bytes remain unchanged.
-- After successful publication, temporary-file cleanup failure must not be reported as if publication failed; otherwise the caller may retry and create confusing duplicate output.
+This standard is being applied incrementally across SQL scripts, daily logs, audit tasks, deliverables, evidence links, project insights, and project reports. Any module not yet migrated remains a tracked security-hardening item until reviewed and tested.
