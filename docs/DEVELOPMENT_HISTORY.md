@@ -260,7 +260,7 @@
 - 改动：SQL 汇总导出改为只读数据库连接；拒绝符号链接形式的 `.audit` 元数据目录和数据库文件；使用同目录 hard-link 原子发布临时导出文件，避免 Unix `rename` 在目标文件竞态创建时覆盖已有文件。
 - SQL ZIP 完整归档也采用 no-clobber hard-link 发布；增加 SQL 导出拒绝符号链接元数据/数据库的 Unix 回归测试，并修正一个原先缺少 `#[test]` 标记的项目内导出保护用例。
 - 提交：`65e92595c53d3577692c21cedbbd2866936d9b28`、`3db3147f92e3ef1f31fb07b673468cb099be54f0`、`b377f7e49a1fefdaec7ad8c86c6851c931e8e188`、`70540e2eb077a0580c07f5b99c2ec2a7a82d16d6`。
-- CI：此前该支线 push 没有触发 workflow；已增加分支 push 触发并限制安装包仅 workflow_dispatch/tag 构建。等待最新 run 验证。
+- CI：此前该支线 push 没有触发 workflow；已增加分支 push 触发并限制安装包仅 workflow_dispatch/tag 构建。最新 Actions run `50216935135` 已启动 Windows 与 Unix 两个验证 job，记录时仍 in progress。
 - 状态：DONE-CODE / VERIFY。
 
 ## 8. 后续迭代追加模板
