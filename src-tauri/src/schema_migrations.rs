@@ -31,6 +31,20 @@ pub fn migrate_project(project: &Path) -> Result<i64, String> {
         return Err("项目数据库必须是普通文件，不能是符号链接".into());
     }
 
+    // Preflight the version read-only so an unknown future schema is never
+    // modified by an older module migration before it can reject the project.
+    let preflight = Connection::open_with_flags(&database_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(|e| format!("无法只读检查项目数据库：{e}"))?;
+    let initial_version: i64 = preflight.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |row| row.get(0),
+    ).map_err(|e| format!("项目数据库结构版本不可读取：{e}"))?;
+    if !(1..=CURRENT_SCHEMA_VERSION).contains(&initial_version) {
+        return Err(format!("暂不支持项目数据库版本：{initial_version}"));
+    }
+    drop(preflight);
+
     // This call executes the ordered chain: deliverables v2, evidence links v3,
     // audit tasks v4, and append-only task history guards v5.
     crate::audit_tasks::ensure_schema(&root)?;
@@ -141,6 +155,27 @@ mod tests {
         let triggers: i64 = db.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ('audit_task_events_no_update','audit_task_events_no_delete')", [], |row| row.get(0)).unwrap();
         assert_eq!(triggers, 2);
         assert_eq!(version(&root), 5);
+    }
+
+    #[test]
+    fn rejects_unknown_future_schema_without_mutating_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("future-project");
+        project_store::create_project(&root, "未来版本").unwrap();
+        let db = Connection::open(root.join(".audit/project.db")).unwrap();
+        db.execute("INSERT INTO schema_migrations(version) VALUES (6)", []).unwrap();
+        drop(db);
+
+        let error = migrate_project(&root).unwrap_err();
+        assert!(error.contains("暂不支持"));
+        let db = Connection::open(root.join(".audit/project.db")).unwrap();
+        let deliverable_table: i64 = db.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='deliverable_versions'",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(deliverable_table, 0);
+        assert_eq!(version(&root), 6);
     }
 
     #[test]
