@@ -136,3 +136,11 @@
 - A green CI result is not Windows 10 device acceptance. Clean installation, upgrade, first launch, project lifecycle, SQL archive, and PDF preview still require target-device validation.
 
 - Follow-up: GitHub Actions run 49999458958 subsequently completed successfully across all three jobs, including Windows NSIS/MSI packaging. Artifact `audit-project-manager-windows-0d20af0dbac40826c87912f1eaac430873d42504` was uploaded (7,860,534 bytes; artifact ID 17092120576). This verifies CI packaging, not physical Windows 10 installation or launch.
+
+## Markdown daily-log preview checkpoint — 2026-12-18
+
+- Added an in-app preview mode to the existing daily inspection log editor.
+- The local renderer supports headings, paragraphs, ordered/unordered lists, blockquotes, fenced code blocks, bold text, inline code, and visible `[[document]]` reference tokens.
+- Rendering uses React nodes and does not inject raw HTML or call a remote Markdown service.
+- This is a partial step toward the Markdown knowledge workflow: reference resolution, navigation, backlinks, document persistence, and full editor ergonomics remain open requirements.
+- Validation is pending the PR's Windows TypeScript/Vite and Rust CI run.
