@@ -22,3 +22,9 @@ Reduce repeated setup cost and catch data-loss or compatibility defects across p
 Add a focused regression test before changing production behavior. Run the complete Rust test suite in the Windows CI gate before merging.
 
 - CI runs the regression suite on Windows and Ubuntu; Unix-only symlink tests are exercised on Ubuntu rather than silently skipped on Windows.
+
+## Cross-platform validation notes — 2026-12-18
+- The backup manifest determinism invariant applies to the ordered relative-path inventory, not to the SQLite database file digest across separate backup operations. SQLite may update internal metadata between operations even when user evidence files are unchanged.
+- The regression test compares the two path inventories and separately asserts lexical ordering. It does not weaken per-file SHA-256 validation during restore.
+- The integrated foundation already validates project-root, metadata-directory, and database-file symlinks and performs a read-only SQLite quick check when opening a project. This workstream preserves those stronger checks.
+- PR #23 carries the matrix onto the post-SQL-archive foundation and requires fresh Windows and Unix CI before merge.
