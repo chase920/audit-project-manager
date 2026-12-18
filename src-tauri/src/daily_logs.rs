@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OpenFlags};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -25,11 +25,20 @@ fn open_project_db(project_path: &Path) -> Result<Connection, String> {
         return Err("项目路径必须是绝对路径".into());
     }
     let root = project_path.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
-    let database = root.join(".audit").join("project.db");
-    if !database.is_file() {
-        return Err("该目录不是有效的审计项目".into());
+    let metadata_dir = root.join(".audit");
+    let metadata = std::fs::symlink_metadata(&metadata_dir)
+        .map_err(|e| format!("无法读取项目元数据目录：{e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("项目元数据目录不是安全的普通目录".into());
     }
-    let connection = Connection::open(database).map_err(|e| format!("无法打开项目数据库：{e}"))?;
+    let database = metadata_dir.join("project.db");
+    let db_metadata = std::fs::symlink_metadata(&database)
+        .map_err(|e| format!("无法读取项目数据库属性：{e}"))?;
+    if db_metadata.file_type().is_symlink() || !db_metadata.is_file() {
+        return Err("项目数据库不是安全的普通文件".into());
+    }
+    let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|e| format!("无法打开项目数据库：{e}"))?;
     connection.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
     Ok(connection)
 }
