@@ -26,6 +26,7 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [registryReady, setRegistryReady] = useState(false);
+  const [registryWritable, setRegistryWritable] = useState(false);
   const [activeView, setActiveView] = useState<"overview" | "sql" | "anomalies" | "deliverables" | "evidence" | "tasks" | "backup" | "insights" | "catalog">("overview");
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -57,6 +58,7 @@ export default function App() {
       try {
         const registry = await invoke<ProjectRegistry>("load_project_registry");
         if (cancelled) return;
+        setRegistryWritable(true);
         if (registry.projects.length > 0) {
           setProjects(registry.projects);
           setActiveId(registry.active_project_id);
@@ -78,10 +80,7 @@ export default function App() {
           };
           setProjects(migrated.projects);
           setActiveId(migrated.active_project_id);
-          if (migrated.projects.length > 0) {
-            await invoke("save_project_registry", { registry: migrated });
-          }
-        }
+         }
       } catch (error) {
         if (!cancelled) {
           window.alert(`读取本机项目列表失败：${String(error)}。本次会话仍可手动打开项目。`);
@@ -94,12 +93,12 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
   useEffect(() => {
-    if (!registryReady) return;
+    if (!registryReady || !registryWritable) return;
     const registry: ProjectRegistry = { version: 1, active_project_id: activeId, projects };
     invoke("save_project_registry", { registry }).catch((error) => {
       window.alert(`保存本机项目列表失败：${String(error)}`);
     });
-  }, [projects, activeId, registryReady]);
+  }, [projects, activeId, registryReady, registryWritable]);
   useEffect(() => {
     if (!active?.path) { setAssets([]); return; }
     let cancelled = false;
