@@ -44,9 +44,13 @@ fn rollback_failure(destination:&Path,backup:Option<&Path>,cause:&str)->String{
 fn open_db(project:&Path)->Result<(PathBuf,Connection),String>{
  if !project.is_absolute(){return Err("项目路径必须是绝对路径".into())}
  let root=project.canonicalize().map_err(|e|format!("无法访问项目目录：{e}"))?;
- let db_path=root.join(".audit").join("project.db");
- if !db_path.is_file(){return Err("该目录不是有效的审计项目".into())}
- let db=Connection::open(&db_path).map_err(|e|format!("无法打开项目数据库：{e}"))?;
+ let metadata_dir=root.join(".audit");
+ let metadata=std::fs::symlink_metadata(&metadata_dir).map_err(|e|format!("无法读取项目元数据目录：{e}"))?;
+ if metadata.file_type().is_symlink()||!metadata.is_dir(){return Err("项目元数据目录不是安全的普通目录".into())}
+ let db_path=metadata_dir.join("project.db");
+ let db_metadata=std::fs::symlink_metadata(&db_path).map_err(|e|format!("无法读取项目数据库属性：{e}"))?;
+ if db_metadata.file_type().is_symlink()||!db_metadata.is_file(){return Err("项目数据库不是安全的普通文件".into())}
+ let db=Connection::open_with_flags(&db_path,OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|e|format!("无法打开项目数据库：{e}"))?;
  db.pragma_update(None,"foreign_keys","ON").map_err(|e|format!("无法启用数据库约束：{e}"))?;
  db.execute_batch("CREATE TABLE IF NOT EXISTS deliverable_versions (id TEXT PRIMARY KEY, deliverable_id TEXT NOT NULL REFERENCES deliverables(id) ON DELETE CASCADE, version_number INTEGER NOT NULL CHECK(version_number>0), sha256 TEXT NOT NULL, snapshot_path TEXT NOT NULL, size_bytes INTEGER NOT NULL CHECK(size_bytes>=0), change_note TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(deliverable_id,version_number)); CREATE INDEX IF NOT EXISTS idx_deliverable_versions_item ON deliverable_versions(deliverable_id,version_number DESC); INSERT OR IGNORE INTO schema_migrations(version) VALUES (2);")
   .map_err(|e|format!("升级项目成果版本表失败：{e}"))?;
