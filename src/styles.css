@@ -159,3 +159,15 @@ body{min-height:var(--app-viewport-h,100vh)}
 @media(max-width:900px){.filemap-layout{grid-template-columns:1fr}}
 .insights-result-link{cursor:pointer;border-radius:6px}
 .insights-result-link:hover{background:var(--surface-2)}
+
+
+.insights-date-filter{display:flex;align-items:center;gap:var(--sp-4);font-size:var(--fs-9);color:var(--muted);white-space:nowrap}
+.insights-date-filter input{height:34px;min-width:132px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:0 var(--sp-7);font:inherit}
+.no-flex-gap .insights-date-filter>*+*{margin-left:var(--sp-4)}
+@media(max-width:760px){.insights-date-filter{flex:1;justify-content:space-between}.insights-date-filter input{flex:1;min-width:0}}
+
+@media(max-width:760px){
+  .insights-search{flex-wrap:wrap}
+  .insights-search>select,.insights-search>input,.insights-search>.primary-button{flex:1 1 100%}
+  .insights-search>.insights-date-filter{flex:1 1 45%;min-width:0}
+}
