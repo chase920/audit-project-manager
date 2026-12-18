@@ -433,4 +433,75 @@ mod tests {
         value.active_project_id = Some("project-a".into());
         assert!(validate_registry(&value).is_err());
     }
+    #[test] fn rejects_whitespace_only_project_path() {
+        assert!(validate_registry(&registry(vec![entry("one", "项目", "   ")])).is_err());
+    }
+
+    #[test] fn rejects_tab_in_project_name() {
+        assert!(validate_registry(&registry(vec![entry("one", "项目\\t名称", "/tmp/p")])).is_err());
+    }
+
+    #[test] fn rejects_newline_in_project_path() {
+        assert!(validate_registry(&registry(vec![entry("one", "项目", "/tmp/p\\n")])).is_err());
+    }
+
+    #[test] fn rejects_empty_active_project_id() {
+        let mut value = registry(vec![entry("one", "项目", "/tmp/p")]);
+        value.active_project_id = Some(String::new());
+        assert!(validate_registry(&value).is_err());
+    }
+
+    #[test] fn accepts_null_active_project_id() {
+        let mut value = registry(vec![entry("one", "项目", "/tmp/p")]);
+        value.active_project_id = None;
+        assert!(validate_registry(&value).is_ok());
+    }
+
+    #[test] fn rejects_windows_path_aliases_with_mixed_separators() {
+        let value = registry(vec![
+            entry("one", "项目一", "C:\\Audit\\Project"),
+            entry("two", "项目二", "c:/audit/project"),
+        ]);
+        assert!(validate_registry(&value).unwrap_err().contains("重复项目路径"));
+    }
+
+    #[test] fn accepts_unc_project_paths() {
+        assert!(validate_registry(&registry(vec![entry("one", "共享项目", "\\\\server\\share\\audit")])).is_ok());
+    }
+
+    #[test] fn preserves_recent_project_order() {
+        let (_temp, dir) = fixture();
+        let value = registry(vec![
+            entry("one", "最近项目", "/tmp/one"),
+            entry("two", "较早项目", "/tmp/two"),
+            entry("three", "更早项目", "/tmp/three"),
+        ]);
+        save(&dir, &value).unwrap();
+        assert_eq!(load(&dir).unwrap().projects.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            vec!["one", "two", "three"]);
+    }
+
+    #[test] fn rejects_registry_file_that_is_a_directory() {
+        let (_temp, dir) = fixture();
+        fs::create_dir(dir.join(REGISTRY_FILE)).unwrap();
+        assert!(load(&dir).unwrap_err().contains("普通文件"));
+    }
+
+    #[test] fn overwrites_registry_when_active_project_changes() {
+        let (_temp, dir) = fixture();
+        let mut value = registry(vec![entry("one", "项目一", "/tmp/one"), entry("two", "项目二", "/tmp/two")]);
+        value.active_project_id = Some("one".into());
+        save(&dir, &value).unwrap();
+        value.active_project_id = Some("two".into());
+        save(&dir, &value).unwrap();
+        assert_eq!(load(&dir).unwrap().active_project_id.as_deref(), Some("two"));
+    }
+
+    #[test] fn stale_registry_entries_do_not_require_project_directories_to_exist() {
+        let (_temp, dir) = fixture();
+        let value = registry(vec![entry("offline", "移动硬盘项目", "Z:/审计项目/离线")]);
+        save(&dir, &value).unwrap();
+        assert_eq!(load(&dir).unwrap(), value);
+    }
+
 }
