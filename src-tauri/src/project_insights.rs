@@ -127,7 +127,7 @@ pub fn recent_activity(project: &Path, limit: i64) -> Result<Vec<ActivityItem>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取项目最近活动失败：{e}"))
 }
 
-fn validate_date_bound(value: Option<&str>, label: &str) -> Result<Option<&str>, String> {
+fn validate_date_bound<'a>(value: Option<&'a str>, label: &str) -> Result<Option<&'a str>, String> {
     let Some(value) = value.filter(|item| !item.trim().is_empty()) else { return Ok(None); };
     let bytes = value.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-'
