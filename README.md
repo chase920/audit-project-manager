@@ -19,6 +19,14 @@
 
 具体架构和阶段计划见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)、[docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) 和 [docs/ROADMAP.md](docs/ROADMAP.md)。代码质量规范与历史问题复盘见 [docs/ENGINEERING_QUALITY.md](docs/ENGINEERING_QUALITY.md)。
 
+## 开发者资料
+
+- [开发者上手指南](docs/DEVELOPMENT_GUIDE.md)：技术栈、分支协作、测试和完成定义。
+- [开发历史与经验总结](docs/DEVELOPMENT_HISTORY.md)：按时间记录可验证的工程里程碑、CI证据和待验收风险。
+- [工程质量规范](docs/ENGINEERING_QUALITY.md)：Rust/SQLite/文件安全、前后端接口、测试与审查规则。
+- [Windows 完成计划](docs/WINDOWS_COMPLETION_PLAN.md)：剩余工作、并行工作流和正式发布门槛。
+- [Windows 0.1.0 构建候选说明](docs/releases/0.1.0-windows-rc.md)：安装包校验值、构建证据和实机验收清单。
+
 ## 安全原则
 
 本仓库只存放源代码、开发文档和虚构测试数据。严禁提交真实审计资料、客户数据、项目数据库、凭据或生产环境连接信息。项目资料默认留在用户本地设备。
