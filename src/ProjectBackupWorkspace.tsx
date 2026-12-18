@@ -57,20 +57,20 @@ export default function ProjectBackupWorkspace({ projectPath }: { projectPath: s
         <h2>项目备份与恢复</h2>
         <span>包含数据库、资料、历史版本、SQL 记录和附件</span>
       </div>
-      <div data-fg="12" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+      <div data-fg="12" style={{ display: "flex", flexWrap: "wrap", gap: "var(--sp-12)", alignItems: "center" }}>
         <button className="subtle-button" disabled={busy !== null} onClick={createBackup}>
           <HardDriveDownload size={15} />{busy === "backup" ? "正在备份…" : "创建完整备份"}
         </button>
         <button className="subtle-button" disabled={busy !== null} onClick={restoreBackup}>
           <ArchiveRestore size={15} />{busy === "restore" ? "正在校验并恢复…" : "校验备份并恢复"}
         </button>
-        <span data-fg="6" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--muted)", fontSize: 12 }}>
+        <span data-fg="6" style={{ display: "inline-flex", alignItems: "center", gap: "var(--sp-6)", color: "var(--muted)", fontSize: "var(--fs-12)" }}>
           <ShieldCheck size={15} />SHA-256 文件校验 · 不覆盖现有项目
         </span>
       </div>
-      {message && <p role="status" style={{ margin: "12px 0 0", fontSize: 12, lineHeight: 1.6, overflowWrap: "anywhere" }}>{message}</p>}
-      {error && <p role="alert" style={{ margin: "12px 0 0", color: "var(--danger, #b42318)", fontSize: 12 }}>{error}</p>}
-      <p style={{ margin: "10px 0 0", color: "var(--muted)", fontSize: 11, lineHeight: 1.6 }}>
+      {message && <p role="status" style={{ margin: "var(--sp-12) 0 0", fontSize: "var(--fs-12)", lineHeight: 1.6, overflowWrap: "anywhere" }}>{message}</p>}
+      {error && <p role="alert" style={{ margin: "var(--sp-12) 0 0", color: "var(--danger, #b42318)", fontSize: "var(--fs-12)" }}>{error}</p>}
+      <p style={{ margin: "var(--sp-10) 0 0", color: "var(--muted)", fontSize: "var(--fs-11)", lineHeight: 1.6 }}>
         备份前会请求 SQLite 完成 WAL 检查点；恢复前逐文件核对清单和 SHA-256，并检查数据库完整性。请将备份保存到项目目录之外。校验清单用于发现损坏，不是数字签名。
       </p>
     </section>
