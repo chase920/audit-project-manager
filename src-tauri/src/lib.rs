@@ -18,6 +18,7 @@ mod document_preview;
 mod office_preview;
 mod project_catalog;
 mod project_registry;
+mod schema_migrations;
 
 #[cfg(test)]
 mod regression_tests;
@@ -54,6 +55,7 @@ fn create_project(name: String, project_path: String) -> Result<ProjectCreated, 
     let name = name.trim();
     if name.is_empty() { return Err("项目名称不能为空".to_string()); }
     let created = project_store::create_project(&std::path::PathBuf::from(project_path), name)?;
+    schema_migrations::migrate_project(&created.path)?;
     Ok(ProjectCreated {
         id: created.id, name: created.name,
         path: created.path.to_string_lossy().into_owned(),
@@ -66,7 +68,10 @@ struct ProjectOpened { id: String, name: String, path: String, database_path: St
 
 #[tauri::command]
 fn open_project(project_path: String) -> Result<ProjectOpened, String> {
-    let opened = project_open::open_project(&std::path::PathBuf::from(project_path))?;
+    // Validate the project read-only before allowing the forward-only upgrade chain.
+    let validated = project_open::open_project(&std::path::PathBuf::from(project_path))?;
+    schema_migrations::migrate_project(&validated.path)?;
+    let opened = project_open::open_project(&validated.path)?;
     Ok(ProjectOpened {
         id: opened.id, name: opened.name,
         path: opened.path.to_string_lossy().into_owned(),
