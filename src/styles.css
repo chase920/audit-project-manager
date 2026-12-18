@@ -159,3 +159,8 @@ body{min-height:var(--app-viewport-h,100vh)}
 @media(max-width:900px){.filemap-layout{grid-template-columns:1fr}}
 .insights-result-link{cursor:pointer;border-radius:6px}
 .insights-result-link:hover{background:var(--surface-2)}
+
+/* Daily-log wiki links and backlinks */
+.markdown-wikilink{display:inline;color:var(--accent);background:transparent;border:0;padding:0;font:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
+.markdown-wikilink:hover{color:var(--text);text-decoration-style:solid}
+.wiki-backlink-summary{display:block;margin-top:var(--sp-3);font-size:var(--fs-9);color:var(--accent)}
