@@ -141,20 +141,25 @@ pub fn save(app_data_dir: &Path, registry: &ProjectRegistry) -> Result<(), Strin
         // Rename on the same volume keeps the completed JSON from being observed
         // half-written. On Windows, replace an existing destination via a
         // guarded backup/rollback sequence because rename does not replace it.
-        if path.exists() {
-            let backup = path.with_file_name(format!(".{REGISTRY_FILE}.{}.{}.bak", std::process::id(), stamp));
-            if backup.exists() {
-                fs::remove_file(&backup).map_err(|error| format!("清理旧注册表备份失败：{error}"))?;
+        #[cfg(windows)]
+        {
+            if path.exists() {
+                let backup = path.with_file_name(format!(".{REGISTRY_FILE}.{}.{}.bak", std::process::id(), stamp));
+                if backup.exists() {
+                    fs::remove_file(&backup).map_err(|error| format!("清理旧注册表备份失败：{error}"))?;
+                }
+                fs::rename(&path, &backup).map_err(|error| format!("暂存旧项目注册表失败：{error}"))?;
+                if let Err(error) = fs::rename(&temp, &path) {
+                    let _ = fs::rename(&backup, &path);
+                    return Err(format!("发布新项目注册表失败：{error}"));
+                }
+                fs::remove_file(backup).map_err(|error| format!("清理项目注册表备份失败：{error}"))?;
+            } else {
+                fs::rename(&temp, &path).map_err(|error| format!("发布项目注册表失败：{error}"))?;
             }
-            fs::rename(&path, &backup).map_err(|error| format!("暂存旧项目注册表失败：{error}"))?;
-            if let Err(error) = fs::rename(&temp, &path) {
-                let _ = fs::rename(&backup, &path);
-                return Err(format!("发布新项目注册表失败：{error}"));
-            }
-            fs::remove_file(backup).map_err(|error| format!("清理项目注册表备份失败：{error}"))?;
-        } else {
-            fs::rename(&temp, &path).map_err(|error| format!("发布项目注册表失败：{error}"))?;
         }
+        #[cfg(not(windows))]
+        fs::rename(&temp, &path).map_err(|error| format!("原子发布项目注册表失败：{error}"))?;
         if let Ok(directory) = OpenOptions::new().read(true).open(app_data_dir) {
             let _ = directory.sync_all();
         }
