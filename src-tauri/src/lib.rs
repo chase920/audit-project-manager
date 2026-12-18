@@ -263,6 +263,33 @@ fn export_integrity_report(project_path: String, output_path: String) -> Result<
 }
 
 #[tauri::command]
+fn export_sql_archive(project_path: String, output_path: String) -> Result<String, String> {
+    sql_archive::export_archive(
+        std::path::Path::new(&project_path),
+        std::path::Path::new(&output_path),
+    )
+}
+
+#[tauri::command]
+fn load_project_registry(app: tauri::AppHandle) -> Result<project_registry::ProjectRegistry, String> {
+    use tauri::Manager;
+    let app_data = app.path().app_data_dir()
+        .map_err(|error| format!("无法定位应用数据目录：{error}"))?;
+    project_registry::load(&app_data)
+}
+
+#[tauri::command]
+fn save_project_registry(
+    app: tauri::AppHandle,
+    registry: project_registry::ProjectRegistry,
+) -> Result<(), String> {
+    use tauri::Manager;
+    let app_data = app.path().app_data_dir()
+        .map_err(|error| format!("无法定位应用数据目录：{error}"))?;
+    project_registry::save(&app_data, &registry)
+}
+
+#[tauri::command]
 fn export_evidence_register(project_path: String, output_path: String) -> Result<String, String> {
     project_reports::export_evidence_register(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
 }
