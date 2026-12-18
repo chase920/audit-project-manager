@@ -15,6 +15,7 @@ mod evidence_links;
 mod project_backup;
 mod audit_tasks;
 mod document_preview;
+mod office_preview;
 mod project_catalog;
 mod project_registry;
 
@@ -38,7 +39,7 @@ pub fn run() {
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
             get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
-            create_project_backup, restore_project_backup, read_project_pdf, build_project_catalog, export_project_file_catalog,
+            create_project_backup, restore_project_backup, read_project_pdf, read_project_office_preview, build_project_catalog, export_project_file_catalog,
             load_project_registry, save_project_registry,
             list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
@@ -412,4 +413,16 @@ fn save_project_registry(
     let app_data = app.path().app_data_dir()
         .map_err(|error| format!("无法定位应用数据目录：{error}"))?;
     project_registry::save(&app_data, &registry)
+}
+
+
+#[tauri::command]
+fn read_project_office_preview(
+    project_path: String,
+    relative_path: String,
+) -> Result<office_preview::OfficePreview, String> {
+    office_preview::read_office_preview(
+        std::path::Path::new(&project_path),
+        &relative_path,
+    )
 }
