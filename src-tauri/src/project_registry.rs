@@ -38,10 +38,9 @@ fn is_absolute_path(value: &str) -> bool {
     let bytes = value.as_bytes();
     // Recognize drive-rooted Windows paths even when validation runs on Unix.
     (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':' && (bytes[2] == b'\\\\' || bytes[2] == b'/'))
-        || value.starts_with("\\\\\\\\")
+        && bytes[1] == b':' && (bytes[2] == b'\\' || bytes[2] == b'/'))
+        || value.starts_with("\\\\")
 }
-
 fn validate_registry(registry: &ProjectRegistry) -> Result<(), String> {
     if registry.version != 1 {
         return Err(format!("不支持的项目注册表版本：{}", registry.version));
