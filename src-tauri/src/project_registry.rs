@@ -55,15 +55,15 @@ fn validate_registry(registry: &ProjectRegistry) -> Result<(), String> {
         let name = project.name.trim();
         let path = project.path.trim();
         if id.is_empty() || id.chars().count() > MAX_ID_CHARS
-            || id.chars().any(char::is_control) {
+            || project.id.chars().any(char::is_control) {
             return Err(format!("第 {} 个项目的标识无效", index + 1));
         }
         if name.is_empty() || name.chars().count() > MAX_NAME_CHARS
-            || name.chars().any(char::is_control) {
+            || project.name.chars().any(char::is_control) {
             return Err(format!("第 {} 个项目的名称无效", index + 1));
         }
         if path.is_empty() || path.chars().count() > MAX_PATH_CHARS
-            || path.chars().any(char::is_control) {
+            || project.path.chars().any(char::is_control) {
             return Err(format!("第 {} 个项目的路径无效", index + 1));
         }
         if !is_absolute_path(path) {
