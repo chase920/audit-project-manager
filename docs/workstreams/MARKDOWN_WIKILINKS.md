@@ -10,7 +10,7 @@
 - Trim surrounding whitespace and compare titles case-insensitively.
 - Daily-log titles take precedence over project asset names.
 - Project assets match by full filename or filename without its final extension.
-- Backlink counts are derived from the current project's loaded daily logs; no database schema change is needed.
+- Backlink counts are derived from the current project's loaded daily logs; wiki-link text inside fenced or inline code is ignored. No database schema change is needed.
 
 ## Known limitations
 - Links target daily logs and imported project assets; there is no general Markdown page registry yet.
