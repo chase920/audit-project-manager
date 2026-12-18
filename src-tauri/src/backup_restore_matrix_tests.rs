@@ -1171,7 +1171,14 @@ fn matrix_backup_and_restore_preserve_audit_task_history() {
     let tasks = crate::audit_tasks::list_tasks(&restored, None, None).unwrap();
     assert_eq!(tasks.len(), 1);
     let events = crate::audit_tasks::list_events(&restored, &task.id).unwrap();
-    assert_eq!(events.len(), 4);
+    assert_eq!(events.len(), 3);
+    assert_eq!(events.iter().filter(|event| event.event_type == "created").count(), 1);
+    let status_changes: Vec<_> = events.iter()
+        .filter(|event| event.event_type == "status_changed")
+        .collect();
+    assert_eq!(status_changes.len(), 2);
+    assert!(status_changes.iter().any(|event| event.new_status.as_deref() == Some("in_progress")));
+    assert!(status_changes.iter().any(|event| event.new_status.as_deref() == Some("blocked")));
 }
 
 #[test]
