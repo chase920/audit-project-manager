@@ -231,6 +231,22 @@
 - APM-008 状态更新为 RESOLVED；APM-003 图标资源仍需后续 Tauri 安装包构建验证，暂不关闭。
 - 状态：CI-PASS（基础构建门禁）/ VERIFY（真实业务与安装包）。
 
+### 7.5 / 2026-12-18：前端持久化容错支线合并
+- PR：[#10](https://github.com/chase920/audit-project-manager/pull/10)，分支 `feat/storage-recovery-tests`。
+- 合并提交：`d8d74b70d09a2111733992007716da35f46adbd4`（squash merge）。
+- 改动：将 localStorage 访问抽离为防御性模块；校验主题、项目记录与活动项目引用；损坏 JSON 尽可能保留恢复副本；处理 Storage API 异常；加入 Node 内置回归测试。
+- 验证：Actions run `50206888838` success，TypeScript/Vite、前端持久化测试、Rust fmt/Clippy/check/test 全部通过。
+- 边界：这仍是 localStorage 原型的防御性增强，不是 SQLite 项目注册表，不代表重启后真实项目生命周期已完成。
+- 状态：MERGED / CI-PASS。
+
+### 7.6 / 2026-12-18：项目打开路径符号链接防护（基础功能支线）
+- 分支：`feat/sqlite-project-foundation`；PR #1。
+- 改动提交：`e4e06204eb90c218209a3fe960efa819a1f130e7`；路线图同步提交：`7b28a982edce4e3eb5ffa25a99ea00bfe9d29d15`。
+- 改动：项目打开前分别使用不跟随链接的元数据检查，拒绝符号链接形式的项目根目录、`.audit` 元数据目录和 `project.db` 文件；项目根路径规范化后返回；新增 Unix 三类回归测试。
+- 验证：提交后 Actions run `50212217428` 已触发，记录时仍 in progress；不得提前标记测试通过。
+- 集成风险：PR #1 仍与 develop 分支历史分叉，GitHub 显示 dirty/unknown，不能仅凭本次 CI 成功直接合并；需先完成范围审查和分支整合。
+- 状态：DONE-CODE / VERIFY。
+
 ## 8. 后续迭代追加模板
 
 每次迭代在本节顶部追加一条，不覆盖旧记录：
