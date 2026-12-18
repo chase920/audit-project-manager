@@ -321,6 +321,7 @@ mod tests {
         assert_eq!(comment_line("注释 */ SELECT 1;"), "注释 * / SELECT 1;");
     }
 
+    #[test]
     fn refuses_to_export_into_the_active_project_tree() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("project");
@@ -354,6 +355,33 @@ mod tests {
         let target = temp.path().join("export.txt");
         assert!(export_bundle(&root, &target).unwrap_err().contains(".sql"));
         assert!(!target.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_symlinked_project_metadata_and_database() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "SQL 导出链接防护").unwrap();
+        sql_scripts::save_script(&root, None, "脚本", None, None, "", "[]", "SELECT 1;", None).unwrap();
+
+        let metadata = root.join(".audit");
+        let moved_metadata = root.join(".audit-real");
+        std::fs::rename(&metadata, &moved_metadata).unwrap();
+        symlink(&moved_metadata, &metadata).unwrap();
+        let error = export_bundle(&root, &temp.path().join("metadata-link.sql")).unwrap_err();
+        assert!(error.contains("元数据目录"));
+
+        std::fs::remove_file(&metadata).unwrap();
+        std::fs::rename(&moved_metadata, &metadata).unwrap();
+        let database = metadata.join("project.db");
+        let moved_database = metadata.join("project-real.db");
+        std::fs::rename(&database, &moved_database).unwrap();
+        symlink(&moved_database, &database).unwrap();
+        let error = export_bundle(&root, &temp.path().join("database-link.sql")).unwrap_err();
+        assert!(error.contains("项目数据库"));
     }
 
 }
