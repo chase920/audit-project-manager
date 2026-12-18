@@ -8,7 +8,7 @@
 
 ## Matching rules
 - Trim surrounding whitespace and compare titles case-insensitively.
-- Daily-log titles take precedence over project asset names.
+- Daily-log titles take precedence over project asset names; duplicate daily-log titles resolve to the first loaded match, and backlink counts follow the same rule.
 - Project assets match by full filename or filename without its final extension.
 - Backlink counts are derived from the current project's loaded daily logs; wiki-link text inside fenced or inline code is ignored. No database schema change is needed.
 
