@@ -22,7 +22,9 @@
 - **merge commit**：`integration/uos-feat-merge-2026-12-18 @ db35e13`（双父提交），已推送。
 - **PR #34**：`integration/uos-feat-merge-2026-12-18` → `feat/sqlite-project-foundation`，标题 `feat(uos): integrate UOS 20 features onto Tauri 2 foundation`，state=open（非 draft）。
   https://github.com/chase920/audit-project-manager/pull/34
-- **CI 验证**：PR 自动触发 `verify-unix-security`（Ubuntu 22.04 + `libwebkit2gtk-4.1-dev` + `cargo test`）与 `verify`（Windows 前端构建 + clippy + check + test），run `50293215942` / `50293138972`。本地因宿主为 Ubuntu 24.04 且缺 `javascriptcoregtk-4.1` 无法跑 Tauri 2 `cargo test`，改由该 CI 权威验证；本地已通过 `npm run build`、`npx tsc -b`、`cargo metadata`。
+- **CI 验证（已通过 ✅）**：run `50294917674`（head `27caf21`）`conclusion=success`——`Frontend and Rust verification`（Windows：前端构建 + clippy + check + test）与 `Unix path and symlink regression tests`（Ubuntu 22.04 + `libwebkit2gtk-4.1-dev` + `cargo test`）两条 lane 均 success。PR #34 `mergeable=true`、`mergeable_state=clean`。
+  - **过程中修复的两处合并回归**（由 CI 暴露，本地静态检查未发现）：① `generate_handler!` 注册了 `export_sql_archive`/`load_project_registry`/`save_project_registry` 但三个 `#[tauri::command]` 包装函数在冲突解决中丢失 → 从基线恢复；② 误带入 Tauri 1 格式的 `tauri.linux.conf.json`（含 `desktop.hbs`），被 Tauri 2 build script 报 `unknown field` → 删除（在所有分支均不存在、无人引用，UOS 打包在 `uos/tauri1` 分支用自己的 Tauri 1 配置完成）。
+  - 本地因宿主为 Ubuntu 24.04 且缺 `javascriptcoregtk-4.1` 无法跑 Tauri 2 `cargo test`；已通过 `npm run build`、`npx tsc -b`、`cargo metadata`。
 - **Release**：`v0.1.0-uos20`（tag 指向 `db35e13`），资产 `audit-project-manager_0.1.0_amd64.deb`（3,820,048 bytes）与 `.sha256`，deb 以资产分发不入库。
   https://github.com/chase920/audit-project-manager/releases/tag/v0.1.0-uos20
 - **注意**：远端另有 5 个本账号早前的 draft PR（#1/#9/#31/#32/#33，其中 #31/#32 是另一套 `office_preview.rs` 实现），与本次 UOS 集成无关，未改动。
@@ -419,8 +421,8 @@ glxinfo -B 2>&1 | head -15
 > 推送状态（2026-12-18 20:15）：
 > - 分支 `uos/tauri1`（`95f6e81`）与 `uos/tauri2-multiarch`（`73bd475`）已推送至 `chase920/audit-project-manager`；
 > - 本规划与功能对照清单随提交 `95f6e81` 入库到 `docs/`；迁移补丁随提交入库；deb 安装包作为 GitHub Release `v0.1.0-uos20` 资产分发（不入库二进制）；
-> - `feat/sqlite-project-foundation` 分叉后新增的 6 个提交已通过集成分支 `integration/uos-feat-merge-2026-12-18`（`db35e13`）解决冲突并合并；PR #34 已发起（open），CI 验证中；
-> - 剩余：PR #34 CI 结果确认、UOS 20 1032 实机对本版 deb 的功能复测。
+> - `feat/sqlite-project-foundation` 分叉后新增的 6 个提交已通过集成分支 `integration/uos-feat-merge-2026-12-18`（最终 `27caf21`）解决冲突并合并；PR #34 已发起（open，mergeable/clean），**CI 两条 lane 全部通过**（run `50294917674` success）；
+> - 剩余：PR #34 合并决策（待维护者 review/merge）、UOS 20 1032 实机对本版 deb 的功能复测。
 
 ---
 
