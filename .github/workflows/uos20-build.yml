@@ -1,0 +1,77 @@
+name: Linux (UOS 20) Build and Package
+
+# UOS 20 专业版 1032 基于 Debian 10 代系（glibc 2.28 + webkit2gtk-4.0），
+# GitHub-hosted runner 无法提供该环境，因此使用 container 运行在 Debian 10 镜像内。
+on:
+  pull_request:
+    branches:
+      - feat/sqlite-project-foundation
+      - develop
+      - uos/tauri1
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+  push:
+    branches:
+      - uos/tauri1
+    tags:
+      - "v*-uos*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-uos20-deb:
+    name: Build UOS 20 deb (Debian 10 / webkit2gtk-4.0)
+    runs-on: ubuntu-22.04
+    container: debian:buster
+    timeout-minutes: 60
+    steps:
+      - name: Install Debian 10 (buster) build prerequisites
+        run: |
+          printf '%s\n' \
+            'deb [check-valid-until=no trusted=yes] https://archive.debian.org/debian buster main contrib non-free' \
+            'deb [check-valid-until=no trusted=yes] https://archive.debian.org/debian buster-updates main contrib non-free' \
+            'deb [check-valid-until=no trusted=yes] https://archive.debian.org/debian-security buster/updates main contrib non-free' \
+            > /etc/apt/sources.list
+          apt-get -o Acquire::Check-Valid-Until=false -o Acquire::https::Verify-Peer=false update
+          apt-get -o Acquire::Check-Valid-Until=false -o Acquire::https::Verify-Peer=false install -y --no-install-recommends \
+            build-essential curl wget file ca-certificates pkg-config git \
+            libwebkit2gtk-4.0-dev libgtk-3-dev librsvg2-dev libssl-dev libxdo-dev patchelf \
+            libsoup2.4-dev libglib2.0-dev
+      - name: Install Node.js 22
+        run: |
+          curl -sL -m 120 https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz -o /tmp/node.tar.xz
+          tar -xJf /tmp/node.tar.xz -C /opt
+          ln -sf /opt/node-v22.12.0-linux-x64/bin/node /usr/local/bin/node
+          ln -sf /opt/node-v22.12.0-linux-x64/bin/npm /usr/local/bin/npm
+          node -v
+      - name: Install Rust stable
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+          sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain stable --no-modify-path
+          ln -sf /root/.cargo/bin/cargo /usr/local/bin/cargo
+          ln -sf /root/.cargo/bin/rustc /usr/local/bin/rustc
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install frontend dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build frontend
+        run: npm run build
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build deb package
+        run: npm run tauri -- build --bundles deb --config src-tauri/tauri.linux.conf.json
+      - name: Inspect deb metadata and GLIBC symbol ceiling
+        run: |
+          DEB=$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)
+          dpkg-deb --info "$DEB"
+          dpkg-deb -c "$DEB" | grep -E '\.desktop|/usr/bin/'
+          mkdir -p /tmp/deb-check && dpkg-deb -x "$DEB" /tmp/deb-check
+          readelf --version-info /tmp/deb-check/usr/bin/audit-project-manager | grep -o 'GLIBC_[0-9.]*' | sort -V | uniq | tail -3
+      - name: Upload UOS 20 deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-project-manager-uos20-${{ github.sha }}
+          path: src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 14
