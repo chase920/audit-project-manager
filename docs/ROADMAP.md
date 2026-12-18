@@ -137,10 +137,11 @@
 
 - Follow-up: GitHub Actions run 49999458958 subsequently completed successfully across all three jobs, including Windows NSIS/MSI packaging. Artifact `audit-project-manager-windows-0d20af0dbac40826c87912f1eaac430873d42504` was uploaded (7,860,534 bytes; artifact ID 17092120576). This verifies CI packaging, not physical Windows 10 installation or launch.
 
-## Markdown daily-log preview checkpoint — 2026-12-18
+## SQL archive hardening checkpoint — 2026-12-18
 
-- Added an in-app preview mode to the existing daily inspection log editor.
-- The local renderer supports headings, paragraphs, ordered/unordered lists, blockquotes, fenced code blocks, bold text, inline code, and visible `[[document]]` reference tokens.
-- Rendering uses React nodes and does not inject raw HTML or call a remote Markdown service.
-- This is a partial step toward the Markdown knowledge workflow: reference resolution, navigation, backlinks, document persistence, and full editor ergonomics remain open requirements.
-- Validation is pending the PR's Windows TypeScript/Vite and Rust CI run.
+- Integrated the SQL archive/export implementation onto the current SQLite foundation: script metadata, immutable versions, externally recorded runs, append-only amendments, and result attachments are exported as one ZIP bundle with a traceable JSON manifest.
+- Archive creation validates stored version SHA-256 values and attachment size/hash before publishing. Output is written to a temporary file and atomically published without replacing an existing destination.
+- Path checks reject unsafe object IDs, traversal and absolute paths, Windows drive/separator forms, symlinked metadata/database/attachment parents, and archive destinations inside the project.
+- Added 55 isolated path-validation tests: 20 invalid object IDs, 15 invalid attachment filenames, 15 invalid artifact paths, and 5 valid boundary cases.
+- SQL remains non-executing: the app stores SQL text and records results supplied from external execution only.
+- Validation for this integration branch is pending its own Windows frontend/Clippy/cargo check/test and Unix security CI. The source PR was not treated as verified.
