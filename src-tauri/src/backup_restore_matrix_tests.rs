@@ -1104,8 +1104,15 @@ fn matrix_manifest_file_order_is_deterministic_for_same_snapshot() {
     let fixture = Fixture::new("清单顺序");
     fixture.write("z.txt", b"z");
     fixture.write("a.txt", b"a");
-    let manifest = read_manifest(&fixture.backup());
-    let paths = manifest["files"].as_array().unwrap().iter()
+
+    let first = read_manifest(&fixture.backup());
+    let second = read_manifest(&fixture.backup());
+    assert_eq!(
+        first["files"], second["files"],
+        "identical project snapshots must produce identical ordered file inventories",
+    );
+
+    let paths = first["files"].as_array().unwrap().iter()
         .map(|item| item["path"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     let mut expected = paths.clone();
     expected.sort();
