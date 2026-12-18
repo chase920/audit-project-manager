@@ -513,3 +513,19 @@ npm run tauri -- build
 - 临时修正：移除 npm cache，安装步骤改用 `npm install`，避免在没有 lockfile 时调用 `npm ci`。
 - 正式做法：生成并提交 package-lock.json，恢复 `npm ci` 和 npm cache；在此之前依赖版本可重复性尚未达到目标。
 - 经验：CI 配置不能假设锁文件存在；先核对仓库真实文件树，再配置依赖缓存和确定性安装。
+
+
+## 16. 2026-12-18 前端存储与项目路径安全补充
+
+### localStorage 防御性读取
+- 事实：浏览器存储读取可能因 JSON 损坏、配额/权限或 WebView Storage API 异常而失败。
+- 做法：将存储访问集中在小型模块；对主题、项目对象和活动项目引用做白名单/结构校验；损坏数据尽可能复制到独立恢复键后再回退到安全空状态；所有 Storage API 调用都应可失败且不阻断应用启动。
+- 验证：PR #10 的 Node 内置测试与 Windows CI run 50206888838 全部通过。
+- 边界：此模式只改善 localStorage 原型，不等同于 SQLite 持久化或真实项目注册表。
+
+### Rust 项目打开路径拒绝符号链接
+- 事实：Path::is_dir / is_file 会跟随符号链接；仅依赖它们无法拒绝链接形式的项目根目录、元数据目录或数据库文件。
+- 做法：对每个安全边界使用 fs::symlink_metadata 检查 file_type().is_symlink()，并验证目录/普通文件类型；项目根目录规范化后再形成数据库路径。测试按平台能力配置，Unix symlink 回归测试不应错误地要求 Windows 创建 POSIX 符号链接。
+- 验证状态：PR #1 分支提交 e4e06204eb90c218209a3fe960efa819a1f130e7；对应 Actions run 50212217428 在记录时仍运行中。只有 Unix 与 Windows 对应 job 都通过后，才将此经验标为自动化验证通过。
+- 残余风险：路径元数据检查与后续打开之间仍存在文件系统竞态窗口；本次防护不能被描述为抵御所有 TOCTOU 攻击。若未来威胁模型要求强对抗，应评估平台原生 handle-relative open/no-follow 能力。
+
