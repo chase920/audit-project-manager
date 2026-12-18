@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use zip::ZipArchive;
 
@@ -100,7 +100,7 @@ fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(Path
 }
 
 fn read_zip_entry(archive: &mut ZipArchive<File>, name: &str) -> Result<String, String> {
-    let mut entry = archive.by_name(name)
+    let entry = archive.by_name(name)
         .map_err(|_| format!("Office 文件缺少必要内容：{name}"))?;
     if entry.size() > MAX_XML_ENTRY_BYTES {
         return Err(format!("Office XML 内容超过 {} MB 上限", MAX_XML_ENTRY_BYTES / (1024 * 1024)));
@@ -389,7 +389,8 @@ pub fn read_office_preview(project_path: &Path, relative_path: &str) -> Result<O
 mod tests {
     use super::*;
     use crate::project_store;
-    use std::io::Cursor;
+    use std::io::{Cursor, Write};
+    use tempfile::TempDir;
     use zip::write::FileOptions;
     use zip::ZipWriter;
 
