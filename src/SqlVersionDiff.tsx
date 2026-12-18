@@ -19,8 +19,8 @@ export function buildLineDiff(previous: string, current: string): DiffLine[] {
       left[rows - 1 - suffix] === right[columns - 1 - suffix]) suffix++;
     const result: DiffLine[] = [];
     for (let i = 0; i < prefix; i++) result.push({ kind: "same", text: left[i] });
-    result.push({ kind: "remove", text: \`… \${rows - prefix - suffix} 行旧版本内容（文件过大，已折叠）…\` });
-    result.push({ kind: "add", text: \`… \${columns - prefix - suffix} 行新版本内容（文件过大，已折叠）…\` });
+    result.push({ kind: "remove", text: `… ${rows - prefix - suffix} 行旧版本内容（文件过大，已折叠）…` });
+    result.push({ kind: "add", text: `… ${columns - prefix - suffix} 行新版本内容（文件过大，已折叠）…` });
     for (let i = suffix; i > 0; i--) result.push({ kind: "same", text: left[rows - i] });
     return result;
   }
@@ -67,7 +67,7 @@ export default function SqlVersionDiff({ previous, current, onClose }: {
           <span>当前版本：V{current.version_number} · {current.created_at}</span><b>+{added} 新增 / −{removed} 删除</b>
         </div>
         <div className="sql-diff-lines" aria-label="逐行差异">{lines.map((line, index) =>
-          <div className={\`sql-diff-line \${line.kind}\`} key={index}>
+          <div className={`sql-diff-line ${line.kind}`} key={index}>
             <span className="sql-diff-marker">{line.kind === "add" ? "+" : line.kind === "remove" ? "−" : " "}</span>
             <code>{line.text || " "}</code>
           </div>)}
