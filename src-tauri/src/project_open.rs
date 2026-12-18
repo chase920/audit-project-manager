@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OpenFlags};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -9,19 +10,40 @@ pub struct OpenedProject {
     pub database_path: PathBuf,
 }
 
-/// Opens an existing project without modifying its database or executing user SQL.
-pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
+/// Resolves a project root without accepting symlinked project metadata.
+fn validate_project_paths(path: &Path) -> Result<(PathBuf, PathBuf), String> {
     if !path.is_absolute() {
         return Err("项目目录必须是绝对路径".into());
     }
-    if !path.is_dir() {
-        return Err("所选目录不存在或不是文件夹".into());
+
+    let root_metadata = fs::symlink_metadata(path)
+        .map_err(|_| "所选目录不存在或无法访问".to_string())?;
+    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+        return Err("项目路径必须是普通目录，不能是符号链接".into());
     }
 
-    let database_path = path.join(".audit").join("project.db");
-    if !database_path.is_file() {
-        return Err("该目录不是有效的审计项目：未找到项目数据库".into());
+    let root = path.canonicalize()
+        .map_err(|error| format!("无法解析项目目录：{error}"))?;
+    let audit_dir = root.join(".audit");
+    let audit_metadata = fs::symlink_metadata(&audit_dir)
+        .map_err(|_| "该目录不是有效的审计项目：未找到项目元数据目录".to_string())?;
+    if audit_metadata.file_type().is_symlink() || !audit_metadata.is_dir() {
+        return Err("项目元数据目录必须是普通目录，不能是符号链接".into());
     }
+
+    let database_path = audit_dir.join("project.db");
+    let database_metadata = fs::symlink_metadata(&database_path)
+        .map_err(|_| "该目录不是有效的审计项目：未找到项目数据库".to_string())?;
+    if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
+        return Err("项目数据库必须是普通文件，不能是符号链接".into());
+    }
+
+    Ok((root, database_path))
+}
+
+/// Opens an existing project without modifying its database or executing user SQL.
+pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
+    let (root, database_path) = validate_project_paths(path)?;
 
     let connection = Connection::open_with_flags(
         &database_path,
@@ -30,15 +52,11 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
     .map_err(|e| format!("无法读取项目数据库：{e}"))?;
 
     // SQLite may defer reporting a corrupt database until the first read.
-    // Touch the schema before interpreting missing project tables as an
-    // unsupported or uninitialized project.
     connection
         .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0))
         .map_err(|e| format!("无法读取项目数据库：{e}"))?;
 
-    // A successful sqlite_master read does not guarantee that every table or
-    // index page is readable. Run SQLite's bounded quick check before trusting
-    // project metadata, while keeping the connection strictly read-only.
+    // Keep validation read-only; do not run project migrations while opening.
     let integrity: String = connection
         .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
         .map_err(|e| format!("项目数据库完整性检查失败：{e}"))?;
@@ -72,7 +90,7 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
     Ok(OpenedProject {
         id,
         name,
-        path: path.to_path_buf(),
+        path: root,
         database_path,
     })
 }
@@ -94,7 +112,6 @@ mod tests {
         assert_eq!(opened.name, "年度审计");
         assert_eq!(opened.database_path, created.database_path);
 
-        // The project remains readable and unchanged after opening.
         let db = Connection::open(&opened.database_path).unwrap();
         let name: String = db.query_row(
             "SELECT name FROM projects WHERE id = ?1",
@@ -103,7 +120,6 @@ mod tests {
         ).unwrap();
         assert_eq!(name, "年度审计");
     }
-
 
     #[test]
     fn opening_project_runs_read_only_sqlite_quick_check() {
@@ -124,7 +140,7 @@ mod tests {
     fn rejects_a_directory_without_project_database() {
         let temp = tempfile::tempdir().unwrap();
         let error = open_project(temp.path()).unwrap_err();
-        assert!(error.contains("不是有效的审计项目"));
+        assert!(error.contains("元数据目录"));
     }
 
     #[test]
@@ -143,6 +159,7 @@ mod tests {
         let error = open_project(Path::new("relative/project")).unwrap_err();
         assert!(error.contains("绝对路径"));
     }
+
     #[test]
     fn opens_a_project_after_audit_task_schema_v5_migration() {
         let temp = tempfile::tempdir().unwrap();
@@ -171,4 +188,49 @@ mod tests {
         assert_eq!(version, 2);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_root() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("real-project");
+        project_store::create_project(&root, "真实项目").unwrap();
+        let alias = temp.path().join("project-alias");
+        symlink(&root, &alias).unwrap();
+
+        let error = open_project(&alias).unwrap_err();
+        assert!(error.contains("符号链接"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_metadata_directory() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "项目").unwrap();
+        let metadata = root.join(".audit");
+        let moved = root.join(".audit-real");
+        fs::rename(&metadata, &moved).unwrap();
+        symlink(&moved, &metadata).unwrap();
+
+        let error = open_project(&root).unwrap_err();
+        assert!(error.contains("元数据目录"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_database() {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        project_store::create_project(&root, "项目").unwrap();
+        let database = root.join(".audit/project.db");
+        let moved = root.join(".audit/project-real.db");
+        fs::rename(&database, &moved).unwrap();
+        symlink(&moved, &database).unwrap();
+
+        let error = open_project(&root).unwrap_err();
+        assert!(error.contains("数据库必须是普通文件"));
+    }
 }
