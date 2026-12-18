@@ -1,21 +1,22 @@
 import { useEffect, useState } from "react";
 import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X } from "lucide-react";
+import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "./lib/persistence.js";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string };
 
 export default function App() {
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("apm-theme") as Theme) || "light");
-  const [projects, setProjects] = useState<Project[]>(() => JSON.parse(localStorage.getItem("apm-projects") || "[]") as Project[]);
-  const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem("apm-active-project"));
+  const [theme, setTheme] = useState<Theme>(() => loadTheme(getStorage()));
+  const [projects, setProjects] = useState<Project[]>(() => loadProjects(getStorage()));
+  const [activeId, setActiveId] = useState<string | null>(() => loadActiveProjectId(getStorage(), projects));
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [query, setQuery] = useState("");
   const active = projects.find((p) => p.id === activeId);
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("apm-theme", theme); }, [theme]);
-  useEffect(() => { localStorage.setItem("apm-projects", JSON.stringify(projects)); }, [projects]);
-  useEffect(() => { if (activeId) localStorage.setItem("apm-active-project", activeId); else localStorage.removeItem("apm-active-project"); }, [activeId]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; setStoredValue(getStorage(), "apm-theme", theme); }, [theme]);
+  useEffect(() => { setStoredValue(getStorage(), "apm-projects", JSON.stringify(projects)); }, [projects]);
+  useEffect(() => { if (activeId) setStoredValue(getStorage(), "apm-active-project", activeId); else removeStoredValue(getStorage(), "apm-active-project"); }, [activeId]);
 
   function createProject(event: React.FormEvent) {
     event.preventDefault();

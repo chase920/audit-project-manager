@@ -315,6 +315,13 @@ async function loadProject(projectId: string): Promise<ProjectSummary> {
 - **经验**：Tauri 应用的 package 名、lib crate 名和二进制入口引用是三个需要核对的构建契约；修改其中任一项时，必须检查 Cargo.toml、main.rs、build script 和 Windows workflow 的完整编译。
 - **验证状态**：[已验证]。Windows Actions run `50205894468` 对应提交 `57322bf7b4223fb2819b1d935ce5e544ea94a616`，图标预检、fmt、Clippy、cargo check、cargo test 全部通过。该基线 Rust 测试套件当时实际包含 0 项测试，因此此结果仅证明 crate 编译与门禁通过，不代表业务测试覆盖完成。
 
+### 6.10 浏览器本地存储必须按不可信输入处理
+- **问题**：React 初始化阶段直接对 localStorage 执行 JSON.parse，缓存损坏、字段类型不符或浏览器存储不可用都可能阻断应用启动。
+- **做法**：把存储读写集中到独立纯函数模块；对主题使用白名单，对项目数组做完整结构校验，对 active project ID 做引用完整性校验；损坏原文先复制到恢复键，再使用安全默认值；捕获 Storage API 访问异常。
+- **测试**：优先使用 Node 内置 `node:test`，无需引入额外测试依赖；测试真实边界和数据结果。
+- **限制**：localStorage 仅作为迁移前的原型缓存，不得继续扩展为正式业务数据源；核心项目数据仍需迁移到 Rust/SQLite。
+- **状态**：[代码已提交至独立支线，待 PR CI 验证]。
+
 ## 7. 优秀开源项目与官方资料的实践采纳
 
 外部资料用于形成方法，不照搬与本项目产品边界冲突的功能。参考链接在 2026-12-17 整理，后续应定期核对版本变化。

@@ -57,6 +57,9 @@ jobs:
       - name: TypeScript and Vite production build
         run: npm run build
 
+      - name: Frontend persistence regression tests
+        run: npm test
+
       - name: Rust formatting check
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 
