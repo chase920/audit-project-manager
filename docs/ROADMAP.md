@@ -34,10 +34,10 @@
 - [x] Six-category project search for assets, daily logs, anomalies, SQL scripts, SQL run records, and deliverables (literal matching; capped results)
 
 ## Milestone 3 — Knowledge and SQL workflow
-- [ ] Markdown editor, wikilinks, and backlinks (interactive `[[title]]` navigation and derived backlinks under PR #38; awaiting Windows CI)
+- [ ] Markdown editor, wikilinks, and backlinks (interactive `[[title]]` navigation and derived backlinks under PR #38; Windows build/Clippy/check/Unix tests passed, full Rust tests pending)
 - [x] Daily logs
-- [x] SQL script library: storage, organization, comments, dialect metadata, offline structural validation, and local syntax-highlighted preview (PR #37; Windows CI pending)
-- [x] Immutable SQL script versions (read-only line comparison implemented under PR #37; awaiting Windows CI)
+- [x] SQL script library: storage, organization, comments, dialect metadata, offline structural validation, and local syntax-highlighted preview (PR #37 merged after full Windows and Unix CI)
+- [x] Immutable SQL script versions with bounded read-only line comparison (PR #37 merged after full Windows and Unix CI)
 - [x] Manual SQL run records linked to exact script versions
 - [x] Import and preserve original SQL result attachments
 - [x] SQL run history included in unified search, activity timeline, and project statistics (advanced filters/date summaries remain planned)
@@ -156,3 +156,5 @@
 - PR #38 adds clickable Markdown wiki links, daily-log backlinks, exact case-insensitive title resolution, local asset preview routing, and excludes code examples from backlink indexing. The initial Windows build, Clippy, cargo check, and Unix tests passed; latest code-fence correction is in a fresh CI run.\n- PR #39 adds inclusive date-range filters across all seven search categories, applies filtering in SQLite before the 100-result cap, validates real calendar dates and range order, and adds Rust regression tests; Windows/Rust CI is running.
 - The old PRs #35/#36 were based on the integration branch and should not be used as merge targets; clean Windows-base PRs are #37/#38.
 - CI green is not physical Windows 10 acceptance. Clean install, upgrade, first launch, project lifecycle, PDF/DOCX/XLSX preview, appearance scaling, and full backup/restore remain device-level release gates.
+
+- PR #37 merged into `feat/sqlite-project-foundation` as `2af81ea`. Its current head passed Windows TypeScript/Vite, Clippy, cargo check, the full Rust test suite, and Ubuntu Unix path/symlink regression tests. The installer job was skipped under the normal PR workflow condition; no Windows 10 device acceptance is claimed.
