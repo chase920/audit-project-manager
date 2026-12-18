@@ -796,13 +796,13 @@ mod tests {
     }
 
     #[test]
-    fn csv_export_quotes_commas_and_quotes() {
+    fn csv_export_quotes_commas_in_windows_compatible_names() {
         let (temp, root) = fixture();
-        put(&root, "a,\"b\".txt", b"x");
+        put(&root, "a,b.txt", b"x");
         let output = temp.path().join("quoted.csv");
         export_catalog_csv(&root, &output).unwrap();
         let csv = fs::read_to_string(output).unwrap();
-        assert!(csv.contains("\"a,\"\"b\"\".txt\""));
+        assert!(csv.contains("\"a,b.txt\""));
     }
 
     #[test]
@@ -922,8 +922,9 @@ mod tests {
         assert_eq!(report.entries[0].name, "report_100%.csv");
     }
 
+    #[cfg(unix)]
     #[test]
-    fn deterministic_sorting_handles_mixed_case_paths() {
+    fn deterministic_sorting_uses_case_sensitive_tiebreaker_on_case_sensitive_filesystems() {
         let (_temp, root) = fixture();
         put(&root, "a.txt", b"a");
         put(&root, "A.txt", b"A");
@@ -931,6 +932,17 @@ mod tests {
         let report = default_catalog(&root);
         let paths = report.entries.iter().map(|item| item.relative_path.clone()).collect::<Vec<_>>();
         assert_eq!(paths, vec!["A.txt", "a.txt", "B.txt"]);
+    }
+
+    #[test]
+    fn deterministic_sorting_handles_mixed_case_paths_on_all_platforms() {
+        let (_temp, root) = fixture();
+        put(&root, "a.txt", b"a");
+        put(&root, "B.txt", b"B");
+        put(&root, "c.txt", b"c");
+        let report = default_catalog(&root);
+        let paths = report.entries.iter().map(|item| item.relative_path.clone()).collect::<Vec<_>>();
+        assert_eq!(paths, vec!["a.txt", "B.txt", "c.txt"]);
     }
 
     #[test]
