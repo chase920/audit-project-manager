@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Download, FileSearch, RefreshCw, ShieldCheck } from "lucide-react";
@@ -45,6 +46,17 @@ export default function ProjectFileCatalogWorkspace({ projectPath }: { projectPa
 
   const load = useCallback(async () => {
     if (!projectPath || loading) return;
+    const lowerBound = minSize === "" ? null : Number(minSize);
+    const upperBound = maxSize === "" ? null : Number(maxSize);
+    if ((lowerBound !== null && (!Number.isSafeInteger(lowerBound) || lowerBound < 0)) ||
+        (upperBound !== null && (!Number.isSafeInteger(upperBound) || upperBound < 0))) {
+      setError("文件大小必须是 0 到安全整数范围内的字节数。");
+      return;
+    }
+    if (lowerBound !== null && upperBound !== null && lowerBound > upperBound) {
+      setError("最小字节数不能大于最大字节数。");
+      return;
+    }
     setLoading(true);
     setError("");
     setNotice("");
@@ -54,8 +66,8 @@ export default function ProjectFileCatalogWorkspace({ projectPath }: { projectPa
         query: query.trim() || null,
         category: category === "全部分类" ? null : category,
         extension: extension.trim().replace(/^\./, "") || null,
-        minSize: minSize === "" ? null : Number(minSize),
-        maxSize: maxSize === "" ? null : Number(maxSize),
+        minSize: lowerBound,
+        maxSize: upperBound,
         includeHash,
         limit: 10000,
       });
