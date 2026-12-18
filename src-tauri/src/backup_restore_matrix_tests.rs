@@ -76,7 +76,7 @@ fn write_manifest(backup: &Path, value: &serde_json::Value) {
 #[test]
 fn matrix_round_trips_plain_text() {
     let fixture = Fixture::new("文本往返");
-    fixture.assert_round_trip("底稿.txt", b"审计底稿内容");
+    fixture.assert_round_trip("底稿.txt", "审计底稿内容".as_bytes());
 }
 
 #[test]
@@ -146,11 +146,11 @@ fn matrix_round_trips_multiple_extensions() {
 #[test]
 fn matrix_preserves_duplicate_names_in_separate_folders() {
     let fixture = Fixture::new("重复文件名");
-    fixture.write("部门甲/result.csv", b"甲");
-    fixture.write("部门乙/result.csv", b"乙");
+    fixture.write("部门甲/result.csv", "甲".as_bytes());
+    fixture.write("部门乙/result.csv", "乙".as_bytes());
     let restored = fixture.restore(&fixture.backup());
-    assert_eq!(fs::read(restored.join("部门甲/result.csv")).unwrap(), b"甲");
-    assert_eq!(fs::read(restored.join("部门乙/result.csv")).unwrap(), b"乙");
+    assert_eq!(fs::read(restored.join("部门甲/result.csv")).unwrap(), "甲".as_bytes());
+    assert_eq!(fs::read(restored.join("部门乙/result.csv")).unwrap(), "乙".as_bytes());
 }
 
 #[test]
