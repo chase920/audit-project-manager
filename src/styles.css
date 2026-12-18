@@ -165,3 +165,9 @@ body{min-height:var(--app-viewport-h,100vh)}
 .insights-date-filter input{height:34px;min-width:132px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:0 var(--sp-7);font:inherit}
 .no-flex-gap .insights-date-filter>*+*{margin-left:var(--sp-4)}
 @media(max-width:760px){.insights-date-filter{flex:1;justify-content:space-between}.insights-date-filter input{flex:1;min-width:0}}
+
+@media(max-width:760px){
+  .insights-search{flex-wrap:wrap}
+  .insights-search>select,.insights-search>input,.insights-search>.primary-button{flex:1 1 100%}
+  .insights-search>.insights-date-filter{flex:1 1 45%;min-width:0}
+}
