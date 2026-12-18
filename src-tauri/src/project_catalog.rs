@@ -366,7 +366,7 @@ pub fn export_catalog_csv(project_path: &Path, output_path: &Path) -> Result<usi
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("检查导出目标失败：{error}")),
     }
-    let report = build_catalog(&root, CatalogFilter::default())?;
+    let report = build_catalog(&root, CatalogFilter { include_hash: true, ..CatalogFilter::default() })?;
     let mut csv = String::from("文件名,相对路径,扩展名,分类,字节数,修改时间(Unix毫秒),目录深度,SHA-256\n");
     for entry in &report.entries {
         let modified = entry.modified_unix_ms.map(|value| value.to_string()).unwrap_or_default();
@@ -794,6 +794,21 @@ mod tests {
         fs::rename(&database, &real).unwrap();
         symlink(&real, &database).unwrap();
         assert!(build_catalog(&root, CatalogFilter::default()).unwrap_err().contains("数据库"));
+    }
+
+    #[test]
+    fn csv_export_includes_sha256_for_files_within_hash_limit() {
+        let (temp, root) = fixture();
+        put(&root, "evidence.txt", b"known content");
+        let output = temp.path().join("hashes.csv");
+
+        export_catalog_csv(&root, &output).unwrap();
+
+        let csv = fs::read_to_string(output).unwrap();
+        let expected = format!("\"{}\"",
+            Sha256::digest(b"known content").iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+        );
+        assert!(csv.contains(&expected));
     }
 
     #[test]
