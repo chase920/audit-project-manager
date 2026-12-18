@@ -20,9 +20,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 zip = { version = "0.6.6", default-features = false, features = ["deflate"] }
+base64 = { version = "0.22", optional = true }
+
+[features]
+default = []
+# UOS 20 (Tauri 1 / webkit2gtk-4.0) has no raw IPC response; encode as base64.
+# Off by default so this Tauri 2 tree uses tauri::ipc::Response.
+uos20 = ["dep:base64"]
 
 [dev-dependencies]
 tempfile = "3"
+tauri = { version = "2", features = ["test"] }
 
 [lints.rust]
 unsafe_code = "forbid"

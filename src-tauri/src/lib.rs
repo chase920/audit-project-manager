@@ -15,6 +15,7 @@ mod evidence_links;
 mod project_backup;
 mod audit_tasks;
 mod document_preview;
+mod document_text_preview;
 mod project_catalog;
 mod project_registry;
 
@@ -23,10 +24,8 @@ mod regression_tests;
 #[cfg(test)]
 mod backup_restore_matrix_tests;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             create_project, open_project, import_asset, list_assets, search_assets,
             list_asset_versions, update_asset, restore_asset_version, list_daily_logs,
@@ -37,8 +36,8 @@ pub fn run() {
             list_sql_run_amendments, export_sql_bundle, export_sql_archive,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
-            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
-            create_project_backup, restore_project_backup, read_project_pdf, build_project_catalog, export_project_file_catalog,
+            get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_integrity_report, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
+            create_project_backup, restore_project_backup, read_project_pdf, read_project_document, build_project_catalog, export_project_file_catalog,
             load_project_registry, save_project_registry,
             list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
@@ -259,6 +258,11 @@ fn export_project_summary(project_path: String, output_path: String) -> Result<S
 }
 
 #[tauri::command]
+fn export_integrity_report(project_path: String, output_path: String) -> Result<String, String> {
+    project_reports::export_integrity_report(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
+}
+
+#[tauri::command]
 fn export_evidence_register(project_path: String, output_path: String) -> Result<String, String> {
     project_reports::export_evidence_register(std::path::Path::new(&project_path), std::path::Path::new(&output_path))
 }
@@ -291,9 +295,29 @@ fn delete_evidence_link(project_path: String, link_id: String) -> Result<(), Str
     evidence_links::delete_link(std::path::Path::new(&project_path), &link_id)
 }
 
+#[cfg(feature = "uos20")]
+type PdfPayload = String;
+
+#[cfg(not(feature = "uos20"))]
+type PdfPayload = tauri::ipc::Response;
+
 #[tauri::command]
-fn read_project_pdf(project_path: String, relative_path: String) -> Result<tauri::ipc::Response, String> {
+fn read_project_pdf(project_path: String, relative_path: String) -> Result<PdfPayload, String> {
     document_preview::read_pdf(
+        std::path::Path::new(&project_path),
+        &relative_path,
+    )
+}
+
+#[cfg(feature = "uos20")]
+type DocumentPayload = String;
+
+#[cfg(not(feature = "uos20"))]
+type DocumentPayload = tauri::ipc::Response;
+
+#[tauri::command]
+fn read_project_document(project_path: String, relative_path: String) -> Result<DocumentPayload, String> {
+    document_text_preview::read_document(
         std::path::Path::new(&project_path),
         &relative_path,
     )
@@ -385,31 +409,4 @@ fn export_project_file_catalog(project_path: String, output_path: String) -> Res
         std::path::Path::new(&project_path),
         std::path::Path::new(&output_path),
     )
-}
-
-#[tauri::command]
-fn export_sql_archive(project_path: String, output_path: String) -> Result<String, String> {
-    sql_archive::export_archive(
-        std::path::Path::new(&project_path),
-        std::path::Path::new(&output_path),
-    )
-}
-
-#[tauri::command]
-fn load_project_registry(app: tauri::AppHandle) -> Result<project_registry::ProjectRegistry, String> {
-    use tauri::Manager;
-    let app_data = app.path().app_data_dir()
-        .map_err(|error| format!("无法定位应用数据目录：{error}"))?;
-    project_registry::load(&app_data)
-}
-
-#[tauri::command]
-fn save_project_registry(
-    app: tauri::AppHandle,
-    registry: project_registry::ProjectRegistry,
-) -> Result<(), String> {
-    use tauri::Manager;
-    let app_data = app.path().app_data_dir()
-        .map_err(|error| format!("无法定位应用数据目录：{error}"))?;
-    project_registry::save(&app_data, &registry)
 }

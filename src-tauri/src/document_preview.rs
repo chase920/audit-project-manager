@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use tauri::ipc::Response;
 
 const MAX_PDF_PREVIEW_BYTES: u64 = 50 * 1024 * 1024;
 
@@ -71,8 +70,17 @@ pub fn read_pdf_bytes(project_path: &Path, relative_path: &str) -> Result<Vec<u8
     Ok(bytes)
 }
 
-pub fn read_pdf(project_path: &Path, relative_path: &str) -> Result<Response, String> {
-    Ok(Response::new(read_pdf_bytes(project_path, relative_path)?))
+/// The UOS 20 build runs Tauri 1 on webkit2gtk-4.0, which has no raw IPC responses,
+/// so the PDF is base64-encoded for that build only.
+#[cfg(feature = "uos20")]
+pub fn read_pdf(project_path: &Path, relative_path: &str) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    Ok(STANDARD.encode(read_pdf_bytes(project_path, relative_path)?))
+}
+
+#[cfg(not(feature = "uos20"))]
+pub fn read_pdf(project_path: &Path, relative_path: &str) -> Result<tauri::ipc::Response, String> {
+    Ok(tauri::ipc::Response::new(read_pdf_bytes(project_path, relative_path)?))
 }
 
 #[cfg(test)]
