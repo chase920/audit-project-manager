@@ -1,6 +1,16 @@
 import type { ReactNode } from "react";
 
-export function extractWikiLinks(value: string): string[] {\n  const links = new Set<string>();\n  const pattern = /\\[\\[([^\\]]+)\\]\\]/g;\n  for (const match of value.matchAll(pattern)) {\n    const title = match[1].trim();\n    if (title) links.add(title);\n  }\n  return Array.from(links);\n}\n\nfunction inlineMarkdown(value: string, onWikiLink?: (title: string) => void): ReactNode[] {
+export function extractWikiLinks(value: string): string[] {
+  const links = new Set<string>();
+  const pattern = /\[\[([^\]]+)\]\]/g;
+  for (const match of value.matchAll(pattern)) {
+    const title = match[1].trim();
+    if (title) links.add(title);
+  }
+  return Array.from(links);
+}
+
+function inlineMarkdown(value: string, onWikiLink?: (title: string) => void): ReactNode[] {
   const pattern = /(\*\*[^*]+\*\*|\x60[^\x60]+\x60|\[\[[^\]]+\]\])/g;
   return value.split(pattern).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -8,7 +18,10 @@ export function extractWikiLinks(value: string): string[] {\n  const links = new
       return <code key={index} className="markdown-inline-code">{part.slice(1, -1)}</code>;
     }
     if (part.startsWith("[[") && part.endsWith("]]")) {
-      const title = part.slice(2, -2).trim();\n      return onWikiLink ? <button key={index} type="button" className="markdown-wikilink" onClick={() => onWikiLink(title)}>{title}</button> : <span key={index} className="markdown-wikilink">{title}</span>;
+      const title = part.slice(2, -2).trim();
+      return onWikiLink
+        ? <button key={index} type="button" className="markdown-wikilink" onClick={() => onWikiLink(title)}>{title}</button>
+        : <span key={index} className="markdown-wikilink">{title}</span>;
     }
     return part;
   });
@@ -31,7 +44,7 @@ export default function MarkdownPreview({ content, onWikiLink }: { content: stri
       blocks.push(<pre className="markdown-code-block" key={blocks.length}><code>{code.join("\n")}</code></pre>);
       continue;
     }
-    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    const heading = /^(#{1,6})\s+(.+)$/ .exec(line);
     if (heading) {
       const level = heading[1].length;
       const props = { key: blocks.length, className: "markdown-preview-heading" };
@@ -49,7 +62,7 @@ export default function MarkdownPreview({ content, onWikiLink }: { content: stri
     if (/^\s*[-*+]\s+/.test(line)) {
       const items: ReactNode[] = [];
       while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index])) {
-        items.push(<li key={items.length}>{inlineMarkdown(lines[index].replace(/^\s*[-*+]\s+/, ""))}</li>);
+        items.push(<li key={items.length}>{inlineMarkdown(lines[index].replace(/^\s*[-*+]\s+/, ""), onWikiLink)}</li>);
         index += 1;
       }
       blocks.push(<ul className="markdown-preview-list" key={blocks.length}>{items}</ul>); continue;
@@ -57,7 +70,7 @@ export default function MarkdownPreview({ content, onWikiLink }: { content: stri
     if (/^\s*\d+\.\s+/.test(line)) {
       const items: ReactNode[] = [];
       while (index < lines.length && /^\s*\d+\.\s+/.test(lines[index])) {
-        items.push(<li key={items.length}>{inlineMarkdown(lines[index].replace(/^\s*\d+\.\s+/, ""))}</li>);
+        items.push(<li key={items.length}>{inlineMarkdown(lines[index].replace(/^\s*\d+\.\s+/, ""), onWikiLink)}</li>);
         index += 1;
       }
       blocks.push(<ol className="markdown-preview-list" key={blocks.length}>{items}</ol>); continue;
