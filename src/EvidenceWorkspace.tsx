@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/tauri";
 import { Link2, Plus, RefreshCw, Trash2, ShieldCheck, ArrowLeftRight } from "lucide-react";
 
 type Entity = { id: string; entity_type: string; entity_label: string; title: string };

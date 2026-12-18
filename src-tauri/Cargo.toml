@@ -9,16 +9,23 @@ edition = "2021"
 name = "audit_project_manager_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Tauri 1: used by the CLI for release builds
+custom-protocol = ["tauri/custom-protocol"]
+# All builds on this branch run through Tauri 1, which returns base64 PDF payloads.
+default = ["uos20"]
+uos20 = ["dep:base64"]
+
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "1.5", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-dialog = "2"
+tauri = { version = "1.8", features = ["dialog-open", "dialog-save"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+base64 = { version = "0.22", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

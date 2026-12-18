@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/tauri";
+import { open } from "@tauri-apps/api/dialog";
 import { ArchiveRestore, HardDriveDownload, ShieldCheck } from "lucide-react";
 
 type BackupResult = { path: string; file_count: number; total_bytes: number };

@@ -16,10 +16,8 @@ mod audit_tasks;
 mod document_preview;
 mod project_catalog;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             create_project, open_project, import_asset, list_assets, search_assets,
             list_asset_versions, update_asset, restore_asset_version, list_daily_logs,
@@ -283,8 +281,14 @@ fn delete_evidence_link(project_path: String, link_id: String) -> Result<(), Str
     evidence_links::delete_link(std::path::Path::new(&project_path), &link_id)
 }
 
+#[cfg(feature = "uos20")]
+type PdfPayload = String;
+
+#[cfg(not(feature = "uos20"))]
+type PdfPayload = tauri::ipc::Response;
+
 #[tauri::command]
-fn read_project_pdf(project_path: String, relative_path: String) -> Result<tauri::ipc::Response, String> {
+fn read_project_pdf(project_path: String, relative_path: String) -> Result<PdfPayload, String> {
     document_preview::read_pdf(
         std::path::Path::new(&project_path),
         &relative_path,

@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/tauri";
 import { AnnotationMode, getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFDocumentLoadingTask, type RenderTask } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.js?url";
 import { ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
+
+function decodeBase64(encoded: string): Uint8Array {
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
 
 export default function PdfPreviewModal({
   projectPath,
@@ -37,11 +46,14 @@ export default function PdfPreviewModal({
     documentRef.current = null;
 
     async function loadPdf() {
-      const data = await invoke<ArrayBuffer>("read_project_pdf", { projectPath, relativePath });
+      // Tauri 2 returns the raw PDF as an ArrayBuffer; the UOS 20 (Tauri 1) build returns base64 text.
+      const payload = await invoke<ArrayBuffer | string>("read_project_pdf", { projectPath, relativePath });
       if (disposed) return;
+      const data = typeof payload === "string" ? decodeBase64(payload) : new Uint8Array(payload);
       loadingTask = getDocument({
-        data: new Uint8Array(data),
+        data,
         enableXfa: false,
+        isEvalSupported: false,
       });
       const pdf = await loadingTask.promise;
       if (disposed) {
@@ -76,7 +88,8 @@ export default function PdfPreviewModal({
     async function renderPage() {
       const pdf = documentRef.current;
       const canvas = canvasRef.current;
-      if (!pdf || !canvas || pageNumber < 1 || pageNumber > pdf.numPages) return;
+      const context = canvas?.getContext("2d");
+      if (!pdf || !canvas || !context || pageNumber < 1 || pageNumber > pdf.numPages) return;
       setRendering(true);
       setError("");
       renderTaskRef.current?.cancel();
@@ -89,7 +102,7 @@ export default function PdfPreviewModal({
       canvas.style.width = `${Math.floor(viewport.width)}px`;
       canvas.style.height = `${Math.floor(viewport.height)}px`;
       const task = page.render({
-        canvas,
+        canvasContext: context,
         viewport,
         annotationMode: AnnotationMode.DISABLE,
         transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],

@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from "react";
-import {invoke} from "@tauri-apps/api/core";
+import {invoke} from "@tauri-apps/api/tauri";
 import {Archive,Link2,Plus,RefreshCw,Save,Search,Unlink,X} from "lucide-react";
 type Anomaly={id:string;title:string;category:string|null;status:string;description:string;created_at:string;updated_at:string};
 type Asset={id:string;name:string;relative_path:string;sha256:string;size_bytes:number;version_number:number};

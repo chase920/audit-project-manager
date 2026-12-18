@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from "react";
-import {invoke} from "@tauri-apps/api/core";
+import {invoke} from "@tauri-apps/api/tauri";
 import {Archive,FilePlus2,History,RefreshCw,RotateCcw,Save,X} from "lucide-react";
-import {open} from "@tauri-apps/plugin-dialog";
+import {open} from "@tauri-apps/api/dialog";
 type Item={id:string;title:string;status:string;relative_path:string;description:string;version_number:number;sha256:string;size_bytes:number;updated_at:string};
 type Version={id:string;deliverable_id:string;version_number:number;sha256:string;snapshot_path:string;size_bytes:number;change_note:string|null;created_at:string};
 const statusName:Record<string,string>={draft:"草稿",review:"复核中",final:"正式版",archived:"已归档"};

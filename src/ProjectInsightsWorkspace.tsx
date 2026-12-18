@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/tauri";
+import { save } from "@tauri-apps/api/dialog";
 import { Activity, AlertTriangle, Archive, BookOpen, Braces, ClipboardList, Database, FileSearch, FolderOpen, RefreshCw, Search, ShieldCheck, FileText, FileSpreadsheet } from "lucide-react";
 
 type Stats = {

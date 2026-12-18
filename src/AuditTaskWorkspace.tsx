@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { save as saveFile } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/tauri";
+import { save as saveFile } from "@tauri-apps/api/dialog";
 import { ClipboardList, Plus, Save, History, Paperclip, FileDown } from "lucide-react";
 
 type Task = { id:string; code:string; title:string; category:string; owner:string; priority:string; status:string; planned_start:string|null; planned_end:string|null; description:string; conclusion:string; created_at:string; updated_at:string; evidence_count:number };

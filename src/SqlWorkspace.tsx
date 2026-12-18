@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/tauri";
+import { open, save } from "@tauri-apps/api/dialog";
 import { Archive, Clock3, Download, FilePlus2, History, Plus, RefreshCw, Save, Search, TerminalSquare, X } from "lucide-react";
 
 type Script={id:string;title:string;category:string|null;dialect:string|null;purpose:string;tags_json:string;current_version_id:string|null;version_number:number;sha256:string;updated_at:string};

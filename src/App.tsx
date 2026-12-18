@@ -7,8 +7,8 @@ import EvidenceWorkspace from "./EvidenceWorkspace";
 import ProjectBackupWorkspace from "./ProjectBackupWorkspace";
 import AuditTaskWorkspace from "./AuditTaskWorkspace";
 const PdfPreviewModal = React.lazy(() => import("./PdfPreviewModal"));
-import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/tauri";
+import { open } from "@tauri-apps/api/dialog";
 import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, FilePlus, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, Link2 } from "lucide-react";
 
 type Theme = "light" | "dark" | "graphite";

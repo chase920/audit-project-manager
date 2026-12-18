@@ -16,10 +16,9 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "lucide-react": "^0.468.0",
-    "@tauri-apps/cli": "^2.2.5",
-    "@tauri-apps/api": "^2.2.0",
-    "@tauri-apps/plugin-dialog": "^2.2.0",
-    "pdfjs-dist": "6.5.438"
+    "@tauri-apps/cli": "1.6.3",
+    "@tauri-apps/api": "1.6.0",
+    "pdfjs-dist": "3.11.174"
   },
   "devDependencies": {
     "@types/react": "^18.3.18",
