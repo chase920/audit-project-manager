@@ -1,0 +1,4 @@
+/* Daily-log wiki links and backlinks */
+.markdown-wikilink{display:inline;color:var(--accent);background:transparent;border:0;padding:0;font:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
+.markdown-wikilink:hover{color:var(--text);text-decoration-style:solid}
+.wiki-backlink-summary{display:block;margin-top:var(--sp-3);font-size:var(--fs-9);color:var(--accent)}
