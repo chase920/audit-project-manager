@@ -1,0 +1,29 @@
+/* SQL immutable-version comparison */
+.sql-history-actions{display:flex;align-items:center;gap:var(--sp-7);flex-wrap:wrap}
+.no-flex-gap .sql-history-actions>*+*{margin-left:var(--sp-7)}
+.sql-diff-modal{width:min(980px,100%);max-height:min(88vh,900px);display:flex;flex-direction:column}
+.sql-diff-summary{display:flex;align-items:center;gap:var(--sp-10);flex-wrap:wrap;padding:var(--sp-8) var(--sp-10);margin:var(--sp-8) 0;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;font-size:var(--fs-10);color:var(--muted)}
+.no-flex-gap .sql-diff-summary>*+*{margin-left:var(--sp-10)}
+.sql-diff-summary b{color:var(--text);margin-left:auto}
+.sql-diff-lines{min-height:120px;max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);font:var(--fs-10)/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+.sql-diff-line{display:grid;grid-template-columns:26px minmax(0,1fr);min-height:22px;padding:1px var(--sp-5);white-space:pre}
+.sql-diff-line code{font:inherit;overflow-wrap:anywhere;white-space:pre-wrap}
+.sql-diff-marker{text-align:center;color:var(--muted);user-select:none}
+.sql-diff-line.add{background:rgba(40,150,90,.12);color:var(--text)}
+.sql-diff-line.add .sql-diff-marker{color:#23834f;font-weight:700}
+.sql-diff-line.remove{background:rgba(200,70,70,.12);color:var(--text)}
+.sql-diff-line.remove .sql-diff-marker{color:#c34d4d;font-weight:700}
+.sql-diff-modal>.sql-muted{display:block;margin-top:var(--sp-7);overflow-wrap:anywhere}
+@media(max-width:620px){.sql-diff-modal{padding:var(--sp-12)}.sql-diff-summary{align-items:flex-start;flex-direction:column}.sql-diff-summary b{margin-left:0}}
+
+
+/* Local SQL syntax highlighting */
+.sql-editor-tools{display:inline-flex;align-items:center;gap:var(--sp-7);margin-left:var(--sp-8)}
+.no-flex-gap .sql-editor-tools>*+*{margin-left:var(--sp-7)}
+.sql-code-highlight{white-space:pre;tab-size:4}
+.sql-token-keyword{color:#7c5bd6;font-weight:650}
+.sql-token-function{color:#247c9d;font-weight:600}
+.sql-token-string{color:#2b8a57}
+.sql-token-comment{color:var(--muted);font-style:italic}
+.sql-token-number{color:#b36b25}
+.sql-token-operator{color:var(--text)}
