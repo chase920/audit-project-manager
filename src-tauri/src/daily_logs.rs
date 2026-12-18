@@ -192,6 +192,29 @@ mod tests {
     use crate::{asset_import, project_store};
     use std::fs;
 
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_database_and_metadata_directory() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let outside = temp.path().join("outside");
+        project_store::create_project(&outside, "外部项目").unwrap();
+
+        let database_link_root = temp.path().join("database-link");
+        fs::create_dir_all(database_link_root.join(".audit")).unwrap();
+        symlink(
+            outside.join(".audit/project.db"),
+            database_link_root.join(".audit/project.db"),
+        ).unwrap();
+        assert!(open_project_db(&database_link_root).unwrap_err().contains("安全的普通文件"));
+
+        let metadata_link_root = temp.path().join("metadata-link");
+        fs::create_dir_all(&metadata_link_root).unwrap();
+        symlink(outside.join(".audit"), metadata_link_root.join(".audit")).unwrap();
+        assert!(open_project_db(&metadata_link_root).unwrap_err().contains("安全的普通目录"));
+    }
+
     #[test]
     fn saves_lists_and_updates_daily_logs() {
         let temp = tempfile::tempdir().unwrap();
