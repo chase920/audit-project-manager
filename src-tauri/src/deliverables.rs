@@ -1,4 +1,4 @@
-use rusqlite::{params,Connection};
+use rusqlite::{params,Connection,OpenFlags};
 use serde::Serialize;
 use sha2::{Digest,Sha256};
 use std::path::{Path,PathBuf};
