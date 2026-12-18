@@ -25,9 +25,10 @@
 - [x] Public / specialized evidence import with safe filename handling
 - [x] SHA-256 streaming hash and immutable first-version snapshot
 - [x] Read-only evidence listing from the project database
-- [ ] File signature detection and format-specific metadata
+- [x] File signature consistency checks for known binary formats (PDF, image, ZIP/Office, 7z, OLE, RTF, GZIP); unknown/text formats remain importable; full format metadata extraction remains planned
 - [x] Safe destination path construction and filename sanitization for imported assets
-- [ ] Attachment path validation and import rollback stress tests
+- [x] Reject symlinked project roots before asset import and clean published files/snapshots after database transaction failure
+- [ ] Broader attachment path validation and import rollback stress matrix (I/O fault injection and concurrent import cases remain planned)
 - [x] Project backup manifest with per-file SHA-256, size inventory, and atomic directory commit
 - [x] Backup restore preflight, file inventory comparison, database integrity check, and no-overwrite restore
 - [ ] SHA-256 content-addressed version snapshot service
