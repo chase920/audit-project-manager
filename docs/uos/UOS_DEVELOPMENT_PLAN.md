@@ -1,4 +1,4 @@
-# 统信 UOS 20 专业版（1032）适配开发规划（v0.5）
+# 统信 UOS 20 专业版（1032）适配开发规划（v0.6）
 
 > 仓库：`chase920/audit-project-manager`
 > 规划基线：`feat/sqlite-project-foundation @ 7ac6ddc`（191 个 Rust 测试；CI run 50216774791 success）
@@ -13,7 +13,19 @@
 
 ---
 
-## 0. 最新状态（2026-12-18 19:55 更新）
+## 0. 最新状态（2026-12-18 20:15 更新）
+
+### 0.5 合并回 Tauri 2 主干 / PR / Release（本次）
+
+- **背景**：`feat/sqlite-project-foundation` 在 UOS 分支分叉后新增 6 个提交（`0026a2a`：原生项目注册表、SQL ZIP 归档、Office 预览、SQL 运行筛选、文件目录原子导出、备份恢复矩阵），不能简单回移（会把主干从 Tauri 2 降级为 Tauri 1）。
+- **做法**：以 Tauri 2 主干 `0026a2a` 为基线，反向合并 `uos/tauri1`（`95f6e81`），只移植 UOS 功能增量，**保持 Tauri 2 与 Tauri 2 前端 API**。冲突文件 `Cargo.toml`/`lib.rs`/`App.tsx`/`styles.css` 已逐一解决；补全 `uos20` feature 声明（`default=[]`、`uos20=["dep:base64"]`，默认关闭走 `tauri::ipc::Response`）。
+- **merge commit**：`integration/uos-feat-merge-2026-12-18 @ db35e13`（双父提交），已推送。
+- **PR #34**：`integration/uos-feat-merge-2026-12-18` → `feat/sqlite-project-foundation`，标题 `feat(uos): integrate UOS 20 features onto Tauri 2 foundation`，state=open（非 draft）。
+  https://github.com/chase920/audit-project-manager/pull/34
+- **CI 验证**：PR 自动触发 `verify-unix-security`（Ubuntu 22.04 + `libwebkit2gtk-4.1-dev` + `cargo test`）与 `verify`（Windows 前端构建 + clippy + check + test），run `50293215942` / `50293138972`。本地因宿主为 Ubuntu 24.04 且缺 `javascriptcoregtk-4.1` 无法跑 Tauri 2 `cargo test`，改由该 CI 权威验证；本地已通过 `npm run build`、`npx tsc -b`、`cargo metadata`。
+- **Release**：`v0.1.0-uos20`（tag 指向 `db35e13`），资产 `audit-project-manager_0.1.0_amd64.deb`（3,820,048 bytes）与 `.sha256`，deb 以资产分发不入库。
+  https://github.com/chase920/audit-project-manager/releases/tag/v0.1.0-uos20
+- **注意**：远端另有 5 个本账号早前的 draft PR（#1/#9/#31/#32/#33，其中 #31/#32 是另一套 `office_preview.rs` 实现），与本次 UOS 集成无关，未改动。
 
 ### 0.1 实机预检结论（用户回传 `check-uos20-env.sh` 输出）
 
@@ -305,8 +317,9 @@ dpkg-deb -c src-tauri/target/release/bundle/deb/*.deb | head -60
 
 - 本地分支 `uos/tauri1`（commit `ffa5c94` + `afa0371` + `9076f6a` + `81b0c48` + `d5dfa78` + `4918959`，基于 `uos/tauri2-multiarch`）；相对 `feat/sqlite-project-foundation` 的补丁 `uos20-tauri1-migration.patch`。
 - 本地分支 `uos/tauri2-multiarch`（commit `97f5a1a` + `901b572` + `73bd475`）：Tauri 2 主干上的共享 `uos20` 特性、Linux 打包配置、`scripts/build-uos20-deb.sh`、`scripts/check-uos20-env.sh`、`.github/workflows/uos20-build.yml`。**Windows 继续用此分支**。本轮四项功能（§0.6）尚未回移到该分支。
-- 预构建 deb：`audit-project-manager_0.1.0_amd64.deb` + `.sha256`（Debian 10 容器构建；3,820,048 bytes，含 WebKit 2.30 修复、外观缩放、DOCX/XLSX 预览、文件地图、完整性报告导出、检索深链；**待实机复测**）。
-- 本规划文档 `UOS_DEVELOPMENT_PLAN.md`；实机预检脚本 `check-uos20-env.sh`。
+- 预构建 deb：`audit-project-manager_0.1.0_amd64.deb` + `.sha256`（Debian 10 容器构建；3,820,048 bytes，含 WebKit 2.30 修复、外观缩放、DOCX/XLSX 预览、文件地图、完整性报告导出、检索深链；**待实机复测**）。已作为 GitHub Release `v0.1.0-uos20` 资产上传。
+- 集成分支 `integration/uos-feat-merge-2026-12-18`（`db35e13`）：把上述 UOS 增量合并回 Tauri 2 主干，PR #34 进行中（见 §0.5）。
+- 本规划文档 `UOS_DEVELOPMENT_PLAN.md`；实机预检脚本 `check-uos20-env.sh`；功能对照 `UOS_FEATURE_MATRIX.md`。
 
 ### 8.2 下一步（10 个工作日）行动清单
 
@@ -396,17 +409,18 @@ glxinfo -B 2>&1 | head -15
 
 | 文件 | 说明 |
 |---|---|
-| `UOS_DEVELOPMENT_PLAN.md` | 本规划（v0.4，UOS 20 专业版 1032 首期，Windows 保留 Tauri 2） |
+| `UOS_DEVELOPMENT_PLAN.md` | 本规划（v0.6，UOS 20 专业版 1032 首期，Windows 保留 Tauri 2；含合并回主干 / PR #34 / Release 记录） |
 | `uos20-tauri1-migration.patch` | 相对 `feat/sqlite-project-foundation @ 7ac6ddc` 的二进制补丁（`uos/tauri1 @ 4918959`，含迁移代码、图标、Linux 配置、lockfile、WebKit 2.30 兼容修复、外观缩放设置，以及本轮 DOCX/XLSX 预览、文件地图、完整性报告导出、检索深链与 IPC 注册回归测试；已在干净副本上验证可 `git apply`） |
 | `audit-project-manager_0.1.0_amd64.deb` | Debian 10 容器预构建包（3,820,048 bytes；含上述全部功能，**待实机复测**） |
 | `audit-project-manager_0.1.0_amd64.deb.sha256` | 安装包 SHA-256（`67870167…fc94d0`） |
 | `check-uos20-env.sh` | UOS 20 实机预检脚本（只读，输出发回即可） |
 | `UOS_FEATURE_MATRIX.md` | 对照 Windows 版需求与功能整理的 UOS 版已实现 / 未实现功能清单（2026-12-18，含待实机验证项与待回移项） |
 
-> 推送状态（2026-12-18 19:50）：
-> - 分支 `uos/tauri1`（`4918959`）与 `uos/tauri2-multiarch`（`73bd475`）已推送至 `chase920/audit-project-manager`；
-> - 本规划与功能对照清单随提交入库到 `docs/`；迁移补丁随提交入库；deb 安装包作为 GitHub Release 资产分发（不入库二进制）；
-> - `feat/sqlite-project-foundation` 在本分支分叉后新增了 6 个提交（原生项目注册表、SQL ZIP 归档、Office 预览等），需通过集成分支解决冲突后再发起合并 PR。
+> 推送状态（2026-12-18 20:15）：
+> - 分支 `uos/tauri1`（`95f6e81`）与 `uos/tauri2-multiarch`（`73bd475`）已推送至 `chase920/audit-project-manager`；
+> - 本规划与功能对照清单随提交 `95f6e81` 入库到 `docs/`；迁移补丁随提交入库；deb 安装包作为 GitHub Release `v0.1.0-uos20` 资产分发（不入库二进制）；
+> - `feat/sqlite-project-foundation` 分叉后新增的 6 个提交已通过集成分支 `integration/uos-feat-merge-2026-12-18`（`db35e13`）解决冲突并合并；PR #34 已发起（open），CI 验证中；
+> - 剩余：PR #34 CI 结果确认、UOS 20 1032 实机对本版 deb 的功能复测。
 
 ---
 
