@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X } from "lucide-react";
-import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "./lib/persistence";
+import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "./lib/persistence.js";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string };

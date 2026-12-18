@@ -48,7 +48,7 @@
 
 ### APM-006：localStorage 读入缺少健壮性恢复
 - 状态：IN PROGRESS（本支线增加安全读取、损坏数据隔离和自动化测试；待 PR CI 验证）
-- 位置：`src/App.tsx`、`src/lib/persistence.mjs`
+- 位置：`src/App.tsx`、`src/lib/persistence.js`
 - 改进：主题值白名单校验；项目 JSON 解析和字段结构校验；无效项目数据先备份到 `apm-projects-recovery` 再回退为空列表；当前项目 ID 必须存在于项目列表；存储不可用时不让应用启动崩溃。
 - 测试：使用 Node 内置 test runner 覆盖合法/非法主题、合法项目、非法 JSON、字段损坏、活动项目不存在、Storage API 抛错等场景。
 - 边界：这只是当前 localStorage 原型的防御性修复，不替代后续真实 SQLite 持久化迁移。

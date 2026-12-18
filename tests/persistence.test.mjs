@@ -6,7 +6,7 @@ import {
   loadTheme,
   removeStoredValue,
   setStoredValue,
-} from "../src/lib/persistence.mjs";
+} from "../src/lib/persistence.js";
 
 class MemoryStorage {
   #values = new Map();
