@@ -178,3 +178,15 @@ body{min-height:var(--app-viewport-h,100vh)}
 .sql-diff-line.remove .sql-diff-marker{color:#c34d4d;font-weight:700}
 .sql-diff-modal>.sql-muted{display:block;margin-top:var(--sp-7);overflow-wrap:anywhere}
 @media(max-width:620px){.sql-diff-modal{padding:var(--sp-12)}.sql-diff-summary{align-items:flex-start;flex-direction:column}.sql-diff-summary b{margin-left:0}}
+
+
+/* Local SQL syntax highlighting */
+.sql-editor-tools{display:inline-flex;align-items:center;gap:var(--sp-7);margin-left:var(--sp-8)}
+.no-flex-gap .sql-editor-tools>*+*{margin-left:var(--sp-7)}
+.sql-code-highlight{white-space:pre;tab-size:4}
+.sql-token-keyword{color:#7c5bd6;font-weight:650}
+.sql-token-function{color:#247c9d;font-weight:600}
+.sql-token-string{color:#2b8a57}
+.sql-token-comment{color:var(--muted);font-style:italic}
+.sql-token-number{color:#b36b25}
+.sql-token-operator{color:var(--text)}
