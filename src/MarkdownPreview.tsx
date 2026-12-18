@@ -3,7 +3,16 @@ import type { ReactNode } from "react";
 export function extractWikiLinks(value: string): string[] {
   const links = new Set<string>();
   const pattern = /\[\[([^\]]+)\]\]/g;
-  for (const match of value.matchAll(pattern)) {
+  const eligibleLines: string[] = [];
+  let inFence = false;
+  for (const line of value.replace(/\r\n?/g, "\n").split("\n")) {
+    if (line.trimStart().startsWith("\x60\x60\x60")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (!inFence) eligibleLines.push(line.replace(/\x60[^\x60]*\x60/g, ""));
+  }
+  for (const match of eligibleLines.join("\n").matchAll(pattern)) {
     const title = match[1].trim();
     if (title) links.add(title);
   }
