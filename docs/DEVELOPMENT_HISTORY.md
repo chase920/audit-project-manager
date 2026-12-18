@@ -356,3 +356,13 @@
 - 文档：同步更新 `docs/ROADMAP.md`，将 SQL ZIP 归档标为完成，并注明 CI 验证范围及 Windows 安装包/实机验收仍未完成。
 - 下一步：完成 PR #21 最新基线同步和 CI；继续备份/恢复、文件目录、格式预览等未完成模块；在核心范围冻结后执行 Windows 安装包与 Windows 10 实机验收。
 - 状态：SQL-DONE / CI-PASS / BACKUP-VERIFY。
+
+### 7.16 / 2026-12-18：备份恢复矩阵迁移至 SQL 归档最新基线
+- 新集成 PR：[#23](https://github.com/chase920/audit-project-manager/pull/23)，分支 `integration/backup-restore-matrix-v3-2026-12-18`，基线为 SQL 归档 PR #22 合并后的 `feat/sqlite-project-foundation`。
+- 实际迁移：备份恢复矩阵测试文件、8 项跨模块回归测试、备份恢复工作流说明，以及备份根目录符号链接拒绝修复；同步注册测试模块。
+- 变更规模：5 个文件，约 1,730 行新增；其中包括 113 个备份/恢复细分场景和 8 个跨模块场景。保留基础分支已有的项目根目录/元数据目录/数据库符号链接防护和 SQLite quick-check，避免用旧版 `project_open.rs` 覆盖较新的安全实现。
+- 测试修正：不再将两次备份中可能变化的 SQLite 数据库哈希当作确定性排序条件；只比较文件相对路径清单顺序，并独立断言字典序。恢复时逐文件哈希验证仍然保留。
+- PR #23 当前为 draft，GitHub 报告 mergeable；本次记录时尚未取得该 PR head 对应的 CI 结果，因此不得视为验证通过或合并。
+- 旧 PR #21 的修复提交 `df7d2c686560cee6fe7f54c522808da366b8aab5` 对应 Actions run `50265378542`：Unix 路径/符号链接 job 已通过；Windows 前端构建、Clippy、cargo check 已通过；完整 Rust 测试仍在运行。
+- 下一步：为 PR #23 获取独立的 Windows/Unix CI 结果；完成全量测试后再审查并合并，关闭被替代的 PR #21；继续其他独立支线，不把 CI 等待当作研发停止条件。
+- 状态：CODE-PORTED / VERIFY-PENDING。
