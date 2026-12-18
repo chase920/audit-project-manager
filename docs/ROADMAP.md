@@ -5,7 +5,7 @@
 - [x] Define product principles and architecture
 - [x] Add Tauri 2 + React + TypeScript workspace scaffold
 - [x] Add Windows GitHub Actions workflow (PR validation, manual run, and release tags)
-- [ ] Add contribution guidance
+- [ ] Add contribution guidance\n- [x] Define Windows feature-completion plan, parallel workstreams, and release acceptance gates ([WINDOWS_COMPLETION_PLAN.md](WINDOWS_COMPLETION_PLAN.md))
 
 ## Milestone 1 — Windows desktop shell and project lifecycle
 - [x] Responsive workspace shell and light / dark / graphite themes
@@ -163,5 +163,13 @@
 - PR #39 merged into `feat/sqlite-project-foundation` as `59d7b43`. Its pre-integration latest-code run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests; the post-PR38 combined revalidation run #576 subsequently passed all Windows frontend/Rust and Unix security checks.
 - Windows installer jobs were skipped in these PR validations by workflow design. The merges establish CI code quality, not Windows 10 physical-device acceptance or release packaging.
 
-- PR #40 merged into `feat/sqlite-project-foundation` as `99dae32`. The Windows frontend build, Clippy, cargo check, full Rust test suite, and Unix path/symlink regression suite all passed in run `50310473352`. The normal PR workflow skipped installer packaging; Windows 10 DOCX/XLSX runtime acceptance remains outstanding.
+- PR #41 merged into `feat/sqlite-project-foundation` as `844de04`. Windows frontend build, Clippy, cargo check, full Rust tests, and Unix path/symlink regressions passed; installer packaging was skipped.\n- PR #33 is an older duplicate and was closed after PR #41 superseded it.\n- PR #40 merged into `feat/sqlite-project-foundation` as `99dae32`. The Windows frontend build, Clippy, cargo check, full Rust test suite, and Unix path/symlink regression suite all passed in run `50310473352`. The normal PR workflow skipped installer packaging; Windows 10 DOCX/XLSX runtime acceptance remains outstanding.
 - The older Office preview PRs #31 and #32 were closed as superseded. The current foundation now has one structured Rust ZIP/OOXML preview path; the former raw-byte frontend parser and duplicate Rust module were removed.
+
+
+## Windows completion planning checkpoint — 2026-12-18
+- Added [docs/WINDOWS_COMPLETION_PLAN.md](WINDOWS_COMPLETION_PLAN.md), defining P0 integration/CI work, remaining core feature gaps, integrated regression, Windows 10 release acceptance, parallel workstreams, and mandatory completion criteria.
+- PR #41 is merged. Its Unix symlink/path regression and Windows frontend/Rust verification jobs passed; the Windows installer job was skipped on the PR event.
+- PR #9 remains open but is based on an older, diverged foundation (11 commits ahead / 28 behind). Review and transplant useful CI changes onto the current foundation; do not merge the stale branch wholesale.
+- PR #1 remains the long-lived feature integration PR against `develop`; the feature foundation is 391 commits ahead / 46 behind and requires deliberate reconciliation before final integration.
+- Remaining explicit feature gaps include a generalized forward-only migration runner, format metadata extraction, stronger import fault-injection/concurrency coverage, content-addressed snapshot policy, advanced multi-field search, dedicated progress/trend reporting, and OFD/7z compatibility evaluation. Windows 10 install/upgrade/launch and full workflow acceptance remain release gates.
