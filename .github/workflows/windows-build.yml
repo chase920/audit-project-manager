@@ -6,7 +6,6 @@ on:
       - develop
       - feat/sqlite-project-foundation
       - feature/workspace-module-navigation
-      - feature/project-file-catalog-ui
     types: [opened, synchronize, reopened]
   workflow_dispatch:
   push:
