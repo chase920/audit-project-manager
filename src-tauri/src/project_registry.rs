@@ -240,15 +240,15 @@ mod tests {
     }
 
     #[test] fn rejects_control_characters_in_id() {
-        assert!(validate_registry(&registry(vec![entry("one\\n", "项目", "/tmp/p")])).is_err());
+        assert!(validate_registry(&registry(vec![entry("one\n", "项目", "/tmp/p")])).is_err());
     }
 
     #[test] fn rejects_control_characters_in_name() {
-        assert!(validate_registry(&registry(vec![entry("one", "项\\目", "/tmp/p")])).is_err());
+        assert!(validate_registry(&registry(vec![entry("one", "项\t目", "/tmp/p")])).is_err());
     }
 
     #[test] fn rejects_control_characters_in_path() {
-        assert!(validate_registry(&registry(vec![entry("one", "项目", "/tmp/p\\n")])).is_err());
+        assert!(validate_registry(&registry(vec![entry("one", "项目", "/tmp/p\n")])).is_err());
     }
 
     #[test] fn rejects_unsupported_registry_version() {
@@ -438,11 +438,11 @@ mod tests {
     }
 
     #[test] fn rejects_tab_in_project_name() {
-        assert!(validate_registry(&registry(vec![entry("one", "项目\\t名称", "/tmp/p")])).is_err());
+        assert!(validate_registry(&registry(vec![entry("one", "项目\t名称", "/tmp/p")])).is_err());
     }
 
     #[test] fn rejects_newline_in_project_path() {
-        assert!(validate_registry(&registry(vec![entry("one", "项目", "/tmp/p\\n")])).is_err());
+        assert!(validate_registry(&registry(vec![entry("one", "项目", "/tmp/p\n")])).is_err());
     }
 
     #[test] fn rejects_empty_active_project_id() {
