@@ -308,6 +308,13 @@ async function loadProject(projectId: string): Promise<ProjectSummary> {
 - **回归与状态**：修复后必须重新检查最新 develop Actions 的图标预检、Clippy、cargo check、cargo test；当前仍为 [待验证]，不能将资源提交等同于构建成功。
 - **通用经验**：桌面应用的图标、manifest、capability 和打包资源都属于构建输入，应纳入版本控制，并在 CI 中做结构化预检；不要把资源缺失误诊为 Rust 代码质量问题。
 
+### 6.9 Tauri Rust library crate 命名必须与 main.rs 一致
+- **现象**：图标资源修复后，Windows Clippy 进入真正的 Rust 编译阶段，报错 `cannot find module or crate audit_project_manager_lib`，定位到 `src-tauri/src/main.rs`。
+- **根因**：Cargo package 名 `audit-project-manager` 默认生成的库 crate 名为 `audit_project_manager`；入口却调用 `audit_project_manager_lib::run()`，Cargo.toml 没有显式声明对应的 [lib] 名称。
+- **修复**：在 `src-tauri/Cargo.toml` 显式声明 `[lib] name = "audit_project_manager_lib"`，并配置 Tauri 常用的 `staticlib`、`cdylib`、`rlib` crate types。
+- **经验**：Tauri 应用的 package 名、lib crate 名和二进制入口引用是三个需要核对的构建契约；修改其中任一项时，必须检查 Cargo.toml、main.rs、build script 和 Windows workflow 的完整编译。
+- **验证状态**：[已修复代码，待 CI]。只有 Clippy、cargo check、cargo test 全部完成才能关闭问题。
+
 ## 7. 优秀开源项目与官方资料的实践采纳
 
 外部资料用于形成方法，不照搬与本项目产品边界冲突的功能。参考链接在 2026-12-17 整理，后续应定期核对版本变化。

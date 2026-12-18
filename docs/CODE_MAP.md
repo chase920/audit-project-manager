@@ -68,7 +68,7 @@
 - React 18、React DOM 18、TypeScript 5.7、Vite 6。
 - lucide-react 图标库。
 - Tauri 2 Rust 桌面壳与 Tauri CLI 2。
-- Rust edition 2021；当前 `src-tauri/Cargo.toml` 的运行依赖仅声明 Tauri 2，构建依赖为 tauri-build 2。
+- Rust edition 2021；`src-tauri/Cargo.toml` 声明 package `audit-project-manager`，库 crate 显式命名为 `audit_project_manager_lib`，crate types 为 staticlib/cdylib/rlib；运行依赖仅声明 Tauri 2，构建依赖为 tauri-build 2。
 - npm scripts 当前有 `dev`、`build`、`preview`、`tauri`。
 - 当前仓库根目录尚无 `package-lock.json`；CI 暂时使用 `npm install`，需尽快生成并提交锁文件，再恢复 `npm ci` 和 npm cache。
 

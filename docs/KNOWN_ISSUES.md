@@ -62,6 +62,15 @@
 - 回归：删除锁文件应让专门检查失败；锁文件存在时 npm ci 必须成功，且不修改锁文件。
 - 注意：临时 npm install 不是最终最佳实践；不得把它描述成确定性依赖安装。
 
+### APM-008：Tauri 二进制入口引用了不存在的 Rust crate 名称
+- 状态：VERIFY（修复已提交，等待最新 Windows Clippy / Cargo CI 验证）
+- 位置：`src-tauri/Cargo.toml`、`src-tauri/src/main.rs`
+- 证据：Actions run `50032473856`（head `a4b949ee552160b8f06ae5ede40e82eec6368171`）已通过图标预检、前端构建和 fmt，但 Clippy 编译阶段报错 `cannot find module or crate audit_project_manager_lib`；Cargo 包默认库 crate 名为 `audit_project_manager`，而 main.rs 调用 `audit_project_manager_lib::run()`。
+- 根因：Tauri 标准库 crate 命名约定未在 Cargo.toml 显式声明，二进制入口和包默认 crate 名不一致。
+- 修复：在 Cargo.toml 增加 `[lib]`，显式声明 `name = "audit_project_manager_lib"` 及 Tauri 桌面库需要的 `staticlib`、`cdylib`、`rlib` crate types，保持 main.rs 的调用语义不变。
+- 回归：最新 Windows workflow 的 Clippy、cargo check、cargo test 必须全部完成；不能只看 fmt/前端结果。
+- 状态规则：CI 全部通过前不得标记 RESOLVED。
+
 ## 2. 已观察 CI 记录（历史快照）
 
 - Windows Desktop Build run：49703885423。

@@ -21,8 +21,10 @@ After all planned core modules are implemented:
 - Verify installer artifacts, clean installation, upgrade, first launch, normal operation, and uninstall.
 - Publish only after the complete acceptance suite passes. Failed checks block release.
 
-## Current known build blocker
-The last observed Windows Actions run completed the frontend build but failed during Rust/Tauri build because src-tauri/icons/icon.ico was missing. Installer steps were skipped. Resolve this as part of the Windows release-readiness gate; do not claim a Windows installer exists until a later run succeeds and its artifacts are verified.
+## Current known build blockers
+- The Windows icon resource `src-tauri/icons/icon.ico` has been added and the CI resource preflight passed in run `50032473856`.
+- That run then failed during Rust compilation because `main.rs` referenced `audit_project_manager_lib` while Cargo.toml had not declared the matching library crate name. APM-008 records the root cause and fix.
+- Do not claim the Windows Rust checks or installer build passed until a newer run completes Clippy, cargo check, cargo test, and (when explicitly packaging) artifact verification.
 
 ## SQL boundary
 The application stores SQL scripts, immutable script versions, user-entered external run records, result summaries, and imported result files. It does not connect to databases, execute SQL, store production credentials, or automate browser workflows.

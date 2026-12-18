@@ -47,7 +47,8 @@
 - [ ] Backup / restore including SQL run history and attachments
 - [ ] Complete all planned core modules and freeze feature scope
 - [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
-- [ ] Resolve all CI/build blockers, including the missing Windows icon asset
+- [x] Add and validate the required Windows icon resource in CI (runtime build verification pending)
+- [ ] Resolve remaining Rust/Windows CI blockers, including the crate-name mismatch
 - [ ] Build Windows installer(s), verify artifacts, and test clean install/upgrade/launch
 - [ ] Windows release candidate and stable release
 

@@ -208,6 +208,14 @@
 - 未完成事项：等待修复后 CI；检查 cargo check、cargo test 和 Windows 安装包；随后在 Windows 10 实机执行安装、启动和升级验收。
 - 状态：DONE-CODE / VERIFY。
 
+### 7.2 / 2026-12-18：修复 Tauri Rust library crate 命名不一致
+- 基线：`a4b949ee552160b8f06ae5ede40e82eec6368171`。
+- 证据：Actions run `50032473856` 前端构建、图标预检和 fmt 通过；Clippy 编译阶段失败，报 `audit_project_manager_lib` crate 不存在。
+- 根因：Cargo package 默认 crate 名与 `src-tauri/src/main.rs` 调用名不一致。
+- 改动：Cargo.toml 显式声明 `[lib]` 名称和 Tauri 桌面库 crate types；同步新增 APM-008、经验记录及路线图/流程文档校准。
+- 验证：代码提交后需以最新 develop Actions 为准；在 CI 通过前 cargo check/test 不得记为通过。
+- 状态：DONE-CODE / VERIFY。
+
 ## 8. 后续迭代追加模板
 
 每次迭代在本节顶部追加一条，不覆盖旧记录：
