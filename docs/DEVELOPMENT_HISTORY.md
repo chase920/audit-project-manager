@@ -247,6 +247,22 @@
 - 集成风险：PR #1 仍与 develop 分支历史分叉，GitHub 显示 dirty/unknown，不能仅凭本次 CI 成功直接合并；需先完成范围审查和分支整合。
 - 状态：DONE-CODE / VERIFY。
 
+
+### 7.7 / 2026-12-18：Windows 路径规范化断言修复
+- Actions run `50212217428`：Windows Rust 测试 179 passed / 1 failed；Unix 路径/符号链接回归 job success。
+- 失败原因：测试比较原始临时目录路径与 canonicalize 后的路径字符串。Windows runner 使用扩展长度路径前缀/短路径表示，二者可指向同一文件但文本不同。
+- 修复提交：`7ac6ddc8a8e3136e1b1828e351d27b7969034e99`，测试改为将创建路径也规范化后比较。
+- 新 Actions run：`50216774791`，截至本条记录仍 in progress；尚未宣称复测通过。
+- 分类：测试平台假设修复，不计为已证实产品逻辑缺陷。
+
+### 7.8 / 2026-12-18：SQL 导出安全与并发覆盖保护（支线）
+- 分支：`parallel/sql-export-hardening`，PR #7。
+- 改动：SQL 汇总导出改为只读数据库连接；拒绝符号链接形式的 `.audit` 元数据目录和数据库文件；使用同目录 hard-link 原子发布临时导出文件，避免 Unix `rename` 在目标文件竞态创建时覆盖已有文件。
+- SQL ZIP 完整归档也采用 no-clobber hard-link 发布；增加 SQL 导出拒绝符号链接元数据/数据库的 Unix 回归测试，并修正一个原先缺少 `#[test]` 标记的项目内导出保护用例。
+- 提交：`65e92595c53d3577692c21cedbbd2866936d9b28`、`3db3147f92e3ef1f31fb07b673468cb099be54f0`、`b377f7e49a1fefdaec7ad8c86c6851c931e8e188`、`70540e2eb077a0580c07f5b99c2ec2a7a82d16d6`。
+- CI：此前该支线 push 没有触发 workflow；已增加分支 push 触发并限制安装包仅 workflow_dispatch/tag 构建。等待最新 run 验证。
+- 状态：DONE-CODE / VERIFY。
+
 ## 8. 后续迭代追加模板
 
 每次迭代在本节顶部追加一条，不覆盖旧记录：
