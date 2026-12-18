@@ -14,7 +14,9 @@ mod evidence_links;
 mod project_backup;
 mod audit_tasks;
 mod document_preview;
-mod project_catalog;
+
+#[cfg(test)]
+mod regression_tests;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -31,7 +33,7 @@ pub fn run() {
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
             get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
-            create_project_backup, restore_project_backup, read_project_pdf, build_project_catalog, export_project_file_catalog,
+            create_project_backup, restore_project_backup, read_project_pdf,
             list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
             link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
         ])
@@ -345,36 +347,5 @@ fn list_audit_task_evidence(project_path: String, task_id: String) -> Result<Vec
     audit_tasks::list_evidence(std::path::Path::new(&project_path), &task_id)
 }
 
-
-#[tauri::command]
-fn build_project_catalog(
-    project_path: String,
-    query: Option<String>,
-    category: Option<String>,
-    extension: Option<String>,
-    min_size: Option<u64>,
-    max_size: Option<u64>,
-    include_hash: Option<bool>,
-    limit: Option<usize>,
-) -> Result<project_catalog::CatalogReport, String> {
-    project_catalog::build_catalog(
-        std::path::Path::new(&project_path),
-        project_catalog::CatalogFilter {
-            query: query.as_deref(),
-            category: category.as_deref(),
-            extension: extension.as_deref(),
-            min_size,
-            max_size,
-            include_hash: include_hash.unwrap_or(false),
-            limit,
-        },
-    )
-}
-
-#[tauri::command]
-fn export_project_file_catalog(project_path: String, output_path: String) -> Result<usize, String> {
-    project_catalog::export_catalog_csv(
-        std::path::Path::new(&project_path),
-        std::path::Path::new(&output_path),
-    )
-}
+#[cfg(test)]
+mod backup_restore_matrix_tests;
