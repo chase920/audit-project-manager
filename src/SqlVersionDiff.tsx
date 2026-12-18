@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { X } from "lucide-react";
 
 type Version = { version_number: number; content: string; sha256: string; created_at: string };
-type DiffLine = { kind: "same" | "add" | "remove"; text: string };
+type DiffLine = { kind: "same" | "add" | "remove"; text: string; changeCount?: number };
 const MAX_MATRIX_CELLS = 500_000;
 const MAX_RENDERED_LINES = 2_000;
 
@@ -17,11 +17,30 @@ export function buildLineDiff(previous: string, current: string): DiffLine[] {
     let suffix = 0;
     while (suffix < rows - prefix && suffix < columns - prefix &&
       left[rows - 1 - suffix] === right[columns - 1 - suffix]) suffix++;
+    if (prefix === rows && prefix === columns) {
+      return [{ kind: "same", text: "两个版本内容一致（大文件已使用快速比较）" }];
+    }
     const result: DiffLine[] = [];
-    for (let i = 0; i < prefix; i++) result.push({ kind: "same", text: left[i] });
-    result.push({ kind: "remove", text: `… ${rows - prefix - suffix} 行旧版本内容（文件过大，已折叠）…` });
-    result.push({ kind: "add", text: `… ${columns - prefix - suffix} 行新版本内容（文件过大，已折叠）…` });
-    for (let i = suffix; i > 0; i--) result.push({ kind: "same", text: left[rows - i] });
+    const visiblePrefix = Math.min(prefix, 500);
+    const visibleSuffix = Math.min(suffix, 500);
+    for (let i = 0; i < visiblePrefix; i++) result.push({ kind: "same", text: left[i] });
+    if (prefix > visiblePrefix) {
+      result.push({ kind: "same", text: "… 已折叠 " + (prefix - visiblePrefix) + " 行相同前置内容 …" });
+    }
+    const removedCount = rows - prefix - suffix;
+    const addedCount = columns - prefix - suffix;
+    if (removedCount > 0) result.push({
+      kind: "remove", changeCount: removedCount,
+      text: "… 旧版本中间区域已折叠，共 " + removedCount + " 行 …",
+    });
+    if (addedCount > 0) result.push({
+      kind: "add", changeCount: addedCount,
+      text: "… 新版本中间区域已折叠，共 " + addedCount + " 行 …",
+    });
+    if (suffix > visibleSuffix) {
+      result.push({ kind: "same", text: "… 已折叠 " + (suffix - visibleSuffix) + " 行相同尾部内容 …" });
+    }
+    for (let i = visibleSuffix; i > 0; i--) result.push({ kind: "same", text: left[rows - i] });
     return result;
   }
   const width = columns + 1;
@@ -51,8 +70,8 @@ export default function SqlVersionDiff({ previous, current, onClose }: {
 }) {
   const lines = useMemo(() => current ? buildLineDiff(previous.content, current.content) : [],
     [previous.content, current?.content]);
-  const added = lines.filter((line) => line.kind === "add").length;
-  const removed = lines.filter((line) => line.kind === "remove").length;
+  const added = lines.filter((line) => line.kind === "add").reduce((sum, line) => sum + (line.changeCount ?? 1), 0);
+  const removed = lines.filter((line) => line.kind === "remove").reduce((sum, line) => sum + (line.changeCount ?? 1), 0);
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
     if (event.target === event.currentTarget) onClose();
   }}>
