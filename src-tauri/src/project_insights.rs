@@ -127,11 +127,41 @@ pub fn recent_activity(project: &Path, limit: i64) -> Result<Vec<ActivityItem>, 
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取项目最近活动失败：{e}"))
 }
 
-pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<Vec<ProjectSearchResult>, String> {
+fn validate_date_bound(value: Option<&str>, label: &str) -> Result<Option<&str>, String> {
+    let Some(value) = value.filter(|item| !item.trim().is_empty()) else { return Ok(None); };
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-'
+        || !bytes.iter().enumerate().all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+    {
+        return Err(format!("{label}必须使用 YYYY-MM-DD 日期格式"));
+    }
+    let year = value[0..4].parse::<i32>().map_err(|_| format!("{label}日期无效"))?;
+    let month = value[5..7].parse::<u32>().map_err(|_| format!("{label}日期无效"))?;
+    let day = value[8..10].parse::<u32>().map_err(|_| format!("{label}日期无效"))?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    if year == 0 || day == 0 || day > days {
+        return Err(format!("{label}日期无效"));
+    }
+    Ok(Some(value))
+}
+
+pub fn search(project: &Path, query: &str, entity_type: Option<&str>, date_from: Option<&str>, date_to: Option<&str>) -> Result<Vec<ProjectSearchResult>, String> {
     let term = query.trim();
     if term.chars().count() < 2 { return Err("请输入至少 2 个字符进行跨模块检索".into()); }
     if term.chars().count() > 100 { return Err("检索词不能超过 100 个字符".into()); }
     let entity_type = entity_type.filter(|v| !v.trim().is_empty());
+    let date_from = validate_date_bound(date_from, "开始日期")?;
+    let date_to = validate_date_bound(date_to, "结束日期")?;
+    if date_from.zip(date_to).is_some_and(|(start, end)| start > end) {
+        return Err("开始日期不能晚于结束日期".into());
+    }
     if entity_type.is_some_and(|v| !matches!(v, "asset" | "daily_log" | "anomaly" | "sql_script" | "sql_run" | "deliverable" | "audit_task")) {
         return Err("检索类型无效".into());
     }
@@ -161,9 +191,9 @@ pub fn search(project: &Path, query: &str, entity_type: Option<&str>) -> Result<
             UNION ALL
             SELECT t.id, 'audit_task', '审计任务', t.code || ' · ' || t.title, substr(t.description || ' ' || t.conclusion || ' ' || t.owner,1,220), t.updated_at
             FROM audit_tasks t WHERE instr(lower(t.code || ' ' || t.title || ' ' || t.description || ' ' || t.conclusion || ' ' || t.owner), lower(?1)) > 0
-        ) WHERE (?2 IS NULL OR entity_type=?2) ORDER BY updated_at DESC LIMIT 100"
+         ) WHERE (?2 IS NULL OR entity_type=?2)\n          AND (?3 IS NULL OR date(updated_at)>=date(?3))\n          AND (?4 IS NULL OR date(updated_at)<=date(?4))\n          ORDER BY updated_at DESC LIMIT 100"
     ).map_err(|e| format!("准备跨模块检索失败：{e}"))?;
-    let rows = stmt.query_map(params![term, entity_type], |r| Ok(ProjectSearchResult {
+    let rows = stmt.query_map(params![term, entity_type, date_from, date_to], |r| Ok(ProjectSearchResult {
         id: r.get(0)?, entity_type: r.get(1)?, entity_label: r.get(2)?,
         title: r.get(3)?, snippet: r.get(4)?, updated_at: r.get(5)?,
     })).map_err(|e| format!("执行跨模块检索失败：{e}"))?;
