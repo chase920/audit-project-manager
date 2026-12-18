@@ -313,7 +313,7 @@ async function loadProject(projectId: string): Promise<ProjectSummary> {
 - **根因**：Cargo package 名 `audit-project-manager` 默认生成的库 crate 名为 `audit_project_manager`；入口却调用 `audit_project_manager_lib::run()`，Cargo.toml 没有显式声明对应的 [lib] 名称。
 - **修复**：在 `src-tauri/Cargo.toml` 显式声明 `[lib] name = "audit_project_manager_lib"`，并配置 Tauri 常用的 `staticlib`、`cdylib`、`rlib` crate types。
 - **经验**：Tauri 应用的 package 名、lib crate 名和二进制入口引用是三个需要核对的构建契约；修改其中任一项时，必须检查 Cargo.toml、main.rs、build script 和 Windows workflow 的完整编译。
-- **验证状态**：[已修复代码，待 CI]。只有 Clippy、cargo check、cargo test 全部完成才能关闭问题。
+- **验证状态**：[已验证]。Windows Actions run `50205894468` 对应提交 `57322bf7b4223fb2819b1d935ce5e544ea94a616`，图标预检、fmt、Clippy、cargo check、cargo test 全部通过。该基线 Rust 测试套件当时实际包含 0 项测试，因此此结果仅证明 crate 编译与门禁通过，不代表业务测试覆盖完成。
 
 ## 7. 优秀开源项目与官方资料的实践采纳
 

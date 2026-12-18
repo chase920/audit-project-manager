@@ -216,6 +216,14 @@
 - 验证：代码提交后需以最新 develop Actions 为准；在 CI 通过前 cargo check/test 不得记为通过。
 - 状态：DONE-CODE / VERIFY。
 
+### 7.4 / 2026-12-18：Tauri crate 命名修复完成 CI 验证
+- 修复提交：`57322bf7b4223fb2819b1d935ce5e544ea94a616`。
+- Windows Actions run：`50205894468`，结果 success。
+- 通过项：ICO 预检、npm install、TypeScript/Vite build、cargo fmt、Clippy、cargo check、cargo test。
+- 重要边界：cargo test 成功，但当前 develop 空业务壳没有 Rust 测试用例（0 tests）；不能把它描述为业务回归覆盖通过。
+- APM-008 状态更新为 RESOLVED；APM-003 图标资源仍需后续 Tauri 安装包构建验证，暂不关闭。
+- 状态：CI-PASS（基础构建门禁）/ VERIFY（真实业务与安装包）。
+
 ## 8. 后续迭代追加模板
 
 每次迭代在本节顶部追加一条，不覆盖旧记录：
