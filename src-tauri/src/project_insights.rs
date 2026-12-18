@@ -699,14 +699,20 @@ mod tests {
         let root = temp.path().join("project");
         project_store::create_project(&root, "日期范围检索测试").unwrap();
         let old = daily_logs::save_daily_log(&root, None, "2026-12-10", "日期范围核查旧记录", "关键词命中").unwrap();
+        let start = daily_logs::save_daily_log(&root, None, "2026-12-15", "日期范围核查开始边界", "关键词命中").unwrap();
         let recent = daily_logs::save_daily_log(&root, None, "2026-12-18", "日期范围核查新记录", "关键词命中").unwrap();
+        let end = daily_logs::save_daily_log(&root, None, "2026-12-20", "日期范围核查结束边界", "关键词命中").unwrap();
         let db = Connection::open(root.join(".audit").join("project.db")).unwrap();
         db.execute("UPDATE daily_logs SET updated_at='2026-12-10 08:00:00' WHERE id=?1", params![old.id]).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-15 08:00:00' WHERE id=?1", params![start.id]).unwrap();
         db.execute("UPDATE daily_logs SET updated_at='2026-12-18 08:00:00' WHERE id=?1", params![recent.id]).unwrap();
+        db.execute("UPDATE daily_logs SET updated_at='2026-12-20 08:00:00' WHERE id=?1", params![end.id]).unwrap();
 
         let results = search(&root, "日期范围核查", Some("daily_log"), Some("2026-12-15"), Some("2026-12-20")).unwrap();
-        assert_eq!(results.len(), 1);
-        assert_eq!(results[0].id, recent.id);
+        assert_eq!(results.len(), 3);
+        assert!(results.iter().any(|item| item.id == start.id));
+        assert!(results.iter().any(|item| item.id == recent.id));
+        assert!(results.iter().any(|item| item.id == end.id));
         let unbounded = search(&root, "日期范围核查", Some("daily_log"), None, None).unwrap();
         assert_eq!(unbounded.len(), 2);
     }
