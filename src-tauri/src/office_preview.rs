@@ -329,9 +329,11 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
             break;
         }
         let mut values = vec![String::new(); MAX_XLSX_COLUMNS];
+        let mut cell_limit_reached = false;
         for (cell_tag, cell) in elements(row, "c") {
             if cell_count >= MAX_XLSX_CELLS {
                 truncated = true;
+                cell_limit_reached = true;
                 break;
             }
             let reference = attribute(cell_tag, "r").unwrap_or_default();
@@ -359,7 +361,7 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
         let last = values.iter().rposition(|value| !value.is_empty()).map(|index| index + 1).unwrap_or(0);
         values.truncate(last);
         rows.push(values);
-        if truncated { break; }
+        if cell_limit_reached { break; }
     }
     Ok(OfficePreview {
         format: "xlsx".into(),
