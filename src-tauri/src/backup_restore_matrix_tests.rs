@@ -1107,8 +1107,9 @@ fn matrix_manifest_file_order_is_deterministic_for_same_snapshot() {
     let manifest = read_manifest(&fixture.backup());
     let paths = manifest["files"].as_array().unwrap().iter()
         .map(|item| item["path"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-    assert!(paths.contains(&"a.txt".to_string()));
-    assert!(paths.contains(&"z.txt".to_string()));
+    let mut expected = paths.clone();
+    expected.sort();
+    assert_eq!(paths, expected, "backup manifest paths must have stable lexical ordering");
 }
 
 #[test]

@@ -93,9 +93,12 @@ fn hash_file(path: &Path) -> Result<(u64, String), String> {
 }
 
 fn collect_files(root: &Path, current: &Path, output: &mut Vec<BackupFile>) -> Result<(), String> {
-    let entries = fs::read_dir(current).map_err(|e| format!("无法枚举备份目录：{e}"))?;
+    let mut entries = fs::read_dir(current)
+        .map_err(|e| format!("无法枚举备份目录：{e}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取备份目录项失败：{e}"))?;
+    entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
-        let entry = entry.map_err(|e| format!("读取备份目录项失败：{e}"))?;
         let path = entry.path();
         let kind = entry.file_type().map_err(|e| format!("读取文件类型失败：{e}"))?;
         if kind.is_symlink() {
