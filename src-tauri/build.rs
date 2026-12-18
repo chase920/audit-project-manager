@@ -34,15 +34,12 @@ fn make_icon() -> Vec<u8> {
     // ICO DIB pixels are stored bottom-up in BGRA order.
     for y in (0..SIZE).rev() {
         for x in 0..SIZE {
-            let nx = x as f32 / (SIZE - 1) as f32;
-            let ny = y as f32 / (SIZE - 1) as f32;
-            let shield = (x >= 5 && x <= 26 && y >= 3 && y <= 25)
+            let shield = ((5..=26).contains(&x) && (3..=25).contains(&y))
                 && (y <= 20 || (x as isize - 16).abs() <= (25 - y) as isize);
             let (r, g, b) = if shield {
                 let edge = x == 5 || x == 26 || y == 3;
                 if edge { (28, 55, 91) } else { (45, 105, 154) }
             } else {
-                let _ = (nx, ny);
                 (245, 247, 250)
             };
             pixels.extend_from_slice(&[b, g, r, 255]);
