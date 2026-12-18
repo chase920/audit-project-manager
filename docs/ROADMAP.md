@@ -41,7 +41,8 @@
 - [x] Manual SQL run records linked to exact script versions
 - [x] Import and preserve original SQL result attachments
 - [x] SQL run history included in unified search, activity timeline, and project statistics (advanced filters/date summaries remain planned)
-- [x] One-click local SQL script bundle export (ZIP archive with versions/run attachments remains planned)
+- [x] One-click local SQL script bundle export (SQL text bundle)
+- [x] Complete SQL ZIP archive with immutable versions, external run records, amendments, result attachments, JSON manifest, and SHA-256 verification
 - [x] Keep SQL strictly as managed text and externally supplied run records: no database connectivity, SQL execution, credential storage, or browser automation
 
 ## Milestone 4 — Audit evidence workflow
@@ -144,4 +145,4 @@
 - Path checks reject unsafe object IDs, traversal and absolute paths, Windows drive/separator forms, symlinked metadata/database/attachment parents, and archive destinations inside the project.
 - Added 55 isolated path-validation tests: 20 invalid object IDs, 15 invalid attachment filenames, 15 invalid artifact paths, and 5 valid boundary cases.
 - SQL remains non-executing: the app stores SQL text and records results supplied from external execution only.
-- Validation for this integration branch is pending its own Windows frontend/Clippy/cargo check/test and Unix security CI. The source PR was not treated as verified.
+- PR #22 was merged after its own Windows frontend build, Clippy, `cargo check`, full Rust test suite, and Unix path/symlink regression job all passed. The Windows installer job was skipped for this PR validation event; no installer build or Windows 10 device acceptance is claimed.
