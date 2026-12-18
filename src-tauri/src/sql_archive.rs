@@ -267,6 +267,104 @@ mod tests {
     use crate::{project_store, sql_scripts};
     use std::io::Read;
 
+    macro_rules! rejection_cases {
+        ($helper:ident; $($name:ident => $value:expr),+ $(,)?) => {
+            $(
+                #[test]
+                fn $name() {
+                    assert!($helper($value).is_err(), "expected rejection for {:?}", $value);
+                }
+            )+
+        };
+    }
+
+    // Object identifiers are deliberately ASCII-only and path-independent.
+    rejection_cases!(safe_component;
+        rejects_empty_object_id => "",
+        rejects_dot_object_id => ".",
+        rejects_parent_object_id => "..",
+        rejects_slash_in_object_id => "script/version",
+        rejects_backslash_in_object_id => r"script\version",
+        rejects_colon_in_object_id => "script:version",
+        rejects_space_in_object_id => "script version",
+        rejects_dot_extension_in_object_id => "script.sql",
+        rejects_chinese_object_id => "脚本",
+        rejects_newline_in_object_id => "script\nversion",
+        rejects_tab_in_object_id => "script\tversion",
+        rejects_percent_in_object_id => "script%version",
+        rejects_question_mark_in_object_id => "script?version",
+        rejects_at_sign_in_object_id => "script@version",
+        rejects_hash_in_object_id => "script#version",
+        rejects_dollar_in_object_id => "script$version",
+        rejects_plus_in_object_id => "script+version",
+        rejects_emoji_in_object_id => "script📄",
+        rejects_nul_in_object_id => "script\0version",
+        rejects_semicolon_in_object_id => "script;version",
+    );
+
+    // Attachment names must remain a single safe ZIP path component.
+    rejection_cases!(safe_filename;
+        rejects_empty_attachment_name => "",
+        rejects_dot_attachment_name => ".",
+        rejects_parent_attachment_name => "..",
+        rejects_slash_in_attachment_name => "folder/result.csv",
+        rejects_backslash_in_attachment_name => r"folder\result.csv",
+        rejects_colon_in_attachment_name => "result:stream.csv",
+        rejects_absolute_attachment_name => "/tmp/result.csv",
+        rejects_nested_attachment_name => "a/b/c.csv",
+        rejects_windows_drive_attachment_name => r"C:\temp\result.csv",
+        rejects_unc_attachment_name => r"\\server\share\result.csv",
+        rejects_relative_windows_attachment_name => r"..\outside.csv",
+        rejects_unix_parent_attachment_name => "../outside.csv",
+        rejects_mixed_separator_attachment_name => r"folder\sub/result.csv",
+        rejects_drive_relative_attachment_name => "C:result.csv",
+        rejects_uri_like_attachment_name => "file://result.csv",
+    );
+
+    // Relative artifact paths may contain normal components only.
+    rejection_cases!(safe_relative;
+        rejects_empty_artifact_path => "",
+        rejects_root_artifact_path => "/",
+        rejects_absolute_unix_artifact_path => "/etc/passwd",
+        rejects_parent_artifact_path => "..",
+        rejects_parent_prefix_artifact_path => "../escape.csv",
+        rejects_nested_parent_artifact_path => "a/../escape.csv",
+        rejects_double_parent_artifact_path => "a/../../escape.csv",
+        rejects_windows_drive_artifact_path => "C:/escape.csv",
+        rejects_windows_drive_relative_artifact_path => "C:escape.csv",
+        rejects_windows_backslash_artifact_path => r"a\b\escape.csv",
+        rejects_windows_rooted_artifact_path => r"\Windows\system.ini",
+        rejects_unc_artifact_path => r"\\server\share\file.csv",
+        rejects_colon_in_artifact_path => "a:stream/file.csv",
+        rejects_parent_suffix_artifact_path => "a/..",
+        rejects_parent_middle_artifact_path => "a/../b/c.csv",
+    );
+
+    #[test]
+    fn accepts_simple_ascii_object_id() {
+        assert_eq!(safe_component("script-01_v2").unwrap(), "script-01_v2");
+    }
+
+    #[test]
+    fn accepts_ascii_object_id_with_digits() {
+        assert_eq!(safe_component("A123").unwrap(), "A123");
+    }
+
+    #[test]
+    fn accepts_single_component_attachment_filename() {
+        assert_eq!(safe_filename("result-2026_12.csv").unwrap(), "result-2026_12.csv");
+    }
+
+    #[test]
+    fn accepts_unicode_attachment_filename_without_path_separators() {
+        assert_eq!(safe_filename("核查结果📄.csv").unwrap(), "核查结果📄.csv");
+    }
+
+    #[test]
+    fn accepts_nested_normal_artifact_path() {
+        assert_eq!(safe_relative("attachments/run-01/result.csv").unwrap(), PathBuf::from("attachments/run-01/result.csv"));
+    }
+
     #[test]
     fn archive_preserves_script_versions_external_runs_amendments_and_artifacts() {
         let temp = tempfile::tempdir().unwrap();
