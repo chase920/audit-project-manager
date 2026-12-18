@@ -10,21 +10,21 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.2.0",
-    "@tauri-apps/cli": "^2.2.5",
-    "@tauri-apps/plugin-dialog": "^2.2.0",
-    "@vitejs/plugin-react": "^4.3.4",
-    "lucide-react": "^0.468.0",
-    "mammoth": "^1.13.1",
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/cli": "2.13.1",
+    "@tauri-apps/plugin-dialog": "2.9.0",
+    "@vitejs/plugin-react": "4.7.0",
+    "lucide-react": "0.468.0",
+    "mammoth": "1.13.1",
     "pdfjs-dist": "6.5.438",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "typescript": "~5.7.2",
-    "vite": "^6.0.7",
-    "xlsx": "^0.18.5"
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "5.7.3",
+    "vite": "6.4.6",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5"
+    "@types/react": "18.3.33",
+    "@types/react-dom": "18.3.7"
   }
 }
