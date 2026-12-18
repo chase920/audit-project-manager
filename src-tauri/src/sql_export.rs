@@ -17,9 +17,22 @@ pub struct SqlRunAmendment {
 fn open_db(project_path: &Path) -> Result<Connection, String> {
     if !project_path.is_absolute() { return Err("项目路径必须是绝对路径".into()); }
     let root = project_path.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
-    let path = root.join(".audit").join("project.db");
-    if !path.is_file() { return Err("该目录不是有效的审计项目".into()); }
-    let db = Connection::open(path).map_err(|e| format!("无法打开项目数据库：{e}"))?;
+    let metadata_dir = root.join(".audit");
+    let metadata = fs::symlink_metadata(&metadata_dir)
+        .map_err(|_| "该目录不是有效的审计项目".to_string())?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("拒绝通过符号链接或特殊文件访问项目元数据目录".into());
+    }
+    let path = metadata_dir.join("project.db");
+    let database = fs::symlink_metadata(&path)
+        .map_err(|_| "该目录不是有效的审计项目".to_string())?;
+    if database.file_type().is_symlink() || !database.is_file() {
+        return Err("拒绝通过符号链接或特殊文件访问项目数据库".into());
+    }
+    let db = Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).map_err(|e| format!("无法只读打开项目数据库：{e}"))?;
     db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
     Ok(db)
 }
@@ -79,10 +92,12 @@ fn write_bundle_atomically(target: &Path, content: &[u8]) -> Result<(), String> 
         file.write_all(content).map_err(|e| format!("写入 SQL 汇总临时文件失败：{e}"))?;
         file.sync_all().map_err(|e| format!("刷新 SQL 汇总临时文件失败：{e}"))?;
         drop(file);
-        if target.exists() {
-            return Err("导出目标在写入期间已被创建，请检查后重试".into());
-        }
-        fs::rename(&temporary, target).map_err(|e| format!("提交 SQL 汇总文件失败：{e}"))?;
+        // A hard-link publication is atomic and fails if the destination
+        // already exists; unlike rename on Unix, it cannot replace a raced-in file.
+        fs::hard_link(&temporary, target)
+            .map_err(|e| format!("提交 SQL 汇总文件失败（目标可能已存在）：{e}"))?;
+        fs::remove_file(&temporary)
+            .map_err(|e| format!("SQL 汇总文件已提交，但清理临时文件失败：{e}"))?;
         Ok(())
     })();
     if result.is_err() {
