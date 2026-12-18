@@ -18,3 +18,8 @@
 ## Validation
 - Windows TypeScript/Vite and Rust CI.
 - Manual checks for equal, inserted, deleted, line-ending and large-script cases.
+
+## SQL syntax preview
+- The SQL workspace also provides a local syntax-highlighted read-only preview for the current saved script and while editing.
+- Recognizes common SQL keywords, functions, strings, comments, numbers, and operators; source content is rendered as text, never HTML.
+- This is presentation highlighting, not dialect parsing or execution; structural validation remains separate.
