@@ -161,7 +161,7 @@ export default function App() {
     }
     const asset = assets.find((item) => {
       const name = item.name.trim().toLocaleLowerCase();
-      return name === target || name.replace(/\\.[^.]+$/, "") === target;
+      return name === target || name.replace(/\.[^.]+$/, "") === target;
     });
     if (asset) {
       if (!previewLabel(asset.relative_path)) {
