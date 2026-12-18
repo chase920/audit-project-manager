@@ -100,7 +100,7 @@ export default function ProjectFileCatalogWorkspace({ projectPath }: { projectPa
       });
       if (!outputPath) return;
       const count = await invoke<number>("export_project_file_catalog", { projectPath, outputPath });
-      setNotice(`已导出 ${count} 条文件记录。导出包含 SHA-256，可用于线下核对。`);
+      setNotice(`已导出 ${count} 条文件记录。单文件不超过 256 MB 时附带 SHA-256，可用于线下核对。`);
     } catch (reason) {
       setError(String(reason));
     } finally {
