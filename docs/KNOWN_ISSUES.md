@@ -53,6 +53,13 @@
 - 建议：短期加安全解析、schema 校验和默认恢复；业务持久化落地后迁移到 SQLite，不把 localStorage 变成第二套权威数据源。
 - 回归：无键、空值、非法 JSON、错误字段类型、未知主题值、异常 active project ID。
 
+### APM-006：localStorage 读入缺少健壮性恢复
+- 状态：IN PROGRESS（本支线增加安全读取、损坏数据隔离和自动化测试；待 PR CI 验证）
+- 位置：`src/App.tsx`、`src/lib/persistence.mjs`
+- 改进：主题值白名单校验；项目 JSON 解析和字段结构校验；无效项目数据先备份到 `apm-projects-recovery` 再回退为空列表；当前项目 ID 必须存在于项目列表；存储不可用时不让应用启动崩溃。
+- 测试：使用 Node 内置 test runner 覆盖合法/非法主题、合法项目、非法 JSON、字段损坏、活动项目不存在、Storage API 抛错等场景。
+- 边界：这只是当前 localStorage 原型的防御性修复，不替代后续真实 SQLite 持久化迁移。
+
 ### APM-007：仓库缺少 npm lockfile，CI 暂时无法使用 npm ci
 - 状态：OPEN
 - 证据：当前 develop 根目录文件列表未发现 `package-lock.json`；原新工作流启用 setup-node npm cache 时，Setup Node.js 步骤失败，后续安装和构建均被跳过。

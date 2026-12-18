@@ -216,6 +216,13 @@
 - 验证：代码提交后需以最新 develop Actions 为准；在 CI 通过前 cargo check/test 不得记为通过。
 - 状态：DONE-CODE / VERIFY。
 
+### 7.3 / 2026-12-18：localStorage 安全读取与前端回归测试（独立支线）
+- 分支：`feat/storage-recovery-tests`，基于修复 crate 命名后的 develop。
+- 目标：关闭 APM-006 的启动崩溃风险，建立不引入新依赖的前端回归测试门槛。
+- 改动：将存储读写抽离至 `src/lib/persistence.mjs`；加入主题白名单、项目结构验证、损坏数据恢复备份、活动项目引用校验和 Storage API 异常保护；新增 Node 内置测试并接入 CI。
+- 验证：待 PR Actions；测试用例通过前不标记问题关闭。
+- 状态：DONE-CODE / VERIFY。
+
 ## 8. 后续迭代追加模板
 
 每次迭代在本节顶部追加一条，不覆盖旧记录：
