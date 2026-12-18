@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OpenFlags};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -60,11 +60,24 @@ fn open_db(project_path: &Path) -> Result<Connection, String> {
         return Err("项目路径必须是绝对路径".into());
     }
     let root = project_path.canonicalize().map_err(|e| format!("无法访问项目目录：{e}"))?;
-    let database = root.join(".audit").join("project.db");
-    if !database.is_file() {
-        return Err("该目录不是有效的审计项目".into());
+    let metadata_dir = root.join(".audit");
+    let metadata = std::fs::symlink_metadata(&metadata_dir)
+        .map_err(|e| format!("无法读取项目元数据目录：{e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("项目元数据目录不是安全的普通目录".into());
     }
-    let db = Connection::open(database).map_err(|e| format!("无法打开项目数据库：{e}"))?;
+
+    let database = metadata_dir.join("project.db");
+    let database_metadata = std::fs::symlink_metadata(&database)
+        .map_err(|e| format!("无法读取项目数据库属性：{e}"))?;
+    if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
+        return Err("项目数据库不是安全的普通文件".into());
+    }
+
+    let db = Connection::open_with_flags(
+        database,
+        OpenFlags::SQLITE_OPEN_READ_WRITE,
+    ).map_err(|e| format!("无法打开项目数据库：{e}"))?;
     db.pragma_update(None, "foreign_keys", "ON").map_err(|e| format!("无法启用数据库约束：{e}"))?;
     Ok(db)
 }
@@ -285,6 +298,32 @@ mod tests {
 
     fn project(root: &Path) {
         project_store::create_project(root, "SQL脚本管理测试").unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_project_database_and_metadata_directory() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let outside = temp.path().join("outside");
+        project(&outside);
+
+        let database_link_root = temp.path().join("database-link");
+        fs::create_dir_all(database_link_root.join(".audit")).unwrap();
+        symlink(
+            outside.join(".audit/project.db"),
+            database_link_root.join(".audit/project.db"),
+        ).unwrap();
+        assert!(open_db(&database_link_root).unwrap_err().contains("安全的普通文件"));
+
+        let metadata_link_root = temp.path().join("metadata-link");
+        fs::create_dir_all(&metadata_link_root).unwrap();
+        symlink(
+            outside.join(".audit"),
+            metadata_link_root.join(".audit"),
+        ).unwrap();
+        assert!(open_db(&metadata_link_root).unwrap_err().contains("安全的普通目录"));
     }
 
     #[test]
