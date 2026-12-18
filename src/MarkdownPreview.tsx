@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "./markdown-wiki-links.css";
 
 export function extractWikiLinks(value: string): string[] {
   const links = new Set<string>();
