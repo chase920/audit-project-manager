@@ -549,4 +549,51 @@ mod tests {
         symlink(&outside, root.join("real.docx")).unwrap();
         assert!(read_office_preview(&root, "real.docx").unwrap_err().contains("符号链接"));
     }
+    #[test]
+    fn extracts_docx_table_cells_without_confusing_table_tags_for_text_tags() {
+        let bytes = archive(&[("word/document.xml", r#"<w:document><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格单元格</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"#)]);
+        let (_temp, root) = project_with_file("table.docx", &bytes);
+        assert_eq!(read_office_preview(&root, "table.docx").unwrap().paragraphs, vec!["表格单元格"]);
+    }
+
+    #[test]
+    fn enforces_total_docx_text_limit_across_paragraphs() {
+        let text = "审".repeat(MAX_DOCX_TEXT_CHARS + 10);
+        let xml = format!("<w:document><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>", text);
+        let bytes = archive(&[("word/document.xml", &xml)]);
+        let (_temp, root) = project_with_file("long.docx", &bytes);
+        let result = read_office_preview(&root, "long.docx").unwrap();
+        assert!(result.truncated);
+        assert_eq!(result.paragraphs.iter().map(|p| p.chars().count()).sum::<usize>(), MAX_DOCX_TEXT_CHARS);
+    }
+
+    #[test]
+    fn rejects_oversized_docx_xml_entry() {
+        let text = "x".repeat(MAX_XML_ENTRY_BYTES as usize + 1);
+        let xml = format!("<w:document>{}</w:document>", text);
+        let bytes = archive(&[("word/document.xml", &xml)]);
+        let (_temp, root) = project_with_file("oversized.docx", &bytes);
+        assert!(read_office_preview(&root, "oversized.docx").unwrap_err().contains("8 MB"));
+    }
+
+    #[test]
+    fn supports_explicit_xl_prefixed_relationship_targets() {
+        let bytes = archive(&[
+            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="总账" r:id="rId1"/></sheets></workbook>"#),
+            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/worksheets/sheet1.xml", r#"<worksheet><sheetData><row><c r="A1"><v>期末余额</v></c></row></sheetData></worksheet>"#),
+        ]);
+        let (_temp, root) = project_with_file("ledger.xlsx", &bytes);
+        let result = read_office_preview(&root, "ledger.xlsx").unwrap();
+        assert_eq!(result.sheets[0].name, "总账");
+        assert_eq!(result.sheets[0].rows[0][0], "期末余额");
+    }
+
+    #[test]
+    fn rejects_xlsx_without_workbook_relationships() {
+        let bytes = archive(&[("xl/workbook.xml", r#"<workbook><sheets><sheet name="总账" r:id="rId1"/></sheets></workbook>"#)]);
+        let (_temp, root) = project_with_file("no-rel.xlsx", &bytes);
+        assert!(read_office_preview(&root, "no-rel.xlsx").unwrap_err().contains("缺少必要内容"));
+    }
+
 }
