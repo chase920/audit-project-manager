@@ -306,11 +306,13 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
     let (sheet_name, relationship) = workbook_first_sheet(&workbook);
     let sheet_path = worksheet_target(&relationships, &relationship)?;
     let worksheet = read_zip_entry(archive, &sheet_path)?;
-    let shared = match read_zip_entry(archive, "xl/sharedStrings.xml") {
-        Ok(xml) => blocks(&xml, "si").into_iter()
+    let shared = if archive.file_names().any(|name| name == "xl/sharedStrings.xml") {
+        let xml = read_zip_entry(archive, "xl/sharedStrings.xml")?;
+        blocks(&xml, "si").into_iter()
             .map(|item| text_nodes(item, "t").join(""))
-            .collect::<Vec<_>>(),
-        Err(_) => Vec::new(),
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
     };
     let mut rows = Vec::new();
     let mut truncated = false;
