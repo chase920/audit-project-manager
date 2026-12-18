@@ -1,9 +1,0 @@
-{
-  "$schema": "https://schema.tauri.app/config/2",
-  "bundle": {
-    "deb": {
-      "section": "utils",
-      "desktopTemplate": "linux/audit-project-manager.desktop.hbs"
-    }
-  }
-}
