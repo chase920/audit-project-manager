@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OpenFlags};
+use std::fs;
 use std::path::Path;
 
 pub const CURRENT_SCHEMA_VERSION: i64 = 5;
@@ -67,7 +68,6 @@ pub fn migrate_project(project: &Path) -> Result<i64, String> {
 mod tests {
     use super::*;
     use crate::{deliverables, evidence_links, project_store};
-    use std::fs;
 
     fn version(root: &Path) -> i64 {
         Connection::open(root.join(".audit/project.db")).unwrap()
