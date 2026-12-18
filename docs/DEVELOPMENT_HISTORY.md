@@ -407,3 +407,17 @@
 - PR #32 已创建且 GitHub 报告 mergeable；创建时尚未发现对应 PR CI run，须等待新 head 的完整 Windows/Unix CI 后审查合并。
 - Roadmap 已更新：Office 预览实现项标记完成（以 PR #32 的独立 CI 和 Windows 10 实机运行验收为剩余门槛）；原生注册表测试数量由 55 更正为 56。
 - 状态：REGISTRY-MERGED / OFFICE-REBASED / CI-PENDING / WIN10-RUNTIME-PENDING。
+
+### 7.19 / 2026-12-18：证据导入根目录安全与事务回滚修复
+- 新 PR [#33](https://github.com/chase920/audit-project-manager/pull/33)，分支 `integration/asset-import-hardening-v2-2026-12-18`，以最近项目原生注册表合并后的基础分支为基线。
+- 修复资料导入路径校验：在 canonicalize 之前检查用户选择的项目根目录，拒绝符号链接和特殊文件；避免通过项目根目录别名写入项目。
+- 新增两个回归测试：项目根目录符号链接拒绝且不写入；构造有效但未初始化的 SQLite 数据库，强制资料 INSERT 失败，验证已发布的资料文件和版本快照均被清理。
+- 资料导入模块现有 8 项测试，本 PR 增至 10 项。保留原有 known-format 文件签名一致性校验。
+- 明确限制：尚未完成全文件系统故障注入、并发导入碰撞测试及完整附件路径矩阵；失败后允许保留空目录骨架，但不残留资料文件或快照。
+- 更新 `docs/ROADMAP.md` 和新增 `docs/workstreams/ASSET_IMPORT_HARDENING.md`。PR #33 已创建，独立 CI 待验证。
+
+### 7.20 / 2026-12-18：Office 预览边界条件修复
+- 在新基线集成 PR [#32](https://github.com/chase920/audit-project-manager/pull/32) 中追加一个 DOCX 边界回归测试。
+- 修正 DOCX 文本长度恰好等于 100,000 字符时被错误标记为截断的问题：仅在确实存在超出上限的额外文本时标记 `truncated=true`。
+- Office 预览测试由 22 项增至 23 项；PR #32 最新 head `9edbbece1df00469a778763287300e4d9364400f` 的 Windows/Unix CI 正在运行。
+- 状态：IMPORT-HARDENING-CI-PENDING / OFFICE-BOUNDARY-FIX-CI-PENDING。
