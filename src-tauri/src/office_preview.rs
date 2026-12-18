@@ -187,9 +187,15 @@ fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
     while let Some(start) = find_opening_tag(xml, tag, offset) {
         let Some(open_end_relative) = xml[start..].find('>') else { break; };
         let open_end = start + open_end_relative + 1;
+        let opening_tag = &xml[start..open_end];
+        if opening_tag.ends_with("/>") {
+            result.push((opening_tag, ""));
+            offset = open_end;
+            continue;
+        }
         let content = &xml[open_end..];
         let Some(close) = content.find(&closing) else { break; };
-        result.push((&xml[start..open_end], &content[..close]));
+        result.push((opening_tag, &content[..close]));
         offset = open_end + close + closing.len();
     }
     result
