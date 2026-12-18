@@ -344,3 +344,15 @@
 - 改动：确定性测试现在连续创建同一项目快照的两份备份，比较两份 manifest 的完整文件清单，并额外断言路径按字典序排列；避免原测试只验证单份清单已排序、未真正比较重复备份结果的缺陷。
 - 验证：截至记录时，未检索到该提交对应的 PR Actions run；验证状态仍为 pending。
 - 状态：DONE-CODE / VERIFY-PENDING。
+
+### 7.15 / 2026-12-18：SQL 完整归档集成与备份回归测试修正
+- SQL 集成 PR：[#22](https://github.com/chase920/audit-project-manager/pull/22)，分支 `integration/sql-archive-hardening-v2-2026-12-18`，合并提交：`b887fc0e30520fffd5db4feeb557fdabd677e384`。
+- SQL 归档成果：加入 ZIP 完整归档导出，包含脚本元数据、不可变版本、外部运行记录、更正记录和结果附件；manifest 记录路径、大小和 SHA-256；导出前校验源数据，原子发布且不覆盖既有目标；路径穿越、符号链接、项目内导出目标等均拒绝。
+- SQL 安全测试：新增 55 个细分路径场景（20 个非法对象 ID、15 个非法附件文件名、15 个非法相对路径、5 个有效边界输入）。前端增加“完整归档 ZIP”入口。SQL 仍只存储和追溯，不连接数据库、不执行 SQL。
+- 验证：PR #22 自身 Windows 前端构建、Clippy、cargo check、Rust 全量测试及 Unix 路径/符号链接测试均通过；安装包 job 在该 PR 验证事件中跳过，不代表安装包构建成功。
+- 备份恢复支线 PR：[#21](https://github.com/chase920/audit-project-manager/pull/21)，最新修复提交：`df7d2c686560cee6fe7f54c522808da366b8aab5`。
+- Windows 首次回归发现 1 项测试失败：测试将两次备份的 SQLite 文件哈希也要求完全相同，但 SQLite 内部元数据可变化。修复后改为比较两次备份的有序文件路径清单，并断言字典序；不再错误比较易变的数据库哈希。保留真实的清单排序要求。
+- 修复提交触发 Actions run `50265378542`，记录时 Windows 与 Unix 验证 job 均在运行；尚未记录复测通过。PR #21 因 PR #22 合并后基础分支更新，需完成分支同步并以最新基线重新验证后才能合并。
+- 文档：同步更新 `docs/ROADMAP.md`，将 SQL ZIP 归档标为完成，并注明 CI 验证范围及 Windows 安装包/实机验收仍未完成。
+- 下一步：完成 PR #21 最新基线同步和 CI；继续备份/恢复、文件目录、格式预览等未完成模块；在核心范围冻结后执行 Windows 安装包与 Windows 10 实机验收。
+- 状态：SQL-DONE / CI-PASS / BACKUP-VERIFY。
