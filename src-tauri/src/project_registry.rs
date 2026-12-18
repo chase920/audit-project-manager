@@ -34,7 +34,7 @@ impl Default for ProjectRegistry {
 
 fn is_absolute_path(value: &str) -> bool {
     let path = Path::new(value);
-    if path.is_absolute() { return true; }
+    if path.is_absolute() || value.starts_with('/') { return true; }
     let bytes = value.as_bytes();
     // Recognize drive-rooted Windows paths even when validation runs on Unix.
     (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic()
