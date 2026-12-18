@@ -34,7 +34,7 @@
 - [x] Six-category project search for assets, daily logs, anomalies, SQL scripts, SQL run records, and deliverables (literal matching; capped results)
 
 ## Milestone 3 — Knowledge and SQL workflow
-- [ ] Markdown editor, wikilinks, and backlinks (interactive `[[title]]` navigation and derived backlinks under PR #38; Windows build/Clippy/check/Unix tests passed, full Rust tests pending)
+- [x] Markdown wiki links and derived backlinks for daily logs/assets, with code-block exclusion and local preview routing (PR #38 merged after Windows and Unix CI)
 - [x] Daily logs
 - [x] SQL script library: storage, organization, comments, dialect metadata, offline structural validation, and local syntax-highlighted preview (PR #37 merged after full Windows and Unix CI)
 - [x] Immutable SQL script versions with bounded read-only line comparison (PR #37 merged after full Windows and Unix CI)
@@ -73,7 +73,7 @@
 - [x] Schema v4/v5 migrations for audit task planning, event history, and append-only history guards, including upgrade from existing v3 projects
 - [x] Schema v5 migration enforcing append-only task event history with SQLite update/delete guards
 - [x] Integrity checks for dangling relationships across all seven entity types
-- [x] Search result deep links to seven entity types (UOS feature integrated into Tauri 2; Windows runtime acceptance pending)\n- [ ] Advanced search filters (inclusive date range and entity-type combination under PR #39; awaiting Windows/Rust CI)
+- [x] Search result deep links to seven entity types (UOS feature integrated into Tauri 2; Windows runtime acceptance pending)\n- [x] Unified search inclusive date range combined with entity-type filters; strict date validation and SQLite-side filtering before result cap (PR #39 merged; advanced multi-field boolean conditions remain planned)
 - [x] Exportable Markdown integrity report with 14 indicators and issue list (UOS feature integrated into Tauri 2)\n- [ ] Dedicated project progress summary and advanced trend report
 
 ## Milestone 6 — Windows feature completion and release readiness
@@ -158,3 +158,7 @@
 - CI green is not physical Windows 10 acceptance. Clean install, upgrade, first launch, project lifecycle, PDF/DOCX/XLSX preview, appearance scaling, and full backup/restore remain device-level release gates.
 
 - PR #37 merged into `feat/sqlite-project-foundation` as `2af81ea`. Its current head passed Windows TypeScript/Vite, Clippy, cargo check, the full Rust test suite, and Ubuntu Unix path/symlink regression tests. The installer job was skipped under the normal PR workflow condition; no Windows 10 device acceptance is claimed.
+
+- PR #38 merged into `feat/sqlite-project-foundation` as `ac7a54f`. Its latest-head run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests.
+- PR #39 merged into `feat/sqlite-project-foundation` as `59d7b43`. Its pre-integration latest-code run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests; the post-PR38 combined revalidation run was still in progress at merge time.
+- Windows installer jobs were skipped in these PR validations by workflow design. The merges establish CI code quality, not Windows 10 physical-device acceptance or release packaging.
