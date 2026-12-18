@@ -374,14 +374,15 @@
 - 旧 PR #21 因基线变更关闭，由 PR #23 替代。
 
 ### 7.18 / 2026-12-18：本机项目注册表持久化功能开发
-- 功能分支：`feature/native-project-registry-v4-2026-12-18`；PR [#27](https://github.com/chase920/audit-project-manager/pull/27)，以 PR #23 合并后的最新 foundation 为基线。
+- 功能分支：`feature/native-project-registry-v5-2026-12-18`；当前 PR [#29](https://github.com/chase920/audit-project-manager/pull/29)，以 PR #23 合并后的最新 foundation 为基线。
 - 新增 Rust `project_registry` 模块及 Tauri `load_project_registry` / `save_project_registry` 命令；前端最近项目列表与活动项目选择迁移到 Tauri 应用数据目录，不再依赖 localStorage。旧 localStorage 数据在 native registry 为空时一次性迁移。
-- 注册表采用版本化 JSON，限制最多 100 个项目；校验 ID/名称/路径长度、控制字符、绝对路径、重复 ID/路径、活动项目引用和 schema 版本；拒绝注册表文件/应用数据目录符号链接；保留离线项目路径。
-- 保存使用唯一临时文件、flush/sync 和同目录发布；前端串行化保存请求，避免同进程并发写入互相覆盖；损坏注册表不在启动时被自动覆盖。
-- 新增 55 个 Rust 测试场景。上一版 CI 的 Unix job 发现 3 个测试字符串在 trim 后未正确构造控制字符，已修复生产校验顺序为检查原始字段再 trim，并在 PR #27 请求全新 Windows/Unix CI。
-- PR #26 当前仍为 draft；最终提交 CI run `50267492602` 正在执行；上一版修复提交 run `50267313824` 的 Unix 路径/符号链接 job 已通过，Windows 前端构建已通过但 Windows Clippy/测试仍在执行。
+- 注册表采用版本化 JSON，限制最多 100 个项目；校验 ID/名称/路径长度、控制字符、跨平台绝对路径、重复 ID/路径、活动项目引用和 schema 版本；拒绝注册表文件/应用数据目录符号链接；保留离线项目路径。
+- 保存使用唯一临时文件、flush/sync 和同目录发布；Unix 使用原子 rename，Windows 使用备份/回滚替换；前端串行化保存请求，避免同进程并发写入互相覆盖；损坏注册表不在启动时被自动覆盖。
+- 新增 56 个 Rust 测试场景。首轮 Unix CI 发现 3 个控制字符测试字符串在 trim 后未正确构造，已修复为检查原始字段再 trim。
+- PR #27 的 Windows 全量测试随后发现 19 项失败，根因是 Windows `Path::is_absolute()` 不接受 POSIX 根路径测试样本；已改为词法识别 POSIX 根路径、Windows 盘符绝对路径和 UNC 路径，增加回归用例，并由 PR #29 重新验证。
+- PR #29 Actions run `50268755499`：前端构建通过，Unix 路径/符号链接 job 通过；Windows Clippy 正在运行，cargo check 和 Windows Rust 全量测试尚未完成。
 - Windows 10 实机验收仍未完成；本功能不能视为正式交付。
-- 状态：BACKUP-MERGED / REGISTRY-CI-PENDING / PR-27.
+- 状态：BACKUP-MERGED / REGISTRY-CI-PENDING / PR-29.
 
 ### 7.19 / 2026-12-18：DOCX / XLSX 本地只读预览支线
 - 功能分支：`feature/office-preview-v2-2026-12-18`；PR [#30](https://github.com/chase920/audit-project-manager/pull/30)，基于 SQL 归档和备份恢复矩阵已合并后的 foundation。
