@@ -45,7 +45,6 @@
 - 建议：先定义 ESLint 规则和关键用户行为测试范围，再选择 Vitest/Testing Library；避免只为增加工具数量而引入依赖。
 - 验收：新建项目、名称校验、项目切换、搜索过滤、主题持久化等关键行为有稳定断言。
 
-
 ### APM-006：localStorage 读入缺少健壮性恢复
 - 状态：IN PROGRESS（本支线增加安全读取、损坏数据隔离和自动化测试；待 PR CI 验证）
 - 位置：`src/App.tsx`、`src/lib/persistence.js`
@@ -63,7 +62,7 @@
 - 注意：临时 npm install 不是最终最佳实践；不得把它描述成确定性依赖安装。
 
 ### APM-008：Tauri 二进制入口引用了不存在的 Rust crate 名称
-- 状态：VERIFY（修复已提交，等待最新 Windows Clippy / Cargo CI 验证）
+- 状态：RESOLVED（2026-12-18 Windows Actions run `50205894468`：Clippy、cargo check、cargo test 均通过）
 - 位置：`src-tauri/Cargo.toml`、`src-tauri/src/main.rs`
 - 证据：Actions run `50032473856`（head `a4b949ee552160b8f06ae5ede40e82eec6368171`）已通过图标预检、前端构建和 fmt，但 Clippy 编译阶段报错 `cannot find module or crate audit_project_manager_lib`；Cargo 包默认库 crate 名为 `audit_project_manager`，而 main.rs 调用 `audit_project_manager_lib::run()`。
 - 根因：Tauri 标准库 crate 命名约定未在 Cargo.toml 显式声明，二进制入口和包默认 crate 名不一致。
