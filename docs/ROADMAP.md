@@ -34,10 +34,10 @@
 - [x] Six-category project search for assets, daily logs, anomalies, SQL scripts, SQL run records, and deliverables (literal matching; capped results)
 
 ## Milestone 3 — Knowledge and SQL workflow
-- [ ] Markdown editor, wikilinks, and backlinks
+- [ ] Markdown editor, wikilinks, and backlinks (interactive `[[title]]` navigation and derived backlinks under PR #38; awaiting Windows CI)
 - [x] Daily logs
 - [x] SQL script library: storage, organization, comments, dialect metadata, and offline structural validation (syntax highlighting remains planned)
-- [x] Immutable SQL script versions (text diff remains planned)
+- [x] Immutable SQL script versions (read-only line comparison implemented under PR #37; awaiting Windows CI)
 - [x] Manual SQL run records linked to exact script versions
 - [x] Import and preserve original SQL result attachments
 - [x] SQL run history included in unified search, activity timeline, and project statistics (advanced filters/date summaries remain planned)
@@ -57,7 +57,7 @@
 - [x] Task status changes require a reason and append immutable event history; evidence link/unlink actions are included in the same history
 - [x] One-click UTF-8 CSV export of the audit task register with spreadsheet formula-injection mitigation
 - [x] Enforce append-only task event history at the SQLite layer and verify legacy v3 projects upgrade to schema v5
-- [ ] File map visualization
+- [x] Project file map visualization with directory aggregation, filters, optional SHA-256, and CSV export (UOS feature integrated into Tauri 2; Windows runtime acceptance pending)
 
 ## Milestone 5 — Project visibility and integrity
 - [x] Project dashboard with counts for assets, logs, anomalies, SQL scripts/runs, and deliverables
@@ -73,15 +73,15 @@
 - [x] Schema v4/v5 migrations for audit task planning, event history, and append-only history guards, including upgrade from existing v3 projects
 - [x] Schema v5 migration enforcing append-only task event history with SQLite update/delete guards
 - [x] Integrity checks for dangling relationships across all seven entity types
-- [ ] Search result deep links and advanced filters
-- [ ] Exportable integrity report and project progress summary
+- [x] Search result deep links to seven entity types (UOS feature integrated into Tauri 2; Windows runtime acceptance pending)\n- [ ] Advanced search filters (date range and combined conditions)
+- [x] Exportable Markdown integrity report with 14 indicators and issue list (UOS feature integrated into Tauri 2)\n- [ ] Dedicated project progress summary and advanced trend report
 
 ## Milestone 6 — Windows feature completion and release readiness
 - [x] Read-only PDF preview using PDF.js: project-relative path validation, symlink/traversal rejection, 50 MB limit, binary IPC, page navigation and zoom (Windows runtime validation pending)
-- [ ] DOCX / XLSX preview
+- [x] Bounded local read-only DOCX / XLSX preview (OOXML structure/path/symlink/50 MB validation; Windows runtime acceptance pending)
 - [ ] OFD and 7z compatibility evaluation on Windows
 - [x] Verified project backup / restore including SQLite database, SQL run history, evidence files, historical snapshots, and attachments
-- [ ] Complete DOCX / XLSX preview and remaining core modules, then freeze feature scope
+- [ ] Complete remaining core modules, then freeze feature scope
 - [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
 - [x] Add the missing Windows ICO bundle asset; remaining CI / build blockers still require a real Windows runner
 - [ ] Build Windows installer(s), verify artifacts, and test clean install / upgrade / launch
@@ -146,3 +146,13 @@
 - Added 55 isolated path-validation tests: 20 invalid object IDs, 15 invalid attachment filenames, 15 invalid artifact paths, and 5 valid boundary cases.
 - SQL remains non-executing: the app stores SQL text and records results supplied from external execution only.
 - PR #22 was merged after its own Windows frontend build, Clippy, `cargo check`, full Rust test suite, and Unix path/symlink regression job all passed. The Windows installer job was skipped for this PR validation event; no installer build or Windows 10 device acceptance is claimed.
+
+
+## Windows catch-up checkpoint — 2026-12-18
+
+- PR #34 was merged into `feat/sqlite-project-foundation` as squash commit `72ccc33`. It brings UOS-originated appearance controls, bounded DOCX/XLSX preview, project file map, integrity report export, and search-result deep links into the Tauri 2 Windows foundation without downgrading Tauri.
+- PR #34's Windows frontend/Rust verification and Ubuntu Unix path/symlink regression lanes passed in run `50294917674`. The installer job was skipped by the workflow's PR condition; no installer build or Windows 10 runtime acceptance is claimed for this merge.
+- PR #37 adds read-only SQL script version comparison with bounded LCS allocation (500,000 cells) and a 2,000-line render cap. Its first Windows build caught invalid template-literal escaping; the issue was fixed and a fresh run is in progress.
+- PR #38 adds clickable Markdown wiki links, daily-log backlinks, exact case-insensitive title resolution, and local asset preview routing. Its Windows TypeScript/Vite build has passed; Clippy/Rust checks and Unix security tests are still running.
+- The old PRs #35/#36 were based on the integration branch and should not be used as merge targets; clean Windows-base PRs are #37/#38.
+- CI green is not physical Windows 10 acceptance. Clean install, upgrade, first launch, project lifecycle, PDF/DOCX/XLSX preview, appearance scaling, and full backup/restore remain device-level release gates.
