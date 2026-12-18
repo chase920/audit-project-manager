@@ -392,6 +392,22 @@ mod tests {
         assert_eq!(list_events(&root,&task.id).unwrap().len(),3);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_database_before_running_schema_migrations() {
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir().unwrap();
+        let outside = temp.path().join("outside");
+        project_store::create_project(&outside, "外部项目").unwrap();
+        let linked = temp.path().join("linked");
+        fs::create_dir_all(linked.join(".audit")).unwrap();
+        symlink(outside.join(".audit/project.db"), linked.join(".audit/project.db")).unwrap();
+
+        let error = open_db(&linked).unwrap_err();
+        assert!(error.contains("安全的普通文件"));
+    }
+
     #[test]
     fn upgrades_existing_v3_project_and_keeps_previous_data() {
         let temp=tempfile::tempdir().unwrap(); let root=temp.path().join("legacy-v3");
