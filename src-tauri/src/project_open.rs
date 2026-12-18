@@ -110,7 +110,7 @@ mod tests {
         let opened = open_project(&root).unwrap();
         assert_eq!(opened.id, created.id);
         assert_eq!(opened.name, "年度审计");
-        assert_eq!(opened.database_path, created.database_path);
+        assert_eq!(opened.database_path, created.database_path.canonicalize().unwrap());
 
         let db = Connection::open(&opened.database_path).unwrap();
         let name: String = db.query_row(
