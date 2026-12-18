@@ -15,7 +15,7 @@
 - [x] Add UI actions for creating and opening projects
 - [ ] Verify create / open flows on Windows after CI passes
 - [x] Reject symlinked project roots, `.audit` metadata directories, and `project.db` files before opening an existing project (Unix regression tests added; Windows job verifies compilation and cross-platform tests)
-- [x] Persist and restore the project registry in the native application data directory, independently of browser local storage (55 validation/persistence tests added; Windows CI and device acceptance pending)
+- [x] Persist and restore the project registry in the native application data directory, independently of browser local storage (56 Rust validation/persistence tests added; Windows and Unix CI passed; Windows 10 device acceptance pending)
 
 ## Milestone 2 — Project storage foundation
 - [x] Initial SQLite schema for assets, versions, tags, links, logs, anomalies, deliverables, SQL scripts, script versions, run records, and result attachments
