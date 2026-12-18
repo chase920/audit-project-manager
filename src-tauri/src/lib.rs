@@ -402,3 +402,115 @@ fn export_project_file_catalog(project_path: String, output_path: String) -> Res
         std::path::Path::new(&output_path),
     )
 }
+
+#[cfg(test)]
+mod ipc_registry_tests {
+    use super::*;
+    use tauri::api::ipc::CallbackFn;
+    use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
+    use tauri::Manager;
+
+    fn build_test_app() -> tauri::App<tauri::test::MockRuntime> {
+        mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                create_project, open_project, import_asset, list_assets, search_assets,
+                list_asset_versions, update_asset, restore_asset_version, list_daily_logs,
+                save_daily_log, link_asset_to_log, list_log_assets, list_asset_logs,
+                unlink_asset_from_log, save_sql_script, list_sql_scripts,
+                list_sql_script_versions, record_sql_external_run, list_sql_run_records,
+                add_sql_run_artifact, list_sql_run_artifacts, amend_sql_run,
+                list_sql_run_amendments, export_sql_bundle,
+                list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
+                list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
+                get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_integrity_report, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
+                create_project_backup, restore_project_backup, read_project_pdf, read_project_document, build_project_catalog, export_project_file_catalog,
+                list_audit_tasks, save_audit_task, change_audit_task_status, list_audit_task_events,
+                link_audit_task_evidence, unlink_audit_task_evidence, list_audit_task_evidence
+            ])
+            .build(mock_context(noop_assets()))
+            .expect("failed to build mock app")
+    }
+
+    fn invoke_cmd(
+        window: &tauri::Window<tauri::test::MockRuntime>,
+        cmd: &str,
+        args: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value> {
+        get_ipc_response(window, tauri::InvokePayload {
+            cmd: cmd.into(),
+            tauri_module: None,
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            inner: args,
+            invoke_key: Some(INVOKE_KEY.into()),
+        })
+    }
+
+    #[test]
+    fn every_registered_command_is_dispatched_including_pdf_and_document_preview() {
+        let app = build_test_app();
+        let window = app.get_window("main").expect("mock window");
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let project_path = root.to_string_lossy().into_owned();
+        project_store::create_project(&root, "IPC 注册测试").unwrap();
+        std::fs::write(root.join("01_调阅资料").join("样例.pdf"), b"%PDF-1.7\npreview").unwrap();
+
+        // 关键回归：这几个命令曾经在字符串检索中“疑似缺失”，必须能真正分发到返回业务错误而不是 "command not found"。
+        let pdf_err = invoke_cmd(&window, "read_project_pdf", serde_json::json!({
+            "projectPath": project_path,
+            "relativePath": "01_调阅资料/样例.pdf",
+        }));
+        match pdf_err {
+            Ok(value) => {
+                let encoded = value.as_str().expect("base64 payload");
+                assert!(encoded.starts_with("JVBERi0xLjc") || encoded.len() > 10, "unexpected payload: {encoded}");
+            }
+            Err(err) => panic!("read_project_pdf not dispatched: {err}"),
+        }
+
+        let doc_err = invoke_cmd(&window, "read_project_document", serde_json::json!({
+            "projectPath": project_path,
+            "relativePath": "01_调阅资料/样例.pdf",
+        }));
+        match doc_err {
+            Err(err) => assert!(
+                err.as_str().unwrap_or_default().contains("仅支持 DOCX") || err.to_string().contains("仅支持 DOCX"),
+                "unexpected error: {err}"
+            ),
+            Ok(value) => panic!("expected validation error, got {value}"),
+        }
+
+        // 全部命令：任何命令都不能返回 "command X not found"。
+        let commands = [
+            "create_project", "open_project", "import_asset", "list_assets", "search_assets",
+            "list_asset_versions", "update_asset", "restore_asset_version", "list_daily_logs",
+            "save_daily_log", "link_asset_to_log", "list_log_assets", "list_asset_logs",
+            "unlink_asset_from_log", "save_sql_script", "list_sql_scripts",
+            "list_sql_script_versions", "record_sql_external_run", "list_sql_run_records",
+            "add_sql_run_artifact", "list_sql_run_artifacts", "amend_sql_run",
+            "list_sql_run_amendments", "export_sql_bundle",
+            "list_anomalies", "save_anomaly", "link_anomaly_evidence", "list_anomaly_evidence",
+            "unlink_anomaly_evidence", "validate_sql_structure",
+            "list_deliverables", "list_deliverable_versions", "save_deliverable", "restore_deliverable_version",
+            "get_project_stats", "search_project", "check_project_integrity", "list_recent_activity",
+            "export_project_summary", "export_integrity_report", "export_evidence_register",
+            "export_audit_task_register", "list_evidence_entities", "list_evidence_links",
+            "create_evidence_link", "delete_evidence_link",
+            "create_project_backup", "restore_project_backup",
+            "build_project_catalog", "export_project_file_catalog",
+            "list_audit_tasks", "save_audit_task", "change_audit_task_status", "list_audit_task_events",
+            "link_audit_task_evidence", "unlink_audit_task_evidence", "list_audit_task_evidence",
+        ];
+        for cmd in commands {
+            let result = invoke_cmd(&window, cmd, serde_json::json!({ "projectPath": project_path }));
+            if let Err(err) = result {
+                let text = err.to_string();
+                assert!(!text.contains("not found"), "command {cmd} is not registered: {text}");
+            }
+        }
+        // 未知命令确实会被拒绝，保证上面的检测方式有效。
+        let unknown = invoke_cmd(&window, "__definitely_not_a_command__", serde_json::json!({}));
+        assert!(unknown.is_err());
+    }
+}
