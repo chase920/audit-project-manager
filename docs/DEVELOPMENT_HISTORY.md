@@ -393,3 +393,17 @@
 - 新增 22 个 Rust 测试，覆盖 DOCX 文本/表格/实体、XLSX 工作表关系/共享与内联字符串、路径穿越、恶意关系目标、无效 ZIP、缺失部件、超大 XML、大小限制、符号链接等。
 - PR #28 首轮 Unix 测试发现缺少 TempDir 导入；PR #30 修正后，Unix 测试又发现列截断提前结束整个 XLSX 工作表的问题，现已修复并由 PR #31 替代。PR #31 当前 draft；Actions run `50269130973` 正在执行 Windows 前端/Rust 和 Unix 路径测试，尚未取得最终结果。功能不作为已验收交付。
 - 状态：OFFICE-PREVIEW-CODED / CI-PENDING / PR-31.
+
+### 7.17 / 2026-12-18：最近项目原生持久化合并
+- PR [#29](https://github.com/chase920/audit-project-manager/pull/29) 已 squash 合并至 `feat/sqlite-project-foundation`，合并提交：`0026a2ad989b983aaded45431a8963b1aaf48e12`。
+- 将最近项目列表和当前项目选择从浏览器 localStorage 迁移到 Tauri 原生应用数据目录，支持应用重启后恢复、旧 localStorage 一次性迁移、100 项上限、路径/ID/名称校验、重复项检测、符号链接拒绝和安全写入。
+- 原生注册表包含 56 个 Rust 测试；Windows 与 Unix CI 均通过。Windows 安装包任务在该 PR 验证事件中跳过，尚不代表本轮安装包产出。
+- 数据最小化：仅保存项目 ID、显示名、绝对路径、最后使用显示值和活动项目 ID；不保存项目文件、SQL、数据库凭据或证据内容。
+
+### 7.18 / 2026-12-18：Office 预览支线迁移到原生注册表最新基线
+- 原 Office 预览 PR [#31](https://github.com/chase920/audit-project-manager/pull/31) 的 Windows 前端/Rust 验证与 Unix 路径安全验证通过；Windows Rust 测试 382/382 通过。
+- PR #29 合并后，PR #31 与最新基础分支分叉 1 个提交，故不直接合并旧 head。新建 [PR #32](https://github.com/chase920/audit-project-manager/pull/32)，分支 `integration/office-preview-v4-2026-12-18`，以合并 PR #29 后的最新 foundation 为基线，重新接入 Office 解析模块、前端入口和 Tauri 命令。
+- Office 预览包含 22 个 Rust 测试；文件限 30 MiB、ZIP 条目最多 256、单个 XML part 最多 8 MiB、DOCX 文本 100,000 字符、XLSX 预览 50×20。只读，不执行公式/宏、不上传文件、不使用外部服务。
+- PR #32 已创建且 GitHub 报告 mergeable；创建时尚未发现对应 PR CI run，须等待新 head 的完整 Windows/Unix CI 后审查合并。
+- Roadmap 已更新：Office 预览实现项标记完成（以 PR #32 的独立 CI 和 Windows 10 实机运行验收为剩余门槛）；原生注册表测试数量由 55 更正为 56。
+- 状态：REGISTRY-MERGED / OFFICE-REBASED / CI-PENDING / WIN10-RUNTIME-PENDING。
