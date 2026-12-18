@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/tauri";
-import { AnnotationMode, getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFDocumentLoadingTask, type RenderTask } from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.js?url";
+// WebKitGTK 2.30 (UOS 20) lacks structuredClone, which PDF.js 3.x main build calls directly.
+// The legacy build ships the required polyfills and runs on the older JavaScriptCore.
+import { AnnotationMode, getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFDocumentLoadingTask, type RenderTask } from "pdfjs-dist/legacy/build/pdf";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.js?url";
 import { ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -134,17 +136,17 @@ export default function PdfPreviewModal({
     <div
       role="presentation"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(10,15,25,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}
+      style={{ position: "fixed", top: 0, right: 0, bottom: 0, left: 0, zIndex: 10000, background: "rgba(10,15,25,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}
     >
       <section role="dialog" aria-modal="true" aria-label="PDF 预览" style={{ width: "min(1100px, 100%)", height: "min(92vh, 900px)", display: "flex", flexDirection: "column", background: "var(--surface, #fff)", color: "var(--text, #111827)", border: "1px solid var(--border)", borderRadius: 14, overflow: "hidden", boxShadow: "0 24px 80px rgba(0,0,0,.35)" }}>
-        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
+        <header data-fg="12" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
           <div style={{ minWidth: 0 }}>
             <strong style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</strong>
             <small style={{ color: "var(--muted)" }}>本地只读预览 · PDF.js</small>
           </div>
           <button className="icon-button" aria-label="关闭预览" onClick={onClose}><X size={18} /></button>
         </header>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 8, padding: "9px 12px", borderBottom: "1px solid var(--border)" }}>
+        <div data-fg="8" style={{ display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 8, padding: "9px 12px", borderBottom: "1px solid var(--border)" }}>
           <button className="subtle-button" disabled={loading || pageNumber <= 1} onClick={() => setPageNumber((value) => Math.max(1, value - 1))}><ChevronLeft size={15} />上一页</button>
           <span style={{ fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{pageCount ? `${pageNumber} / ${pageCount} 页` : "—"}</span>
           <button className="subtle-button" disabled={loading || pageNumber >= pageCount} onClick={() => setPageNumber((value) => Math.min(pageCount, value + 1))}>下一页<ChevronRight size={15} /></button>

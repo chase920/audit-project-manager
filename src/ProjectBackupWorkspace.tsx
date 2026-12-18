@@ -57,14 +57,14 @@ export default function ProjectBackupWorkspace({ projectPath }: { projectPath: s
         <h2>项目备份与恢复</h2>
         <span>包含数据库、资料、历史版本、SQL 记录和附件</span>
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+      <div data-fg="12" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
         <button className="subtle-button" disabled={busy !== null} onClick={createBackup}>
           <HardDriveDownload size={15} />{busy === "backup" ? "正在备份…" : "创建完整备份"}
         </button>
         <button className="subtle-button" disabled={busy !== null} onClick={restoreBackup}>
           <ArchiveRestore size={15} />{busy === "restore" ? "正在校验并恢复…" : "校验备份并恢复"}
         </button>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--muted)", fontSize: 12 }}>
+        <span data-fg="6" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--muted)", fontSize: 12 }}>
           <ShieldCheck size={15} />SHA-256 文件校验 · 不覆盖现有项目
         </span>
       </div>
