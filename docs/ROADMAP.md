@@ -160,5 +160,5 @@
 - PR #37 merged into `feat/sqlite-project-foundation` as `2af81ea`. Its current head passed Windows TypeScript/Vite, Clippy, cargo check, the full Rust test suite, and Ubuntu Unix path/symlink regression tests. The installer job was skipped under the normal PR workflow condition; no Windows 10 device acceptance is claimed.
 
 - PR #38 merged into `feat/sqlite-project-foundation` as `ac7a54f`. Its latest-head run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests.
-- PR #39 merged into `feat/sqlite-project-foundation` as `59d7b43`. Its pre-integration latest-code run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests; the post-PR38 combined revalidation run was still in progress at merge time.
+- PR #39 merged into `feat/sqlite-project-foundation` as `59d7b43`. Its pre-integration latest-code run passed Windows TypeScript/Vite, Clippy, cargo check, full Rust tests, and Unix path/symlink tests; the post-PR38 combined revalidation run #576 subsequently passed all Windows frontend/Rust and Unix security checks.
 - Windows installer jobs were skipped in these PR validations by workflow design. The merges establish CI code quality, not Windows 10 physical-device acceptance or release packaging.
