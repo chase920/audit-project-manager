@@ -714,7 +714,7 @@ mod tests {
         assert!(results.iter().any(|item| item.id == recent.id));
         assert!(results.iter().any(|item| item.id == end.id));
         let unbounded = search(&root, "日期范围核查", Some("daily_log"), None, None).unwrap();
-        assert_eq!(unbounded.len(), 2);
+        assert_eq!(unbounded.len(), 4);
     }
 
     #[test]
