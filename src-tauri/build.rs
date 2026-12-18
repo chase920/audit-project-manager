@@ -20,6 +20,9 @@ fn main() {
     println!("cargo:rerun-if-changed=tauri.conf.json");
     println!("cargo:rerun-if-changed=icons/icon.ico");
     println!("cargo:rerun-if-changed=icons/icon.png");
+    for name in ["32x32.png", "128x128.png", "256x256.png", "512x512.png"] {
+        println!("cargo:rerun-if-changed=icons/{name}");
+    }
     tauri_build::build()
 }
 
