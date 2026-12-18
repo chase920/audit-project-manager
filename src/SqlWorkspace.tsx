@@ -4,6 +4,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { Archive, Clock3, Download, FilePlus2, History, Plus, RefreshCw, Save, Search, TerminalSquare, X } from "lucide-react";
 import SqlVersionDiff from "./SqlVersionDiff";
 import SqlCodeViewer from "./SqlCodeViewer";
+import "./sql-workspace.css";
 
 type Script={id:string;title:string;category:string|null;dialect:string|null;purpose:string;tags_json:string;current_version_id:string|null;version_number:number;sha256:string;updated_at:string};
 type Version={id:string;script_id:string;version_number:number;content:string;sha256:string;change_note:string|null;created_at:string};
