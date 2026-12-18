@@ -5,6 +5,7 @@ mod asset_versions;
 mod daily_logs;
 mod sql_scripts;
 mod sql_export;
+mod sql_archive;
 mod anomalies;
 mod sql_validation;
 mod deliverables;
@@ -27,7 +28,7 @@ pub fn run() {
             unlink_asset_from_log, save_sql_script, list_sql_scripts,
             list_sql_script_versions, record_sql_external_run, list_sql_run_records,
             add_sql_run_artifact, list_sql_run_artifacts, amend_sql_run,
-            list_sql_run_amendments, export_sql_bundle,
+            list_sql_run_amendments, export_sql_bundle, export_sql_archive,
             list_anomalies, save_anomaly, link_anomaly_evidence, list_anomaly_evidence, unlink_anomaly_evidence, validate_sql_structure,
             list_deliverables, list_deliverable_versions, save_deliverable, restore_deliverable_version,
             get_project_stats, search_project, check_project_integrity, list_recent_activity, export_project_summary, export_evidence_register, export_audit_task_register, list_evidence_entities, list_evidence_links, create_evidence_link, delete_evidence_link,
@@ -374,6 +375,14 @@ fn build_project_catalog(
 #[tauri::command]
 fn export_project_file_catalog(project_path: String, output_path: String) -> Result<usize, String> {
     project_catalog::export_catalog_csv(
+        std::path::Path::new(&project_path),
+        std::path::Path::new(&output_path),
+    )
+}
+
+#[tauri::command]
+fn export_sql_archive(project_path: String, output_path: String) -> Result<String, String> {
+    sql_archive::export_archive(
         std::path::Path::new(&project_path),
         std::path::Path::new(&output_path),
     )
