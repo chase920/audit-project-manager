@@ -14,6 +14,7 @@
 - [x] Open an existing project by validating and reading its local database
 - [x] Add UI actions for creating and opening projects
 - [ ] Verify create / open flows on Windows after CI passes
+- [x] Reject symlinked project roots, `.audit` metadata directories, and `project.db` files before opening an existing project (Unix regression tests added; Windows job verifies compilation and cross-platform tests)
 - [ ] Persist and restore the project registry independently of browser local storage
 
 ## Milestone 2 — Project storage foundation
