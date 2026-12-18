@@ -245,7 +245,7 @@ fn docx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
                 let accepted: String = decoded.chars().take(remaining).collect();
                 total_chars += accepted.chars().count();
                 current.push_str(&accepted);
-                if accepted.chars().count() < decoded.chars().count() || total_chars >= MAX_DOCX_TEXT_CHARS {
+                if accepted.chars().count() < decoded.chars().count() {
                     truncated = true;
                     break;
                 }
@@ -578,6 +578,20 @@ mod tests {
         let result = read_office_preview(&root, "long.docx").unwrap();
         assert!(result.truncated);
         assert_eq!(result.paragraphs.iter().map(|p| p.chars().count()).sum::<usize>(), MAX_DOCX_TEXT_CHARS);
+    }
+
+    #[test]
+    fn does_not_mark_docx_truncated_when_text_exactly_matches_limit() {
+        let text = "审".repeat(MAX_DOCX_TEXT_CHARS);
+        let xml = format!("<w:document><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>", text);
+        let bytes = archive(&[("word/document.xml", &xml)]);
+        let (_temp, root) = project_with_file("exact-limit.docx", &bytes);
+        let result = read_office_preview(&root, "exact-limit.docx").unwrap();
+        assert!(!result.truncated);
+        assert_eq!(
+            result.paragraphs.iter().map(|paragraph| paragraph.chars().count()).sum::<usize>(),
+            MAX_DOCX_TEXT_CHARS,
+        );
     }
 
     #[test]
