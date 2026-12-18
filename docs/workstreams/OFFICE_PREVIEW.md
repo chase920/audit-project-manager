@@ -23,5 +23,5 @@
 - XML is parsed with bounded local tag/entity extraction; external entities and DTD resolution are never performed.
 
 ## Validation
-- 22 Rust tests cover DOCX paragraphs/runs/table text, XML entity decoding, XLSX shared/inline strings, workbook relationships, unsafe paths, invalid ZIPs, missing parts, oversized XML, file-size limits, preview bounds, and symlink rejection.
+- 23 Rust tests cover DOCX paragraphs/runs/table text, XML entity decoding, XLSX shared/inline strings, workbook relationships, unsafe paths, invalid ZIPs, missing parts, oversized XML, file-size limits, preview bounds, exact text-limit boundary behavior, and symlink rejection.
 - Windows and Unix CI must pass before merge; Windows 10 runtime verification remains separate.
