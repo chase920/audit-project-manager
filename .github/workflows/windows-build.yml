@@ -2,91 +2,112 @@ name: Windows Release Build and Package
 
 on:
   pull_request:
-    branches:
-      - develop
-      - feat/sqlite-project-foundation
-      - feature/workspace-module-navigation
-      - feature/project-file-catalog-ui
+    branches: [develop, feat/sqlite-project-foundation]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
   push:
-    branches:
-      - feat/sqlite-project-foundation
-    tags:
-      - "v*"
+    branches: [feat/sqlite-project-foundation, 'release/**']
+    tags: ["v*"]
 
 permissions:
   contents: read
+
+concurrency:
+  group: windows-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     name: Frontend and Rust verification
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-      - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: windows-verify
+      - name: Install frontend dependencies from committed lockfile
+        run: npm ci --no-audit --no-fund
       - name: Build frontend
         run: npm run build
       - name: Run Rust Clippy hygiene checks
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
+        run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::dbg_macro -D clippy::todo
       - name: Check Rust application
-        run: cargo check --manifest-path src-tauri/Cargo.toml
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - name: Run Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Print toolchain diagnostics on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+          cargo clippy --version
 
   verify-unix-security:
     name: Unix path and symlink regression tests
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
       - name: Install Tauri Linux build prerequisites
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev patchelf
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-      - name: Cache Rust dependencies and build outputs
-        uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
           shared-key: ubuntu-security
       - name: Run Rust tests including Unix symlink cases
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
   build-windows:
     name: Build Windows installers
     needs: [verify, verify-unix-security]
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/'))
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-      - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: windows-build
+      - name: Install frontend dependencies from committed lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Verify locked Rust dependency graph
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
       - name: Build Windows installers
         run: npm run tauri -- build
-      - name: Upload Windows installers
+      - name: Test Windows artifact verifier with valid and corrupt fixtures
+        shell: pwsh
+        run: ./scripts/test-windows-artifact-verifier.ps1
+      - name: Verify installer outputs and generate SHA-256 manifest
+        shell: pwsh
+        run: ./scripts/verify-windows-artifacts.ps1 -ManifestPath windows-artifact-manifest.json
+      - name: Upload Windows installers and manifest
         uses: actions/upload-artifact@v4
         with:
           name: audit-project-manager-windows-${{ github.sha }}
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
+            windows-artifact-manifest.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
