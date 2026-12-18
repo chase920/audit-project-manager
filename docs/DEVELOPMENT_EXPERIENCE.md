@@ -529,3 +529,13 @@ npm run tauri -- build
 - 验证状态：PR #1 分支提交 e4e06204eb90c218209a3fe960efa819a1f130e7；对应 Actions run 50212217428 在记录时仍运行中。只有 Unix 与 Windows 对应 job 都通过后，才将此经验标为自动化验证通过。
 - 残余风险：路径元数据检查与后续打开之间仍存在文件系统竞态窗口；本次防护不能被描述为抵御所有 TOCTOU 攻击。若未来威胁模型要求强对抗，应评估平台原生 handle-relative open/no-follow 能力。
 
+
+
+## 17. 2026-12-18 原子导出文件的 no-clobber 提交
+
+- 风险：先检查 target.exists() 再调用 rename(temp, target) 存在 TOCTOU 窗口。在 Unix 上，rename 可能替换检查后被其他进程创建的目标文件，造成用户文件丢失。
+- 改进：临时文件必须与目标位于同一目录/文件系统；写完后 flush/sync；使用 hard_link(temp, target) 作为原子 no-clobber 发布操作，目标已存在时创建链接失败；成功后删除临时目录项。
+- 适用：普通文件导出、ZIP 归档等不应覆盖既有目标的场景。
+- 注意：硬链接需要目标文件系统支持；应在 Windows NTFS 与目标 Linux 文件系统上做实际 CI/设备验证。若目标文件系统不支持，应明确失败并提供安全替代方案，不能静默退化成可能覆盖目标的 rename。
+- 本项目应用：PR #7 的 SQL 汇总 .sql 与完整 .zip 导出路径已采用该模式，等待 CI 验证。
+- 额外边界：数据库读取接口应尽可能使用 SQLite read-only flag；并对 .audit 元数据目录和 project.db 做 symlink_metadata 检查，避免普通 is_file() 跟随符号链接。
