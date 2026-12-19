@@ -208,8 +208,7 @@ impl Default for ProfileRecord {
     }
 }
 
-pub fn load_profile(app: &AppHandle) -> Result<ProfileRecord, String> {
-    let connection = open_registry(app)?;
+fn load_profile_from(connection: &Connection) -> Result<ProfileRecord, String> {
     let row = connection
         .query_row(
             "SELECT name, employee_no, next_fact_number
@@ -228,7 +227,10 @@ pub fn load_profile(app: &AppHandle) -> Result<ProfileRecord, String> {
     Ok(row.unwrap_or_default())
 }
 
-pub fn save_profile(app: &AppHandle, profile: &ProfileRecord) -> Result<ProfileRecord, String> {
+fn save_profile_to(
+    connection: &Connection,
+    profile: &ProfileRecord,
+) -> Result<ProfileRecord, String> {
     let name = profile.name.trim();
     let employee_no = profile.employee_no.trim();
     if name.chars().count() > 100 || employee_no.chars().count() > 64 {
@@ -238,7 +240,6 @@ pub fn save_profile(app: &AppHandle, profile: &ProfileRecord) -> Result<ProfileR
         return Err("事实确认书编号必须大于 0。".into());
     }
 
-    let connection = open_registry(app)?;
     connection
         .execute(
             "INSERT INTO user_profile (id, name, employee_no, next_fact_number, updated_at)
@@ -259,11 +260,20 @@ pub fn save_profile(app: &AppHandle, profile: &ProfileRecord) -> Result<ProfileR
     })
 }
 
-pub fn load_project_checklist(
-    app: &AppHandle,
+pub fn load_profile(app: &AppHandle) -> Result<ProfileRecord, String> {
+    let connection = open_registry(app)?;
+    load_profile_from(&connection)
+}
+
+pub fn save_profile(app: &AppHandle, profile: &ProfileRecord) -> Result<ProfileRecord, String> {
+    let connection = open_registry(app)?;
+    save_profile_to(&connection, profile)
+}
+
+fn load_project_checklist_from(
+    connection: &Connection,
     project_id: &str,
 ) -> Result<HashMap<String, bool>, String> {
-    let connection = open_registry(app)?;
     let json = connection
         .query_row(
             "SELECT checklist_json FROM project_checklists WHERE project_id = ?1",
@@ -279,8 +289,8 @@ pub fn load_project_checklist(
     }
 }
 
-pub fn save_project_checklist(
-    app: &AppHandle,
+fn save_project_checklist_to(
+    connection: &Connection,
     project_id: &str,
     checklist: &HashMap<String, bool>,
 ) -> Result<HashMap<String, bool>, String> {
@@ -300,7 +310,6 @@ pub fn save_project_checklist(
         return Err("阶段任务标识格式无效。".into());
     }
 
-    let connection = open_registry(app)?;
     let json = serde_json::to_string(checklist)
         .map_err(|error| format!("序列化阶段任务失败：{error}"))?;
     let changed = connection
@@ -317,4 +326,197 @@ pub fn save_project_checklist(
         return Err("项目阶段任务未能保存。".into());
     }
     Ok(checklist.clone())
+}
+
+pub fn load_project_checklist(
+    app: &AppHandle,
+    project_id: &str,
+) -> Result<HashMap<String, bool>, String> {
+    let connection = open_registry(app)?;
+    load_project_checklist_from(&connection, project_id)
+}
+
+pub fn save_project_checklist(
+    app: &AppHandle,
+    project_id: &str,
+    checklist: &HashMap<String, bool>,
+) -> Result<HashMap<String, bool>, String> {
+    let connection = open_registry(app)?;
+    save_project_checklist_to(&connection, project_id, checklist)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TEST_ID: AtomicU64 = AtomicU64::new(1);
+
+    fn temporary_database() -> PathBuf {
+        let directory = std::env::temp_dir().join(format!(
+            "apm-registry-test-{}-{}",
+            std::process::id(),
+            NEXT_TEST_ID.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        directory.join("registry.sqlite")
+    }
+
+    #[test]
+    fn registry_migrates_to_latest_schema_and_is_idempotent() {
+        let path = temporary_database();
+        let connection = open_registry_path(&path).unwrap();
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, REGISTRY_SCHEMA_VERSION);
+        drop(connection);
+
+        let connection = open_registry_path(&path).unwrap();
+        let table_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type = 'table'
+                 AND name IN ('projects', 'user_profile', 'project_checklists')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(table_count, 3);
+        drop(connection);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn registry_v1_upgrade_preserves_registered_projects() {
+        let path = temporary_database();
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE projects (
+                    project_id TEXT PRIMARY KEY NOT NULL,
+                    project_path TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    audit_period TEXT,
+                    dialect TEXT NOT NULL,
+                    tags_json TEXT NOT NULL DEFAULT '[]',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    last_opened_at TEXT NOT NULL
+                );
+                INSERT INTO projects VALUES
+                    ('legacy', 'C:/audit/legacy', '旧项目', NULL, 'MySQL', '[]',
+                     'created', 'updated', 'opened');
+                PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = open_registry_path(&path).unwrap();
+        let name: String = connection
+            .query_row(
+                "SELECT name FROM projects WHERE project_id = 'legacy'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(name, "旧项目");
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 2);
+
+        drop(connection);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn registry_rejects_newer_schema_version() {
+        let path = temporary_database();
+        let connection = Connection::open(&path).unwrap();
+        connection.pragma_update(None, "user_version", 999).unwrap();
+        drop(connection);
+
+        let error = open_registry_path(&path).unwrap_err();
+        assert!(error.contains("高于当前应用支持版本"));
+
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn auditor_profile_round_trips_and_rejects_invalid_values() {
+        let path = temporary_database();
+        let connection = open_registry_path(&path).unwrap();
+        assert_eq!(load_profile_from(&connection).unwrap(), ProfileRecord::default());
+
+        let profile = ProfileRecord {
+            name: "审计员".into(),
+            employee_no: "A-100".into(),
+            next_fact_number: 12,
+        };
+        assert_eq!(save_profile_to(&connection, &profile).unwrap(), profile);
+        assert_eq!(load_profile_from(&connection).unwrap(), profile);
+
+        let invalid = ProfileRecord {
+            name: "姓名".repeat(51),
+            employee_no: String::new(),
+            next_fact_number: 1,
+        };
+        assert!(save_profile_to(&connection, &invalid).is_err());
+        let invalid_number = ProfileRecord {
+            next_fact_number: 0,
+            ..profile
+        };
+        assert!(save_profile_to(&connection, &invalid_number).is_err());
+
+        drop(connection);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn project_checklist_round_trips_and_enforces_project_reference() {
+        let path = temporary_database();
+        let connection = open_registry_path(&path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO projects
+                 (project_id, project_path, name, dialect, created_at, updated_at, last_opened_at)
+                 VALUES ('p-1', 'C:/audit/p-1', '项目一', 'MySQL', 'now', 'now', 'now')",
+                [],
+            )
+            .unwrap();
+
+        let checklist = HashMap::from([
+            ("init".to_string(), true),
+            ("collect".to_string(), false),
+        ]);
+        assert_eq!(
+            save_project_checklist_to(&connection, "p-1", &checklist).unwrap(),
+            checklist
+        );
+        assert_eq!(
+            load_project_checklist_from(&connection, "p-1").unwrap(),
+            checklist
+        );
+        assert!(save_project_checklist_to(
+            &connection,
+            "missing-project",
+            &checklist
+        )
+        .is_err());
+        assert!(save_project_checklist_to(
+            &connection,
+            "p-1",
+            &HashMap::from([("Invalid KEY".to_string(), true)])
+        )
+        .is_err());
+
+        drop(connection);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
 }
