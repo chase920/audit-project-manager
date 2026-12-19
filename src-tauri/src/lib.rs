@@ -75,7 +75,6 @@ fn set_active_project(
     app_registry::set_active_project(&app, project_id.as_deref())
 }
 
-
 #[tauri::command]
 fn import_asset(
     project_path: String,
