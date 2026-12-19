@@ -434,3 +434,13 @@
 - 候选版功能边界：项目资料与驾驶舱仍是 localStorage 数据模型；文件夹选择仅保存路径，不等于真实目录扫描/导入；驾驶舱为手工勾选；未完成 Windows 10 实机安装、升级、启动验收。
 - 待验证：本次发布准备提交触发的新 Actions run，尤其 Windows 安装包构建、产物非空检查、artifact 上传。只有这些步骤通过后才能提供本轮安装包；Windows 10 实机验收前仍标记 RC，不标记稳定正式版。
 - 状态：FEATURE-CI-PASS / RELEASE-DOC-DONE / PACKAGE-VERIFY-PENDING / WIN10-DEVICE-PENDING。
+
+
+### 7.23 / 2026-12-19：SQLite 项目存储首轮与 MSI 版本兼容修复
+- 基线：`e92a91b895280b70f30bef6bfa40d963b028c0b9`；代码提交：`ed9d222`，安全修正：`d96e1dd`。
+- Actions run `50500416931` 的前端/Rust 质量门禁全通过；NSIS 成功，MSI 因 Tauri/WiX 不接受 `rc` 字母预发布标识失败。
+- 版本统一切换为数字预发布标识 `0.2.0-2`。
+- 引入 rusqlite bundled、serde 与 Tauri IPC；新增项目主表、SQLite user_version 初始 schema、标准目录和项目初始化/打开命令。
+- 新建项目须先完成数据库初始化；打开项目从数据库读取，普通文件夹不会被自动伪装为项目。
+- 新增 Rust 测试覆盖 schema/目录初始化、重复项目拒绝覆盖、非法名称和未初始化文件夹。
+- 新提交 Actions 尚待验证；Windows 10 实机安装仍未执行。

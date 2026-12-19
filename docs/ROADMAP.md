@@ -1,62 +1,63 @@
 # Development Roadmap
 
-## Milestone 0 — Repository and engineering foundation
-- [x] Create private repository
-- [x] Establish develop branch
-- [x] Define product principles and architecture
-- [x] Add workspace scaffold and release workflow
-- [ ] Add contribution guidance
+> 勾选表示已有可核验实现；平台验收另行记录，UI 原型不计作完整业务模块。
+
+## Milestone 0 — Engineering foundation
+- [x] Repository, product scope, architecture and development documentation
+- [x] React/TypeScript/Vite and Tauri 2 scaffold
+- [x] Windows CI frontend and Rust quality gates
+- [ ] Contribution guidance
 
 ## Milestone 1 — Windows desktop shell
-- [x] Tauri 2 + React + TypeScript scaffold
-- [x] Apple-inspired responsive workspace shell (initial shell)
-- [x] Light / dark / graphite themes
-- [ ] Project create, open, switch (real filesystem-backed implementation)
+- [x] Responsive workspace shell and themes
+- [x] Project cockpit, profile and Word fact confirmation export
+- [x] Project create/open via Tauri IPC and SQLite project metadata (initial slice)
+- [ ] Project list reconciliation and all project metadata persisted in SQLite
+- [ ] Windows 10 clean install, upgrade, launch and uninstall acceptance
 
 ## Milestone 2 — Project storage foundation
-- [ ] SQLite schema and migrations
-- [ ] Project folder initialization
-- [ ] Asset import and signature detection
+- [x] Initial SQLite project table and schema version marker
+- [x] Standard project folder initialization
+- [x] Reject symlink/non-directory managed paths and database files
+- [ ] Versioned migration framework and failure recovery
+- [ ] Asset import and file signature detection
 - [ ] Public / Specialized material categories
-- [ ] Safe file path handling
-- [ ] Content-addressed version snapshot service
+- [ ] Complete path containment, file size and archive safety controls
+- [ ] SHA-256 content-addressed snapshots and restore
+- [ ] Backup / restore
 
 ## Milestone 3 — Knowledge and SQL workflow
-- [ ] Markdown editor
-- [ ] Wikilinks and backlinks
-- [ ] Daily logs
-- [ ] SQL script library: storage, organization, comments, dialect metadata, syntax highlighting and optional static validation only
-- [ ] Immutable SQL script versions and text diff
+- [ ] Markdown editor, daily logs, wikilinks and backlinks
+- [ ] SQL script storage, organization, comments, dialect, highlighting and offline static validation
+- [ ] Immutable SQL versions and text diff
 - [ ] Manual SQL run records linked to exact script versions
-- [ ] Import and preserve original SQL result attachments
-- [ ] SQL run history search, filters, and project/topic/date summaries
-- [ ] One-click local ZIP export: scripts, versions, run CSV, JSON manifest, and original result files
-- [ ] Confirm no database connectivity, SQL execution, credential storage, or browser automation is introduced
+- [ ] Import original result attachments byte-for-byte
+- [ ] Run history search, filters and summaries
+- [ ] One-click local ZIP export with CSV, JSON manifest and original attachments
+- [ ] Enforce no database connectivity, SQL execution, credential storage or browser automation
 
 ## Milestone 4 — Audit evidence workflow
 - [ ] Anomaly register and categories
 - [ ] Deliverables and tags
 - [ ] Typed evidence relationships
-- [ ] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
+- [ ] Link SQL runs/results to logs, anomalies and deliverables
 - [ ] File map visualization
 - [ ] Search and indexing
 
-## Milestone 5 — Windows feature completion and release readiness
+## Milestone 5 — Windows release readiness
 - [ ] PDF / DOCX / XLSX preview
-- [ ] OFD and 7z compatibility evaluation on Windows
-- [ ] Backup / restore including SQL run history and attachments
-- [ ] Complete all planned core modules and freeze feature scope
-- [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
-- [x] Add and validate the required Windows icon resource in CI (runtime build verification pending)
-- [ ] Resolve remaining Rust/Windows CI blockers, including the crate-name mismatch
-- [ ] Build Windows installer(s), verify artifacts, and test clean install/upgrade/launch
+- [ ] OFD and 7z compatibility evaluation
+- [ ] Integrated regression, malformed-file and large-project tests
+- [ ] Freeze core scope and complete release checklist
+- [x] Windows icon resource and CI preflight
+- [ ] NSIS/MSI artifacts, SHA-256, clean install/upgrade/launch
 - [ ] Windows release candidate and stable release
 
 ## Later platform phase — UOS
-- [ ] Evaluate UOS toolchain and dependencies after Windows stability
-- [ ] UOS build and compatibility validation
+- [ ] Evaluate UOS toolchain after Windows stability
+- [ ] UOS build and target-device compatibility validation
 
-## Build and test cadence
-- During feature development, prioritize implementation and focused module-level checks; do not package installers for every incremental change.
-- Run the full Windows packaging, integrated regression, installation, upgrade, and launch validation after all planned core modules are implemented and the feature scope is frozen.
-- The Windows release workflow is manual (workflow_dispatch) or release-tag driven; ordinary pushes to develop do not create installer artifacts.
+## Build cadence
+- PRs run frontend and Rust quality gates.
+- Package candidates are built only after quality gates pass.
+- Stable release requires Windows 10 device acceptance; CI alone is insufficient.
