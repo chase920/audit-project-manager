@@ -14,6 +14,7 @@ export function fromRegistryRecord(record, cachedProject) {
     tags: Array.isArray(record.tags) ? [...record.tags] : [],
     nextFactNumber: cachedProject?.nextFactNumber,
     checklist: record.checklist && typeof record.checklist === "object"
+      && Object.keys(record.checklist).length > 0
       ? { ...record.checklist }
       : cachedProject?.checklist,
   };
