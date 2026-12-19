@@ -462,15 +462,9 @@ mod tests {
     #[test]
     fn rejects_invalid_name_and_uninitialized_project() {
         let path = temp();
-        assert!(initialize_project(
-            &path.to_string_lossy(),
-            "p",
-            " ",
-            None,
-            "标准 SQL",
-            &[],
-        )
-        .is_err());
+        assert!(
+            initialize_project(&path.to_string_lossy(), "p", " ", None, "标准 SQL", &[],).is_err()
+        );
         assert!(open_project(&path.to_string_lossy())
             .unwrap_err()
             .contains("尚未初始化"));
@@ -563,7 +557,10 @@ mod tests {
         }
     }
     fn assert_rejected(connection: &Connection, sql: &str) {
-        assert!(connection.execute(sql, []).is_err(), "SQL should be rejected: {sql}");
+        assert!(
+            connection.execute(sql, []).is_err(),
+            "SQL should be rejected: {sql}"
+        );
     }
 
     fn execute_valid(connection: &Connection, sql: &str) {
@@ -573,7 +570,9 @@ mod tests {
     fn migrated_connection() -> (PathBuf, Connection) {
         let directory = temp();
         let mut connection = Connection::open(directory.join("test.sqlite")).unwrap();
-        connection.pragma_update(None, "foreign_keys", "ON").unwrap();
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .unwrap();
         migrate(&mut connection).unwrap();
         (directory, connection)
     }
@@ -836,5 +835,4 @@ mod tests {
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
-
 }
