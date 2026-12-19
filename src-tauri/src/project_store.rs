@@ -542,7 +542,7 @@ mod tests {
             "INSERT INTO asset_versions
              (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
              VALUES ('v1', 'missing-asset', 1, 'versions/v1', 10, ?1, 'now')",
-            [ "a".repeat(64) ],
+            rusqlite::params!["a".repeat(64)],
         );
         assert!(error.is_err());
 
