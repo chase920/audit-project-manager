@@ -1,9 +1,10 @@
 use crate::project_store::ProjectRecord;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Manager};
 
-const REGISTRY_SCHEMA_VERSION: i64 = 1;
+const REGISTRY_SCHEMA_VERSION: i64 = 2;
 
 fn registry_path(app: &AppHandle) -> Result<PathBuf, String> {
     let directory = app
@@ -32,7 +33,7 @@ fn open_registry(app: &AppHandle) -> Result<Connection, String> {
         .busy_timeout(Duration::from_secs(5))
         .map_err(|error| format!("设置注册表并发等待时间失败：{error}"))?;
 
-    let version: i64 = connection
+    let mut version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|error| format!("读取注册表版本失败：{error}"))?;
     if version > REGISTRY_SCHEMA_VERSION {
@@ -40,7 +41,7 @@ fn open_registry(app: &AppHandle) -> Result<Connection, String> {
             "项目注册表版本 {version} 高于当前应用支持版本 {REGISTRY_SCHEMA_VERSION}。"
         ));
     }
-    if version == 0 {
+    if version < 1 {
         let transaction = connection
             .transaction()
             .map_err(|error| format!("启动项目注册表初始化事务失败：{error}"))?;
@@ -62,11 +63,34 @@ fn open_registry(app: &AppHandle) -> Result<Connection, String> {
             )
             .map_err(|error| format!("初始化项目注册表失败：{error}"))?;
         transaction
-            .pragma_update(None, "user_version", REGISTRY_SCHEMA_VERSION)
+            .pragma_update(None, "user_version", 1)
             .map_err(|error| format!("更新项目注册表版本失败：{error}"))?;
         transaction
             .commit()
             .map_err(|error| format!("提交项目注册表初始化失败：{error}"))?;
+        version = 1;
+    }
+    if version < 2 {
+        let transaction = connection
+            .transaction()
+            .map_err(|error| format!("启动个人资料迁移事务失败：{error}"))?;
+        transaction
+            .execute_batch(
+                "CREATE TABLE user_profile (
+                    id INTEGER PRIMARY KEY CHECK(id = 1),
+                    name TEXT NOT NULL DEFAULT '',
+                    employee_no TEXT NOT NULL DEFAULT '',
+                    next_fact_number INTEGER NOT NULL DEFAULT 1 CHECK(next_fact_number > 0),
+                    updated_at TEXT NOT NULL
+                );",
+            )
+            .map_err(|error| format!("创建个人资料表失败：{error}"))?;
+        transaction
+            .pragma_update(None, "user_version", 2)
+            .map_err(|error| format!("更新个人资料 schema 版本失败：{error}"))?;
+        transaction
+            .commit()
+            .map_err(|error| format!("提交个人资料迁移失败：{error}"))?;
     }
     Ok(connection)
 }
@@ -146,4 +170,73 @@ pub fn list_projects(app: &AppHandle) -> Result<Vec<ProjectRecord>, String> {
         })
     })
     .collect()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRecord {
+    pub name: String,
+    pub employee_no: String,
+    pub next_fact_number: u32,
+}
+
+impl Default for ProfileRecord {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            employee_no: String::new(),
+            next_fact_number: 1,
+        }
+    }
+}
+
+pub fn load_profile(app: &AppHandle) -> Result<ProfileRecord, String> {
+    let connection = open_registry(app)?;
+    let row = connection
+        .query_row(
+            "SELECT name, employee_no, next_fact_number
+             FROM user_profile WHERE id = 1",
+            [],
+            |row| {
+                Ok(ProfileRecord {
+                    name: row.get(0)?,
+                    employee_no: row.get(1)?,
+                    next_fact_number: row.get(2)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|error| format!("读取个人资料失败：{error}"))?;
+    Ok(row.unwrap_or_default())
+}
+
+pub fn save_profile(app: &AppHandle, profile: &ProfileRecord) -> Result<ProfileRecord, String> {
+    let name = profile.name.trim();
+    let employee_no = profile.employee_no.trim();
+    if name.chars().count() > 100 || employee_no.chars().count() > 64 {
+        return Err("审计员姓名或员工号长度超出限制。".into());
+    }
+    if profile.next_fact_number == 0 {
+        return Err("事实确认书编号必须大于 0。".into());
+    }
+
+    let connection = open_registry(app)?;
+    connection
+        .execute(
+            "INSERT INTO user_profile (id, name, employee_no, next_fact_number, updated_at)
+             VALUES (1, ?1, ?2, ?3, strftime('%s', 'now'))
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                employee_no = excluded.employee_no,
+                next_fact_number = excluded.next_fact_number,
+                updated_at = excluded.updated_at",
+            params![name, employee_no, profile.next_fact_number],
+        )
+        .map_err(|error| format!("保存个人资料失败：{error}"))?;
+
+    Ok(ProfileRecord {
+        name: name.to_string(),
+        employee_no: employee_no.to_string(),
+        next_fact_number: profile.next_fact_number,
+    })
 }
