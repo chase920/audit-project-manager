@@ -43,6 +43,25 @@ export default function App() {
     try { const selected = await open({ directory: true, multiple: false, title: "打开审计项目文件夹" }); if (typeof selected !== "string") return; const existing = projects.find(p => (p as Project & {folderPath?:string}).folderPath?.toLowerCase() === selected.toLowerCase()); if (existing) { setActiveId(existing.id); return; } const name = selected.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "未命名项目"; const project = { id: crypto.randomUUID(), name, updated: new Date().toLocaleDateString("zh-CN"), folderPath: selected }; setProjects(items => [project, ...items]); setActiveId(project.id); }
     catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
+  async function exportFactConfirmation() {
+    if (!active) return;
+    if (!profile.name.trim() || !profile.employeeNo.trim()) {
+      setNotice("请先在个人资料中填写审计员姓名和员工号。");
+      setProfileDraft(profile);
+      setShowProfile(true);
+      return;
+    }
+    const number = active.nextFactNumber || 1;
+    const code = "WE-" + profile.employeeNo.trim() + "-" + String(number).padStart(4, "0");
+    try {
+      await downloadFactConfirmation(active, profile, code);
+      setProjects(items => items.map(p => p.id === active.id ? { ...p, nextFactNumber: number + 1 } : p));
+      setNotice("已导出事实确认书：" + code);
+    } catch (error) {
+      setNotice("事实确认书导出失败：" + String(error));
+    }
+  }
+
   function createProject(event: React.FormEvent) {
     event.preventDefault();
     const name = projectName.trim();
@@ -67,7 +86,7 @@ export default function App() {
       <div className="content">
         {notice && <div className="notice-banner" role="status">{notice}<button onClick={() => setNotice("")}>关闭</button></div>}
         <div className="welcome-row"><div><div className="eyebrow">AUDIT PROJECTS · 个人工作台</div><h1>{active ? active.name : "让审计工作，有序可循。"}</h1><p>{active ? "项目工作空间已选中。后续将在这里组织资料、检查记录与证据链。" : "集中管理项目资料、检查过程与审计证据，建立清晰、可追溯的工作脉络。"}</p></div><button className="primary-button" onClick={() => setShowCreate(true)}><Plus size={17} />新建项目</button></div>
-        {active ? <section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间 · {active.updated}</p><p className="project-path">{active.folderPath || "尚未关联本地文件夹"}{active.auditPeriod ? " · 审计期间：" + active.auditPeriod : ""}</p></div><button className="subtle-button" onClick={() => { if (!profile.employeeNo.trim()) { setNotice("请先在个人资料中填写员工号。"); setProfileDraft(profile); setShowProfile(true); return; } const number = active.nextFactNumber || 1; const code = "WE-" + profile.employeeNo.trim() + "-" + String(number).padStart(4, "0"); setProjects(items => items.map(p => p.id === active.id ? { ...p, nextFactNumber: number + 1 } : p)); setNotice("已分配事实确认书编号：" + code); }}>生成事实确认书编号</button><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section> : <>
+        {active ? <section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间 · {active.updated}</p><p className="project-path">{active.folderPath || "尚未关联本地文件夹"}{active.auditPeriod ? " · 审计期间：" + active.auditPeriod : ""}</p></div><button className="subtle-button" onClick={exportFactConfirmation}>导出事实确认书（Word）</button><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>已创建的审计项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>资料文件</span><strong>—</strong><small>等待接入资料管理</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待跟进疑点</span><strong>—</strong><small>等待接入异常数据管理</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>检查日志</span><strong>—</strong><small>等待接入每日检查记录</small></article></div>
           <div className="section-heading recent-heading"><h2>最近项目</h2><button className="text-button" onClick={() => setShowCreate(true)}>创建第一个项目 <ArrowDownToLine size={14} /></button></div>
