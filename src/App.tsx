@@ -6,7 +6,7 @@ import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredV
 import { loadCustomFont, saveCustomFont } from "./lib/fontStorage.js";
 import { downloadFactConfirmation } from "./lib/factConfirmation.js";
 import { getProjectProgress, getProjectStage, PROJECT_TASKS } from "./lib/projectCockpit.js";
-import { mergeRegistryProjects } from "./lib/projectRegistry.js";
+import { mergeRegistryProjects, resolveActiveProjectId } from "./lib/projectRegistry.js";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
@@ -71,13 +71,7 @@ export default function App() {
         });
         setProjects(merged);
         setRegisteredProjectIds(records.map(record => record.id));
-        setActiveId(current =>
-          persistedActiveId && merged.some(project => project.id === persistedActiveId)
-            ? persistedActiveId
-            : current && merged.some(project => project.id === current)
-              ? current
-              : records[0]?.id || merged[0]?.id || null,
-        );
+        setActiveId(resolveActiveProjectId(persistedActiveId, activeId, records, merged));
         setRegistryLoaded(true);
       })
       .catch(error => {
