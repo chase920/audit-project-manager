@@ -831,7 +831,8 @@ mod tests {
     #[test]
     fn upgrades_existing_v1_project_without_losing_metadata() {
         let directory = temp();
-        let database_path = directory.join("project.db");
+        fs::create_dir(directory.join(".audit")).unwrap();
+        let database_path = directory.join(".audit").join("project.db");
         let connection = Connection::open(&database_path).unwrap();
         connection
             .execute_batch(
