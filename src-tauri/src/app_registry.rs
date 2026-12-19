@@ -1,7 +1,7 @@
 use crate::project_store::ProjectRecord;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, fs, path::PathBuf, time::Duration};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}, time::Duration};
 use tauri::{AppHandle, Manager};
 
 const REGISTRY_SCHEMA_VERSION: i64 = 2;
@@ -27,6 +27,10 @@ fn registry_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn open_registry(app: &AppHandle) -> Result<Connection, String> {
     let path = registry_path(app)?;
+    open_registry_path(&path)
+}
+
+fn open_registry_path(path: &Path) -> Result<Connection, String> {
     let mut connection =
         Connection::open(path).map_err(|error| format!("打开项目注册表失败：{error}"))?;
     connection
