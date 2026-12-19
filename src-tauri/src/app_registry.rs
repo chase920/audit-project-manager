@@ -32,6 +32,9 @@ fn open_registry(app: &AppHandle) -> Result<Connection, String> {
     connection
         .busy_timeout(Duration::from_secs(5))
         .map_err(|error| format!("设置注册表并发等待时间失败：{error}"))?;
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(|error| format!("启用项目注册表外键约束失败：{error}"))?;
 
     let mut version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
