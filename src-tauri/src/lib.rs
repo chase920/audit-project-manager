@@ -16,14 +16,7 @@ fn initialize_project(
     dialect: String,
     tags: Vec<String>,
 ) -> Result<ProjectRecord, String> {
-    let mut project = project_store::initialize_project(
-        &path,
-        &id,
-        &name,
-        audit_period.as_deref(),
-        &dialect,
-        &tags,
-    )?;
+    let mut project = project_store::initialize_project(&path, &id, &name, audit_period.as_deref(), &dialect, &tags)?;
     app_registry::register_project(&app, &project)?;
     project.checklist = app_registry::load_project_checklist(&app, &project.id)?;
     Ok(project)
