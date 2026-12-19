@@ -19,6 +19,7 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>(() => loadProjects(getStorage()));
   const [activeId, setActiveId] = useState<string | null>(() => loadActiveProjectId(getStorage(), projects));
   const [registryLoaded, setRegistryLoaded] = useState(false);
+  const [registeredProjectIds, setRegisteredProjectIds] = useState<string[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [folderPath, setFolderPath] = useState("");
@@ -69,6 +70,7 @@ export default function App() {
           }
         });
         setProjects(merged);
+        setRegisteredProjectIds(records.map(record => record.id));
         setActiveId(current =>
           persistedActiveId && merged.some(project => project.id === persistedActiveId)
             ? persistedActiveId
@@ -86,9 +88,10 @@ export default function App() {
 
   useEffect(() => {
     if (!registryLoaded) return;
+    if (activeId && !registeredProjectIds.includes(activeId)) return;
     invoke("set_active_project", { projectId: activeId })
       .catch(error => setNotice("保存当前项目选择失败：" + String(error)));
-  }, [activeId, registryLoaded]);
+  }, [activeId, registryLoaded, registeredProjectIds]);
 
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
@@ -124,6 +127,8 @@ export default function App() {
       const record = await invoke<ProjectRecord>("open_project", { path: selected });
       const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist };
       setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
+      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
