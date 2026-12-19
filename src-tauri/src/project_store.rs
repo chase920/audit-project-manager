@@ -25,7 +25,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     ),
     (
         2,
-        "CREATE TABLE audit_stage_tasks (
+        "CREATE UNIQUE INDEX idx_project_singleton ON project((1));\n        CREATE TABLE audit_stage_tasks (
             id TEXT PRIMARY KEY NOT NULL,
             stage_key TEXT NOT NULL UNIQUE,
             title TEXT NOT NULL,
@@ -74,19 +74,22 @@ const MIGRATIONS: &[(i64, &str)] = &[
             content_sha256 TEXT NOT NULL CHECK(length(content_sha256) = 64),
             change_note TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL,
-            UNIQUE(script_id, version_no)
+            UNIQUE(script_id, version_no),
+            UNIQUE(script_id, id)
         );
         CREATE INDEX idx_sql_versions_script ON sql_script_versions(script_id, version_no);
         CREATE TABLE sql_run_records (
             id TEXT PRIMARY KEY NOT NULL,
             script_id TEXT NOT NULL REFERENCES sql_scripts(id) ON DELETE RESTRICT,
-            script_version_id TEXT NOT NULL REFERENCES sql_script_versions(id) ON DELETE RESTRICT,
+            script_version_id TEXT NOT NULL,
             run_at TEXT NOT NULL,
             executor TEXT NOT NULL DEFAULT '',
             environment TEXT NOT NULL DEFAULT '',
             outcome TEXT NOT NULL,
             summary TEXT NOT NULL DEFAULT '',
-            note TEXT NOT NULL DEFAULT ''
+            note TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY(script_id, script_version_id)
+                REFERENCES sql_script_versions(script_id, id) ON DELETE RESTRICT
         );
         CREATE INDEX idx_sql_runs_version ON sql_run_records(script_version_id, run_at);
         CREATE TABLE audit_logs (
@@ -731,6 +734,27 @@ mod tests {
              VALUES ('run-1', 'script-1', 'script-v1', 'now', 'manual-success')",
             [],
         ).unwrap();
+
+        // A project database must contain exactly one project root record.
+        assert!(connection.execute(
+            "INSERT INTO project
+             (id, name, dialect, tags_json, created_at, updated_at)
+             VALUES ('second-project', '第二项目', 'MySQL', '[]', 'now', 'now')",
+            [],
+        ).is_err());
+
+        // A run cannot pair a script identity with another script's version.
+        connection.execute(
+            "INSERT INTO sql_scripts (id, title, dialect, created_at, updated_at)
+             VALUES ('script-2', '另一份脚本', 'MySQL', 'now', 'now')",
+            [],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO sql_run_records
+             (id, script_id, script_version_id, run_at, outcome)
+             VALUES ('mismatched-run', 'script-2', 'script-v1', 'now', 'success')",
+            [],
+        ).is_err());
 
         // Stage, anomaly, evidence, template and backup constraints.
         assert!(connection.execute(
