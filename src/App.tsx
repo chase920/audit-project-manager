@@ -11,7 +11,7 @@ import { mergeRegistryProjects } from "./lib/projectRegistry.js";
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
 type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
-type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string };
+type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -93,11 +93,31 @@ export default function App() {
       const selected = await open({ directory: true, multiple: false, title: "打开审计项目文件夹" });
       if (typeof selected !== "string") return;
       const record = await invoke<ProjectRecord>("open_project", { path: selected });
-      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags };
+      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist };
       setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
+  async function toggleStageTask(project: Project, taskId: string, done: boolean) {
+    const checklist = { ...(project.checklist || {}), [taskId]: !done };
+    const updated = new Date().toLocaleDateString("zh-CN");
+    if (!project.folderPath) {
+      setProjects(items => items.map(item => item.id === project.id ? { ...item, checklist, updated } : item));
+      return;
+    }
+    try {
+      const saved = await invoke<Record<string, boolean>>("save_project_checklist", {
+        projectId: project.id,
+        checklist,
+      });
+      setProjects(items => items.map(item =>
+        item.id === project.id ? { ...item, checklist: saved, updated } : item,
+      ));
+    } catch (error) {
+      setNotice("保存项目阶段任务失败：" + String(error));
+    }
+  }
+
   async function exportFactConfirmation() {
     if (!active) return;
     if (!profile.name.trim() || !profile.employeeNo.trim()) {
@@ -138,7 +158,7 @@ export default function App() {
     const tags = tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean);
     try {
       const record = await invoke<ProjectRecord>("initialize_project", { path: folderPath, id, name, auditPeriod: auditPeriod || null, dialect, tags });
-      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, nextFactNumber: profile.nextFactNumber || 1 };
+      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist, nextFactNumber: profile.nextFactNumber || 1 };
       setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
       setActiveId(project.id); setProjectName(""); setFolderPath(""); setAuditPeriod(""); setTagsText(""); setShowCreate(false);
       setNotice("项目数据库已初始化，项目资料目录已建立。");
@@ -171,7 +191,7 @@ export default function App() {
             </div>
             <div className="cockpit-body">
               <section className="cockpit-tasks"><div className="cockpit-section-title"><h3>审计阶段任务</h3><span>{cockpitProgress.completed} 项已完成</span></div>
-                {PROJECT_TASKS.map(task => { const done = Boolean(active.checklist?.[task.id]); return <button type="button" key={task.id} className={"cockpit-task " + (done ? "task-complete" : "")} aria-pressed={done} onClick={() => setProjects(items => items.map(project => project.id === active.id ? { ...project, checklist: { ...(project.checklist || {}), [task.id]: !done }, updated: new Date().toLocaleDateString("zh-CN") } : project))}><span className="task-check">{done ? "✓" : ""}</span><span className="task-copy"><b>{task.title}</b><small>{task.description}</small></span><span className="task-state">{done ? "已完成" : "待完成"}</span></button>; })}
+                {PROJECT_TASKS.map(task => { const done = Boolean(active.checklist?.[task.id]); return <button type="button" key={task.id} className={"cockpit-task " + (done ? "task-complete" : "")} aria-pressed={done} onClick={() => { void toggleStageTask(active, task.id, done); }}><span className="task-check">{done ? "✓" : ""}</span><span className="task-copy"><b>{task.title}</b><small>{task.description}</small></span><span className="task-state">{done ? "已完成" : "待完成"}</span></button>; })}
               </section>
               <aside className="cockpit-details"><div className="cockpit-section-title"><h3>项目基本信息</h3></div><dl><dt>项目文件夹</dt><dd>{active.folderPath || "未关联"}</dd><dt>审计员</dt><dd>{profile.name || "尚未填写个人资料"}</dd><dt>员工号</dt><dd>{profile.employeeNo || "—"}</dd><dt>项目标签</dt><dd>{(active.tags || []).join("、") || "暂无标签"}</dd><dt>最近更新</dt><dd>{active.updated}</dd></dl><button type="button" className="outline-button cockpit-profile-action" onClick={() => { setProfileDraft(profile); setShowProfile(true); }}>维护审计员资料</button></aside>
             </div>
