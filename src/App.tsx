@@ -4,7 +4,9 @@ import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Co
 import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "./lib/persistence.js";
 
 type Theme = "light" | "dark" | "graphite";
-type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number };\ntype Profile = { name: string; employeeNo: string };\nconst SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
+type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number };
+type Profile = { name: string; employeeNo: string };
+const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => loadTheme(getStorage()));
@@ -14,7 +16,16 @@ export default function App() {
   const [projectName, setProjectName] = useState("");
   const [folderPath, setFolderPath] = useState("");
   const [notice, setNotice] = useState("");
-  const [query, setQuery] = useState("");\n  const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "" }; } catch { return { name: "", employeeNo: "" }; } });\n  const [profileDraft, setProfileDraft] = useState<Profile>(profile);\n  const [showProfile, setShowProfile] = useState(false);\n  const [showSettings, setShowSettings] = useState(false);\n  const [fontScale, setFontScale] = useState(() => Number(getStorage()?.getItem("apm-font-scale") || "100"));\n  const [fontName, setFontName] = useState(() => getStorage()?.getItem("apm-font-name") || "");\n  const [auditPeriod, setAuditPeriod] = useState("");\n  const [dialect, setDialect] = useState("标准 SQL");\n  const [tagsText, setTagsText] = useState("");
+  const [query, setQuery] = useState("");
+  const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "" }; } catch { return { name: "", employeeNo: "" }; } });
+  const [profileDraft, setProfileDraft] = useState<Profile>(profile);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [fontScale, setFontScale] = useState(() => Number(getStorage()?.getItem("apm-font-scale") || "100"));
+  const [fontName, setFontName] = useState(() => getStorage()?.getItem("apm-font-name") || "");
+  const [auditPeriod, setAuditPeriod] = useState("");
+  const [dialect, setDialect] = useState("标准 SQL");
+  const [tagsText, setTagsText] = useState("");
   const active = projects.find((p) => p.id === activeId);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; setStoredValue(getStorage(), "apm-theme", theme); }, [theme]);
