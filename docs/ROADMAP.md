@@ -20,7 +20,7 @@
 - [x] Standard project folder initialization
 - [x] Reject symlink/non-directory managed paths and database files
 - [ ] Versioned migration framework and failure recovery
-- [ ] Asset import and file signature detection
+- [ ] Asset import and file signature detection (backend implementation started on `round2/asset-import-foundation`; pending CI and UI integration)
 - [ ] Public / Specialized material categories
 - [ ] Complete path containment, file size and archive safety controls
 - [ ] SHA-256 content-addressed snapshots and restore
