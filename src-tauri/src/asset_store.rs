@@ -32,15 +32,17 @@ fn project_root(path: &str) -> Result<PathBuf, String> {
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("项目目录必须是普通目录，不能是符号链接。".into());
     }
-    let root = root.canonicalize().map_err(|e| format!("无法解析项目目录：{e}"))?;
+    let root = root
+        .canonicalize()
+        .map_err(|e| format!("无法解析项目目录：{e}"))?;
     let audit = root.join(".audit");
     let audit_meta = fs::symlink_metadata(&audit).map_err(|e| format!("项目尚未初始化：{e}"))?;
     if audit_meta.file_type().is_symlink() || !audit_meta.is_dir() {
         return Err("项目元数据目录无效。".into());
     }
     let database = audit.join("project.db");
-    let database_meta = fs::symlink_metadata(&database)
-        .map_err(|e| format!("项目数据库不存在：{e}"))?;
+    let database_meta =
+        fs::symlink_metadata(&database).map_err(|e| format!("项目数据库不存在：{e}"))?;
     if database_meta.file_type().is_symlink() || !database_meta.is_file() {
         return Err("项目数据库必须是普通文件。".into());
     }
@@ -57,7 +59,11 @@ fn category(value: &str) -> Result<&'static str, String> {
 }
 
 fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String> {
-    let extension = path.extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
+    let extension = path
+        .extension()
+        .and_then(|v| v.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let media = match extension.as_str() {
         "pdf" if prefix.starts_with(b"%PDF-") => "application/pdf",
         "png" if prefix.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
@@ -67,7 +73,9 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
             match extension.as_str() {
                 "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "pptx" => {
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                }
                 _ => "application/zip",
             }
         }
@@ -99,27 +107,43 @@ fn hash_and_stage(source: &Path, staging: &Path, expected_size: u64) -> Result<S
     let mut buffer = [0_u8; 64 * 1024];
     let mut copied = 0_u64;
     loop {
-        let count = input.read(&mut buffer).map_err(|e| format!("读取源文件失败：{e}"))?;
-        if count == 0 { break; }
+        let count = input
+            .read(&mut buffer)
+            .map_err(|e| format!("读取源文件失败：{e}"))?;
+        if count == 0 {
+            break;
+        }
         copied = copied.checked_add(count as u64).ok_or("文件大小溢出。")?;
         if copied > MAX_IMPORT_BYTES || copied > expected_size {
             return Err("源文件大小发生变化或超过 512 MiB 导入上限。".into());
         }
         hasher.update(&buffer[..count]);
-        output.write_all(&buffer[..count]).map_err(|e| format!("写入暂存文件失败：{e}"))?;
+        output
+            .write_all(&buffer[..count])
+            .map_err(|e| format!("写入暂存文件失败：{e}"))?;
     }
     if copied != expected_size {
         return Err("源文件在导入期间发生变化，已取消导入。".into());
     }
-    output.sync_all().map_err(|e| format!("刷新暂存文件失败：{e}"))?;
+    output
+        .sync_all()
+        .map_err(|e| format!("刷新暂存文件失败：{e}"))?;
     Ok(format!("{:x}", hasher.finalize()))
 }
 
 fn now() -> String {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs().to_string()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .to_string()
 }
 
-pub fn import_asset(project_path: &str, source_path: &str, requested_category: &str) -> Result<AssetImportResult, String> {
+pub fn import_asset(
+    project_path: &str,
+    source_path: &str,
+    requested_category: &str,
+) -> Result<AssetImportResult, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_path);
     let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取待导入文件：{e}"))?;
@@ -130,24 +154,36 @@ pub fn import_asset(project_path: &str, source_path: &str, requested_category: &
     if size == 0 || size > MAX_IMPORT_BYTES {
         return Err("文件不能为空，且单文件不得超过 512 MiB。".into());
     }
-    let name = source.file_name().and_then(|v| v.to_str()).filter(|v| !v.trim().is_empty())
-        .ok_or("无法识别源文件名。")?.to_string();
+    let name = source
+        .file_name()
+        .and_then(|v| v.to_str())
+        .filter(|v| !v.trim().is_empty())
+        .ok_or("无法识别源文件名。")?
+        .to_string();
     let mut prefix = [0_u8; 8192];
     let mut probe = File::open(source).map_err(|e| format!("无法读取源文件：{e}"))?;
-    let prefix_len = probe.read(&mut prefix).map_err(|e| format!("读取文件签名失败：{e}"))?;
+    let prefix_len = probe
+        .read(&mut prefix)
+        .map_err(|e| format!("读取文件签名失败：{e}"))?;
     let media_type = detect_media_type(source, &prefix[..prefix_len])?.to_string();
     let category = category(requested_category)?.to_string();
 
     let database = root.join(".audit").join("project.db");
-    let mut connection = Connection::open(&database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
-    connection.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+    let mut connection =
+        Connection::open(&database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| format!("启动资料导入事务失败：{e}"))?;
 
     let assets_dir = root.join(".audit").join("assets");
     match fs::symlink_metadata(&assets_dir) {
-        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => return Err("资料存储目录无效。".into()),
-        Ok(_) => {},
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            return Err("资料存储目录无效。".into())
+        }
+        Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             fs::create_dir(&assets_dir).map_err(|e| format!("创建资料存储目录失败：{e}"))?;
         }
@@ -158,20 +194,35 @@ pub fn import_asset(project_path: &str, source_path: &str, requested_category: &
     let staging = assets_dir.join(format!(".import-{}-{temp_id}.tmp", std::process::id()));
     let hash = match hash_and_stage(source, &staging, size) {
         Ok(value) => value,
-        Err(error) => { let _ = fs::remove_file(&staging); return Err(error); }
+        Err(error) => {
+            let _ = fs::remove_file(&staging);
+            return Err(error);
+        }
     };
 
-    let duplicate: Option<(String, String)> = transaction.query_row(
-        "SELECT id, original_name FROM assets WHERE sha256 = ?1 AND deleted_at IS NULL LIMIT 1",
-        [&hash],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    ).optional().map_err(|e| format!("检查重复资料失败：{e}"))?;
+    let duplicate: Option<(String, String)> = transaction
+        .query_row(
+            "SELECT id, original_name FROM assets WHERE sha256 = ?1 AND deleted_at IS NULL LIMIT 1",
+            [&hash],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| format!("检查重复资料失败：{e}"))?;
     if let Some((existing_id, _)) = duplicate {
         let _ = fs::remove_file(&staging);
-        transaction.commit().map_err(|e| format!("结束重复检测事务失败：{e}"))?;
+        transaction
+            .commit()
+            .map_err(|e| format!("结束重复检测事务失败：{e}"))?;
         return Ok(AssetImportResult {
-            status: "duplicate".into(), asset_id: None, original_name: name, relative_path: None,
-            size_bytes: size, sha256: hash, media_type, category, duplicate_asset_id: Some(existing_id),
+            status: "duplicate".into(),
+            asset_id: None,
+            original_name: name,
+            relative_path: None,
+            size_bytes: size,
+            sha256: hash,
+            media_type,
+            category,
+            duplicate_asset_id: Some(existing_id),
         });
     }
 
@@ -187,7 +238,11 @@ pub fn import_asset(project_path: &str, source_path: &str, requested_category: &
     }
 
     let timestamp = now();
-    let id = format!("asset-{}-{}", &hash[..16], NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed));
+    let id = format!(
+        "asset-{}-{}",
+        &hash[..16],
+        NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    );
     if let Err(error) = transaction.execute(
         "INSERT INTO assets (id, relative_path, original_name, media_type, size_bytes, sha256, category, imported_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -202,9 +257,15 @@ pub fn import_asset(project_path: &str, source_path: &str, requested_category: &
     })?;
 
     Ok(AssetImportResult {
-        status: "imported".into(), asset_id: Some(id), original_name: name,
-        relative_path: Some(relative_path), size_bytes: size, sha256: hash,
-        media_type, category, duplicate_asset_id: None,
+        status: "imported".into(),
+        asset_id: Some(id),
+        original_name: name,
+        relative_path: Some(relative_path),
+        size_bytes: size,
+        sha256: hash,
+        media_type,
+        category,
+        duplicate_asset_id: None,
     })
 }
 
@@ -212,11 +273,19 @@ pub fn import_asset(project_path: &str, source_path: &str, requested_category: &
 mod tests {
     use super::*;
     use rusqlite::Connection;
-    use std::{fs, path::PathBuf, sync::atomic::{AtomicU64, Ordering}};
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
     static NEXT: AtomicU64 = AtomicU64::new(1);
 
     fn fixture() -> (PathBuf, PathBuf) {
-        let root = std::env::temp_dir().join(format!("apm-asset-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!(
+            "apm-asset-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir_all(root.join(".audit")).unwrap();
         let db = Connection::open(root.join(".audit/project.db")).unwrap();
         db.execute_batch("CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, imported_at TEXT, deleted_at TEXT);").unwrap();
@@ -229,11 +298,16 @@ mod tests {
     #[test]
     fn imports_text_file_and_preserves_original_bytes() {
         let (root, source) = fixture();
-        let result = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let result =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         assert_eq!(result.status, "imported");
         assert_eq!(result.media_type, "text/csv");
-        assert_eq!(fs::read(root.join(result.relative_path.unwrap())).unwrap(), fs::read(&source).unwrap());
-        fs::remove_file(source).unwrap(); fs::remove_dir_all(root).unwrap();
+        assert_eq!(
+            fs::read(root.join(result.relative_path.unwrap())).unwrap(),
+            fs::read(&source).unwrap()
+        );
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -244,7 +318,8 @@ mod tests {
         assert_eq!(first.status, "imported");
         assert_eq!(second.status, "duplicate");
         assert_eq!(second.duplicate_asset_id, first.asset_id);
-        fs::remove_file(source).unwrap(); fs::remove_dir_all(root).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -253,7 +328,9 @@ mod tests {
         let fake = root.with_extension("pdf");
         fs::write(&fake, b"not a pdf").unwrap();
         assert!(import_asset(root.to_str().unwrap(), fake.to_str().unwrap(), "公共").is_err());
-        fs::remove_file(source).unwrap(); fs::remove_file(fake).unwrap(); fs::remove_dir_all(root).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_file(fake).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -262,8 +339,15 @@ mod tests {
         let unsupported = root.with_extension("exe");
         fs::write(&unsupported, b"MZ").unwrap();
         assert!(import_asset(root.to_str().unwrap(), unsupported.to_str().unwrap(), "公共").is_err());
-        assert!(import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "../escape").is_err());
-        fs::remove_file(source).unwrap(); fs::remove_file(unsupported).unwrap(); fs::remove_dir_all(root).unwrap();
+        assert!(import_asset(
+            root.to_str().unwrap(),
+            source.to_str().unwrap(),
+            "../escape"
+        )
+        .is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_file(unsupported).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -272,7 +356,9 @@ mod tests {
         let empty = root.with_extension("txt");
         fs::write(&empty, b"").unwrap();
         assert!(import_asset(root.to_str().unwrap(), empty.to_str().unwrap(), "未分类").is_err());
-        fs::remove_file(source).unwrap(); fs::remove_file(empty).unwrap(); fs::remove_dir_all(root).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_file(empty).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(unix)]
@@ -283,17 +369,23 @@ mod tests {
         let link = root.with_extension("link");
         symlink(&source, &link).unwrap();
         assert!(import_asset(root.to_str().unwrap(), link.to_str().unwrap(), "公共").is_err());
-        fs::remove_file(link).unwrap(); fs::remove_file(source).unwrap(); fs::remove_dir_all(root).unwrap();
+        fs::remove_file(link).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_uninitialized_project_directory() {
-        let root = std::env::temp_dir().join(format!("apm-no-project-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+        let root = std::env::temp_dir().join(format!(
+            "apm-no-project-{}",
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir_all(&root).unwrap();
         let source = root.with_extension("txt");
         fs::write(&source, b"hello").unwrap();
         assert!(import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").is_err());
-        fs::remove_file(source).unwrap(); fs::remove_dir_all(root).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -302,6 +394,8 @@ mod tests {
         let invalid = root.with_extension("txt");
         fs::write(&invalid, [0xff, 0xfe, 0xfd]).unwrap();
         assert!(import_asset(root.to_str().unwrap(), invalid.to_str().unwrap(), "公共").is_err());
-        fs::remove_file(source).unwrap(); fs::remove_file(invalid).unwrap(); fs::remove_dir_all(root).unwrap();
+        fs::remove_file(source).unwrap();
+        fs::remove_file(invalid).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 }
