@@ -520,3 +520,17 @@
 - 资料模型文档补充并发迁移保障：`904ca4e863f737d03621f6f3acb6d26294c7c111`。
 - 前一集成基线 Actions run `50505148598`：前端、fmt、Clippy、cargo check 通过；cargo test 3 项失败已定位并修复，修复后仍需在包含最新并发代码的 commit 上重新跑全套门禁。
 - 当前分支状态：第一轮仍在开发和验证中；本记录不将尚未复测的并发测试、个人资料迁移或驾驶舱持久化标记为 CI-PASS。
+
+
+### 9.6 第一轮补齐：当前项目选择持久化（B-02）
+- 分支：`round1/active-project-persistence`，基于第一轮集成基线 `d2d3ce368e0e7e050f79fee216af38a2f0a5e02f`。
+- 代码提交：
+  - `61a1c0cf6e17218332b7d50059af87c74c1c54e4` — 应用注册表升级至 schema v3，新增 workspace_state，并在项目登记后保存当前项目。
+  - `b0ea0e3672605ea57872d2e2525f343734b8bf19` — 增加 get_active_project / set_active_project IPC。
+  - `d96b40986f39a24555b636c0425cc8b48cc4e6e6` — 应用启动时从 SQLite 恢复当前项目；切换项目/返回总览时同步保存。
+  - `baa0c53202f612e64bd53e1d7c3ade44d504a1cf` — 新增当前项目选择的持久化、外键和非法 ID 测试。
+  - `377f62b664f2569a07a565cd6b88145210a3a8ea`、`c8c6f9972f356bdd64af8b35346db64bdbb6c58a` — 避免将尚未登记的旧缓存项目写入注册表，并确保新建/打开项目登记 ID 状态一致。
+  - `216e2f49ea48f9a5933579c9baf6c28859c37ad3` — 更新数据模型文档。
+- 约束：当前项目外键只允许选择注册表中存在的项目；旧缓存中未登记项目继续由本地缓存兼容，打开成功后再正式登记。
+- 验证：当前支线尚未合入 PR #47，待与第一轮集成分支合并后执行前端构建、Rust fmt/Clippy/check/test。
+- 状态：DONE-CODE / VERIFY；第一轮仍进行中。
