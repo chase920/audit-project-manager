@@ -91,3 +91,17 @@ outcome、summary、executor、environment 均由用户手工录入；外部结�
 ## 7. 第一轮验收边界
 
 本文件和 schema 只能证明数据模型与迁移基础已提交。只有对应 Windows CI 的 fmt、Clippy、cargo check、cargo test 全部通过，且回归结果被记录后，才可将本轮数据库底座标记为 CI-PASS；项目持久化迁移仍需后续完成。
+
+
+## 8. 应用级项目注册表（第一轮并行支线）
+
+项目级数据库之外，应用数据目录维护独立的 project-registry.sqlite，用于跨项目导航，不承载项目业务明细。
+
+- projects 表保存项目 ID、规范化项目路径、名称、审计期间、SQL 方言、标签、创建/更新时间和最近打开时间。
+- 项目创建和打开成功后，Tauri IPC 同步登记或更新注册表；注册表以项目 ID upsert，路径唯一约束阻止同一文件夹被两个项目 ID 重复登记。
+- 应用启动时读取注册表，恢复最近项目；注册表记录优先于 localStorage 缓存，同时保留尚未登记的旧缓存项目，避免升级后丢失用户现有导航信息。
+- 注册表采用独立 user_version，当前版本为 1；高版本拒绝写入；设置 5 秒 busy timeout。
+- 注册表只保存项目索引元数据；每个项目的业务数据仍留在该项目自己的 .audit/project.db。
+- 未来迁移需支持旧 localStorage 项目逐步登记、重复路径冲突提示、项目移动/重定位和最近项目清理。
+
+当前实现状态：注册表 schema、upsert/list IPC、前端启动恢复及合并逻辑已提交到第一轮并行支线；仍待 Actions 编译/测试验证。驾驶舱清单、个人资料和事实确认编号仍有 localStorage 状态，不能宣称全部业务数据已迁入 SQLite。
