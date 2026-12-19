@@ -64,6 +64,25 @@ export default function App() {
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
   useEffect(() => { let cancelled = false; loadCustomFont().then(async (buffer) => { if (!buffer || cancelled) return; try { const face = await new FontFace("AuditCustomFont", buffer).load(); if (!cancelled) { document.fonts.add(face); setFontName("AuditCustomFont"); } } catch { setNotice("已保存的自定义字体无法载入，请重新导入字体文件。"); } }).catch(() => { if (!cancelled) setNotice("读取自定义字体失败，可在设置中重新导入。"); }); return () => { cancelled = true; }; }, []);
+  useEffect(() => {
+    let cancelled = false;
+    invoke<Profile>("get_profile")
+      .then(async saved => {
+        let resolved = saved;
+        if (!saved.name && !saved.employeeNo && (profile.name || profile.employeeNo)) {
+          resolved = await invoke<Profile>("save_profile", { profile });
+        }
+        if (cancelled) return;
+        setProfile(resolved);
+        setProfileDraft(resolved);
+        setStoredValue(getStorage(), "apm-profile", JSON.stringify(resolved));
+      })
+      .catch(error => {
+        if (!cancelled) setNotice("读取审计员资料失败：" + String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
 
   async function chooseFolder() {
     try { const selected = await open({ directory: true, multiple: false, title: "选择审计项目文件夹" }); if (typeof selected === "string") setFolderPath(selected); }
@@ -95,8 +114,15 @@ export default function App() {
       await downloadFactConfirmation(active, profile, code);
       const updatedProfile = { ...profile, nextFactNumber: number + 1 };
       setProfile(updatedProfile);
-      setStoredValue(getStorage(), "apm-profile", JSON.stringify(updatedProfile));
-      setNotice("已导出事实确认书：" + code);
+      try {
+        const savedProfile = await invoke<Profile>("save_profile", { profile: updatedProfile });
+        setProfile(savedProfile);
+        setStoredValue(getStorage(), "apm-profile", JSON.stringify(savedProfile));
+        setNotice("已导出事实确认书：" + code);
+      } catch (error) {
+        setStoredValue(getStorage(), "apm-profile", JSON.stringify(updatedProfile));
+        setNotice("事实确认书已导出，但编号未能写入 SQLite。请勿重复导出，并先检查本机数据目录：" + String(error));
+      }
     } catch (error) {
       setNotice("事实确认书导出失败：" + String(error));
     } finally {
@@ -159,7 +185,7 @@ export default function App() {
       </div>
       <footer className="statusbar"><span><i />本地工作空间</span><span>Audit Project Manager <b>0.1.0</b></span></footer>
     </main>
-    {showProfile && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowProfile(false); }}><form className="modal" onSubmit={e => { e.preventDefault(); const next = { name: profileDraft.name.trim(), employeeNo: profileDraft.employeeNo.trim(), nextFactNumber: profileDraft.employeeNo.trim() === profile.employeeNo ? (profile.nextFactNumber || 1) : 1 }; setProfile(next); setStoredValue(getStorage(), "apm-profile", JSON.stringify(next)); setShowProfile(false); }}><div className="modal-top"><div className="modal-icon"><UserRound size={20}/></div><button type="button" className="icon-button" onClick={() => setShowProfile(false)}><X size={18}/></button></div><h2>个人资料</h2><p>用于自动代入项目成果和事实确认书的审计员信息。</p><label className="field-label">姓名</label><input value={profileDraft.name} onChange={e => setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名"/><label className="field-label">员工号</label><input value={profileDraft.employeeNo} onChange={e => setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号"/><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowProfile(false)}>取消</button><button type="submit" className="primary-button">保存资料</button></div></form></div>}
+    {showProfile && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowProfile(false); }}><form className="modal" onSubmit={async e => { e.preventDefault(); const next = { name: profileDraft.name.trim(), employeeNo: profileDraft.employeeNo.trim(), nextFactNumber: profileDraft.employeeNo.trim() === profile.employeeNo ? (profile.nextFactNumber || 1) : 1 }; try { const saved = await invoke<Profile>("save_profile", { profile: next }); setProfile(saved); setProfileDraft(saved); setStoredValue(getStorage(), "apm-profile", JSON.stringify(saved)); setShowProfile(false); } catch (error) { setNotice("保存审计员资料失败：" + String(error)); } }}><div className="modal-top"><div className="modal-icon"><UserRound size={20}/></div><button type="button" className="icon-button" onClick={() => setShowProfile(false)}><X size={18}/></button></div><h2>个人资料</h2><p>用于自动代入项目成果和事实确认书的审计员信息。</p><label className="field-label">姓名</label><input value={profileDraft.name} onChange={e => setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名"/><label className="field-label">员工号</label><input value={profileDraft.employeeNo} onChange={e => setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号"/><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowProfile(false)}>取消</button><button type="submit" className="primary-button">保存资料</button></div></form></div>}
     {showSettings && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowSettings(false); }}><div className="modal"><div className="modal-top"><div className="modal-icon"><SlidersHorizontal size={20}/></div><button className="icon-button" onClick={() => setShowSettings(false)}><X size={18}/></button></div><h2>界面显示设置</h2><label className="field-label">界面缩放：{fontScale}%</label><input type="range" min="85" max="150" step="5" value={fontScale} onChange={e => setFontScale(Number(e.target.value))}/><label className="field-label">导入自定义字体（WOFF / WOFF2 / TTF / OTF）</label><input type="file" accept=".woff,.woff2,.ttf,.otf" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; try { const buffer = await file.arrayBuffer(); const face = await new FontFace("AuditCustomFont", buffer).load(); document.fonts.add(face); document.documentElement.style.setProperty("--user-font", "AuditCustomFont"); setFontName("AuditCustomFont"); await saveCustomFont(buffer); setStoredValue(getStorage(), "apm-font-name", "AuditCustomFont"); setNotice("已载入并保存字体：" + file.name); } catch { setNotice("字体载入或保存失败，请检查字体文件后重试。"); } }} /><p className="font-help">支持 WOFF、WOFF2、TTF、OTF。字体文件保存在本机应用 IndexedDB 中。</p><div className="modal-actions"><button className="primary-button" onClick={() => setShowSettings(false)}>完成</button></div></div></div>}
     {showCreate && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowCreate(false); }}><form className="modal" onSubmit={createProject}><div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="icon-button" onClick={() => setShowCreate(false)}><X size={18} /></button></div><h2>新建审计项目</h2><p>为本次审计建立独立的工作空间。</p><label className="field-label" htmlFor="project-name">项目名称</label><input id="project-name" autoFocus value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="例如：2026 年度专项审计" maxLength={80} /><label className="field-label">项目文件夹</label><div className="folder-picker"><input readOnly value={folderPath} placeholder="请选择项目文件夹" /><button type="button" className="outline-button" onClick={chooseFolder}><FolderOpen size={15}/>选择文件夹</button></div><label className="field-label">审计期间</label><input value={auditPeriod} onChange={e => setAuditPeriod(e.target.value)} placeholder="例如：2026-01-01 至 2026-12-31" /><label className="field-label">SQL 脚本方言</label><select value={dialect} onChange={e => setDialect(e.target.value)}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select><label className="field-label">项目标签（逗号分隔）</label><input value={tagsText} onChange={e => setTagsText(e.target.value)} placeholder="收入审计, 重点关注, 待复核" /><div className="tag-cloud">{tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean).map((t, i) => <span className={"tag-chip tag-" + (i % 6)} key={t}>{t}</span>)}</div><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowCreate(false)}>取消</button><button type="submit" className="primary-button" disabled={!projectName.trim() || !folderPath}><Plus size={16} />创建项目</button></div></form></div>}
   </div>;
