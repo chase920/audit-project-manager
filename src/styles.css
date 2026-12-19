@@ -25,3 +25,12 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.62}input:fo
 .cockpit-details dl{margin:0}.cockpit-details dt{font-size:9px;color:var(--muted);margin:12px 0 4px}.cockpit-details dd{margin:0;font-size:10px;overflow-wrap:anywhere;line-height:1.5}.cockpit-profile-action{width:100%;margin-top:17px}.project-cockpit+.workspace-settings{margin-top:14px}
 @media(max-width:900px){.cockpit-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cockpit-body{grid-template-columns:1fr}}
 @media(max-width:520px){.cockpit-heading{flex-direction:column}.cockpit-kpis{grid-template-columns:1fr 1fr}.cockpit-task{align-items:flex-start}.task-state{display:none}}
+
+
+/* Asset import panel */
+.asset-import-panel{grid-template-columns:minmax(0,1fr) minmax(130px,180px) auto;align-items:end}
+.asset-import-panel>div strong{font-size:12px}
+.asset-import-panel>div p,.asset-import-summary{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
+.asset-import-panel .outline-button:disabled{opacity:.55;cursor:wait}
+.asset-import-summary{grid-column:1/-1;overflow-wrap:anywhere}
+@media(max-width:680px){.asset-import-panel{grid-template-columns:1fr}.asset-import-summary{grid-column:1}}
