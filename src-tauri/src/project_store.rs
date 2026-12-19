@@ -1,6 +1,4 @@
-use rusqlite::{
-    params, Connection, OptionalExtension, TransactionBehavior,
-};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use std::{
     fs,
@@ -179,8 +177,7 @@ fn ensure_dir(path: &Path) -> Result<(), String> {
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            fs::create_dir(path)
-                .map_err(|e| format!("创建目录失败 {}：{e}", path.display()))?;
+            fs::create_dir(path).map_err(|e| format!("创建目录失败 {}：{e}", path.display()))?;
         }
         Err(error) => return Err(format!("检查目录失败 {}：{error}", path.display())),
     }
@@ -189,9 +186,7 @@ fn ensure_dir(path: &Path) -> Result<(), String> {
 
 fn root(path: &str) -> Result<PathBuf, String> {
     let path = Path::new(path);
-    let metadata = fs::symlink_metadata(path).map_err(|e| {
-        format!("无法读取项目文件夹：{e}")
-    })?;
+    let metadata = fs::symlink_metadata(path).map_err(|e| format!("无法读取项目文件夹：{e}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("项目文件夹必须是普通目录，不能是符号链接。".into());
     }
@@ -246,8 +241,8 @@ fn db(project_root: &Path) -> Result<Connection, String> {
         Err(error) => return Err(format!("检查项目数据库失败：{error}")),
     }
 
-    let mut connection = Connection::open(&database_path)
-        .map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    let mut connection =
+        Connection::open(&database_path).map_err(|e| format!("打开项目数据库失败：{e}"))?;
     connection
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|e| format!("启用 SQLite 外键约束失败：{e}"))?;
@@ -287,8 +282,7 @@ fn read(connection: &Connection, project_root: &Path) -> Result<Option<ProjectRe
                 folder_path: project_root.to_string_lossy().into_owned(),
                 audit_period,
                 dialect,
-                tags: serde_json::from_str(&tags_json)
-                    .map_err(|e| format!("项目标签损坏：{e}"))?,
+                tags: serde_json::from_str(&tags_json).map_err(|e| format!("项目标签损坏：{e}"))?,
                 created_at,
                 updated_at,
             })
@@ -311,7 +305,9 @@ pub fn initialize_project(
     }
     if id.is_empty()
         || id.len() > 64
-        || !id.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
+        || !id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
     {
         return Err("项目标识格式无效。".into());
     }
@@ -365,8 +361,7 @@ pub fn initialize_project(
         )
         .map_err(|e| format!("写入项目元数据失败：{e}"))?;
 
-    read(&connection, &project_root)?
-        .ok_or_else(|| "项目创建后无法读取记录。".into())
+    read(&connection, &project_root)?.ok_or_else(|| "项目创建后无法读取记录。".into())
 }
 
 pub fn open_project(path: &str) -> Result<ProjectRecord, String> {
@@ -377,8 +372,7 @@ pub fn open_project(path: &str) -> Result<ProjectRecord, String> {
     }
 
     let connection = db(&project_root)?;
-    read(&connection, &project_root)?
-        .ok_or_else(|| "该文件夹尚未初始化为审计项目。".into())
+    read(&connection, &project_root)?.ok_or_else(|| "该文件夹尚未初始化为审计项目。".into())
 }
 
 #[cfg(test)]
@@ -414,10 +408,7 @@ mod tests {
         assert_eq!(project.tags, vec!["重点"]);
         assert!(path.join(".audit/project.db").is_file());
         assert!(path.join("02_SQL脚本").is_dir());
-        assert_eq!(
-            open_project(&path.to_string_lossy()).unwrap(),
-            project
-        );
+        assert_eq!(open_project(&path.to_string_lossy()).unwrap(), project);
 
         let connection = Connection::open(path.join(".audit/project.db")).unwrap();
         let schema_version: i64 = connection
@@ -538,7 +529,9 @@ mod tests {
     fn asset_versions_enforce_parent_asset_reference() {
         let path = temp();
         let mut connection = Connection::open(path.join("foreign-keys.db")).unwrap();
-        connection.pragma_update(None, "foreign_keys", "ON").unwrap();
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .unwrap();
         migrate(&mut connection).unwrap();
 
         let error = connection.execute(
@@ -569,6 +562,14 @@ mod tests {
             fs::remove_dir_all(actual).unwrap();
         }
     }
+    fn assert_rejected(connection: &Connection, sql: &str) {
+        assert!(connection.execute(sql, []).is_err(), "SQL should be rejected: {sql}");
+    }
+
+    fn execute_valid(connection: &Connection, sql: &str) {
+        connection.execute(sql, []).unwrap();
+    }
+
     fn migrated_connection() -> (PathBuf, Connection) {
         let directory = temp();
         let mut connection = Connection::open(directory.join("test.sqlite")).unwrap();
@@ -640,172 +641,158 @@ mod tests {
     #[test]
     fn schema_constraints_reject_invalid_and_duplicate_records() {
         let (directory, connection) = migrated_connection();
-        let hash = "a".repeat(64);
 
-        // Assets: non-negative size, fixed-length digest and unique project path.
-        assert!(connection.execute(
+        assert_rejected(
+            &connection,
             "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
-             VALUES ('bad-size', 'assets/bad-size', 'bad.txt', -1, ?1, 'now')",
-            [&hash],
-        ).is_err());
-        assert!(connection.execute(
+             VALUES ('bad-size', 'assets/bad-size', 'bad.txt', -1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
              VALUES ('bad-hash', 'assets/bad-hash', 'bad.txt', 1, 'short', 'now')",
-            [],
-        ).is_err());
-        connection.execute(
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
-             VALUES ('asset-1', 'assets/one.txt', 'one.txt', 1, ?1, 'now')",
-            [&hash],
-        ).unwrap();
-        assert!(connection.execute(
+             VALUES ('asset-1', 'assets/one.txt', 'one.txt', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
-             VALUES ('asset-2', 'assets/one.txt', 'two.txt', 1, ?1, 'now')",
-            [&hash],
-        ).is_err());
-
-        // Asset versions: parent reference, positive version and per-asset uniqueness.
-        assert!(connection.execute(
+             VALUES ('asset-2', 'assets/one.txt', 'two.txt', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO asset_versions
              (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
-             VALUES ('missing-parent', 'missing', 1, 'versions/missing', 1, ?1, 'now')",
-            [&hash],
-        ).is_err());
-        assert!(connection.execute(
+             VALUES ('missing-parent', 'missing', 1, 'versions/missing', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO asset_versions
              (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
-             VALUES ('zero-version', 'asset-1', 0, 'versions/zero', 1, ?1, 'now')",
-            [&hash],
-        ).is_err());
-        connection.execute(
+             VALUES ('zero-version', 'asset-1', 0, 'versions/zero', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO asset_versions
              (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
-             VALUES ('asset-v1', 'asset-1', 1, 'versions/asset-v1', 1, ?1, 'now')",
-            [&hash],
-        ).unwrap();
-        assert!(connection.execute(
+             VALUES ('asset-v1', 'asset-1', 1, 'versions/asset-v1', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO asset_versions
              (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
-             VALUES ('asset-v1-duplicate', 'asset-1', 1, 'versions/asset-v1-copy', 1, ?1, 'now')",
-            [&hash],
-        ).is_err());
-
-        // SQL: script/version identity and immutable version number.
-        connection.execute(
+             VALUES ('asset-v1-copy', 'asset-1', 1, 'versions/asset-v1-copy', 1, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO sql_scripts (id, title, dialect, created_at, updated_at)
              VALUES ('script-1', '检查脚本', 'MySQL', 'now', 'now')",
-            [],
-        ).unwrap();
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO sql_script_versions
              (id, script_id, version_no, content, content_sha256, created_at)
-             VALUES ('orphan-version', 'missing-script', 1, 'select 1', ?1, 'now')",
-            [&hash],
-        ).is_err());
-        connection.execute(
+             VALUES ('orphan-version', 'missing-script', 1, 'select 1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO sql_script_versions
              (id, script_id, version_no, content, content_sha256, created_at)
-             VALUES ('script-v1', 'script-1', 1, 'select 1', ?1, 'now')",
-            [&hash],
-        ).unwrap();
-        assert!(connection.execute(
+             VALUES ('script-v1', 'script-1', 1, 'select 1', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO sql_script_versions
              (id, script_id, version_no, content, content_sha256, created_at)
-             VALUES ('script-v1-copy', 'script-1', 1, 'select 2', ?1, 'now')",
-            [&hash],
-        ).is_err());
-
-        // Run history must reference an existing script and exact script version.
-        assert!(connection.execute(
+             VALUES ('script-v1-copy', 'script-1', 1, 'select 2', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO sql_run_records
              (id, script_id, script_version_id, run_at, outcome)
              VALUES ('orphan-run', 'missing-script', 'script-v1', 'now', 'success')",
-            [],
-        ).is_err());
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO sql_run_records
              (id, script_id, script_version_id, run_at, outcome)
              VALUES ('orphan-version-run', 'script-1', 'missing-version', 'now', 'success')",
-            [],
-        ).is_err());
-        connection.execute(
-            "INSERT INTO sql_run_records
-             (id, script_id, script_version_id, run_at, outcome)
-             VALUES ('run-1', 'script-1', 'script-v1', 'now', 'manual-success')",
-            [],
-        ).unwrap();
-
-        // A project database must contain exactly one project root record.
-        assert!(connection.execute(
-            "INSERT INTO project
-             (id, name, dialect, tags_json, created_at, updated_at)
-             VALUES ('second-project', '第二项目', 'MySQL', '[]', 'now', 'now')",
-            [],
-        ).is_err());
-
-        // A run cannot pair a script identity with another script's version.
-        connection.execute(
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO sql_scripts (id, title, dialect, created_at, updated_at)
              VALUES ('script-2', '另一份脚本', 'MySQL', 'now', 'now')",
-            [],
-        ).unwrap();
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO sql_run_records
              (id, script_id, script_version_id, run_at, outcome)
              VALUES ('mismatched-run', 'script-2', 'script-v1', 'now', 'success')",
-            [],
-        ).is_err());
-
-        // Stage, anomaly, evidence, template and backup constraints.
-        assert!(connection.execute(
+        );
+        execute_valid(
+            &connection,
+            "INSERT INTO sql_run_records
+             (id, script_id, script_version_id, run_at, outcome)
+             VALUES ('run-1', 'script-1', 'script-v1', 'now', 'manual-success')",
+        );
+        assert_rejected(
+            &connection,
+            "INSERT INTO project
+             (id, name, dialect, tags_json, created_at, updated_at)
+             VALUES ('second-project', '第二项目', 'MySQL', '[]', 'now', 'now')",
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO audit_stage_tasks (id, stage_key, title, is_completed, updated_at)
              VALUES ('stage-bad', 'stage-bad', 'bad', 2, 'now')",
-            [],
-        ).is_err());
-        connection.execute(
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO audit_stage_tasks (id, stage_key, title, updated_at)
              VALUES ('stage-1', 'planning', '计划', 'now')",
-            [],
-        ).unwrap();
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO audit_stage_tasks (id, stage_key, title, updated_at)
              VALUES ('stage-duplicate', 'planning', '重复', 'now')",
-            [],
-        ).is_err());
-        connection.execute(
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO anomalies (id, issue_number, title, created_at, updated_at)
              VALUES ('issue-1', 'APM-001', '异常', 'now', 'now')",
-            [],
-        ).unwrap();
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO anomalies (id, issue_number, title, created_at, updated_at)
              VALUES ('issue-duplicate', 'APM-001', '重复编号', 'now', 'now')",
-            [],
-        ).is_err());
-        connection.execute(
+        );
+        execute_valid(
+            &connection,
             "INSERT INTO evidence_links
              (id, source_type, source_id, target_type, target_id, relation_type, created_at)
              VALUES ('link-1', 'asset', 'asset-1', 'anomaly', 'issue-1', 'supports', 'now')",
-            [],
-        ).unwrap();
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO evidence_links
              (id, source_type, source_id, target_type, target_id, relation_type, created_at)
              VALUES ('link-duplicate', 'asset', 'asset-1', 'anomaly', 'issue-1', 'supports', 'now')",
-            [],
-        ).is_err());
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO document_templates
              (id, name, output_format, version_no, template_content, created_at, updated_at)
              VALUES ('template-bad', '模板', 'docx', 0, '', 'now', 'now')",
-            [],
-        ).is_err());
-        assert!(connection.execute(
+        );
+        assert_rejected(
+            &connection,
             "INSERT INTO backup_records
              (id, backup_path, manifest_sha256, created_at, status, manifest_json)
              VALUES ('backup-bad', 'backup.zip', 'short', 'now', 'created', '{}')",
-            [],
-        ).is_err());
+        );
 
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
@@ -816,8 +803,9 @@ mod tests {
         let directory = temp();
         let database_path = directory.join("project.db");
         let connection = Connection::open(&database_path).unwrap();
-        connection.execute_batch(
-            "CREATE TABLE project (
+        connection
+            .execute_batch(
+                "CREATE TABLE project (
                 id TEXT PRIMARY KEY NOT NULL,
                 name TEXT NOT NULL,
                 audit_period TEXT,
@@ -829,7 +817,8 @@ mod tests {
             INSERT INTO project VALUES
                 ('legacy-1', '旧项目', '2025年度', 'Oracle', '[]', 'created', 'updated');
             PRAGMA user_version = 1;",
-        ).unwrap();
+            )
+            .unwrap();
         drop(connection);
 
         let connection = db(&directory).unwrap();
