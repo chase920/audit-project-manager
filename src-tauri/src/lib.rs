@@ -1,4 +1,5 @@
 mod app_registry;
+mod asset_store;
 mod project_store;
 
 use app_registry::ProfileRecord;
@@ -74,6 +75,16 @@ fn set_active_project(
     app_registry::set_active_project(&app, project_id.as_deref())
 }
 
+
+#[tauri::command]
+fn import_asset(
+    project_path: String,
+    source_path: String,
+    category: String,
+) -> Result<asset_store::AssetImportResult, String> {
+    asset_store::import_asset(&project_path, &source_path, &category)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -86,7 +97,8 @@ pub fn run() {
             save_profile,
             save_project_checklist,
             get_active_project,
-            set_active_project
+            set_active_project,
+            import_asset
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
