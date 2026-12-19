@@ -97,10 +97,10 @@ outcome、summary、executor、environment 均由用户手工录入；外部结�
 
 项目级数据库之外，应用数据目录维护独立的 project-registry.sqlite，用于跨项目导航，不承载项目业务明细。
 
-- projects 表保存项目 ID、规范化项目路径、名称、审计期间、SQL 方言、标签、创建/更新时间和最近打开时间。\n- user_profile 表保存审计员姓名、员工号和事实确认书下一个编号；员工资料跨项目共用。\n- project_checklists 表按 project_id 保存驾驶舱阶段任务 JSON，并通过外键随项目注册记录生命周期管理。
-- 项目创建和打开成功后，Tauri IPC 同步登记或更新注册表；注册表以项目 ID upsert，路径唯一约束阻止同一文件夹被两个项目 ID 重复登记。
+- projects 表保存项目 ID、规范化项目路径、名称、审计期间、SQL 方言、标签、创建/更新时间和最近打开时间。\n- user_profile 表保存审计员姓名、员工号和事实确认书下一个编号；员工资料跨项目共用。\n- project_checklists 表按 project_id 保存驾驶舱阶段任务 JSON，并通过外键随项目注册记录生命周期管理。\n- workspace_state 表保存当前选中项目 ID；外键保证只能选择已登记项目，项目移除后自动清空。
+- 项目创建和打开成功后，Tauri IPC 同步登记或更新注册表，并将其设为当前项目；注册表以项目 ID upsert，路径唯一约束阻止同一文件夹被两个项目 ID 重复登记。
 - 应用启动时读取注册表，恢复最近项目；注册表记录优先于 localStorage 缓存，同时保留尚未登记的旧缓存项目，避免升级后丢失用户现有导航信息。
-- 注册表采用独立 user_version，当前版本为 2；高版本拒绝写入；设置 5 秒 busy timeout，并显式启用外键约束。
+- 注册表采用独立 user_version，当前版本为 3；高版本拒绝写入；设置 5 秒 busy timeout，并显式启用外键约束。
 - 注册表只保存项目索引元数据；每个项目的业务数据仍留在该项目自己的 .audit/project.db。
 - 未来迁移需支持旧 localStorage 项目逐步登记、重复路径冲突提示、项目移动/重定位和最近项目清理。
 
