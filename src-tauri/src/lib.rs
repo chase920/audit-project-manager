@@ -1,9 +1,12 @@
+mod app_registry;
 mod project_store;
 
 use project_store::ProjectRecord;
+use tauri::AppHandle;
 
 #[tauri::command]
 fn initialize_project(
+    app: AppHandle,
     path: String,
     id: String,
     name: String,
@@ -11,26 +14,39 @@ fn initialize_project(
     dialect: String,
     tags: Vec<String>,
 ) -> Result<ProjectRecord, String> {
-    project_store::initialize_project(
+    let project = project_store::initialize_project(
         &path,
         &id,
         &name,
         audit_period.as_deref(),
         &dialect,
         &tags,
-    )
+    )?;
+    app_registry::register_project(&app, &project)?;
+    Ok(project)
 }
 
 #[tauri::command]
-fn open_project(path: String) -> Result<ProjectRecord, String> {
-    project_store::open_project(&path)
+fn open_project(app: AppHandle, path: String) -> Result<ProjectRecord, String> {
+    let project = project_store::open_project(&path)?;
+    app_registry::register_project(&app, &project)?;
+    Ok(project)
+}
+
+#[tauri::command]
+fn list_projects(app: AppHandle) -> Result<Vec<ProjectRecord>, String> {
+    app_registry::list_projects(&app)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![initialize_project, open_project])
+        .invoke_handler(tauri::generate_handler![
+            initialize_project,
+            open_project,
+            list_projects
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
