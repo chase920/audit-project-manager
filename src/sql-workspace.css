@@ -27,3 +27,6 @@
 .sql-token-comment{color:var(--muted);font-style:italic}
 .sql-token-number{color:#b36b25}
 .sql-token-operator{color:var(--text)}
+
+.sql-tag-preview{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}.sql-tag-chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:12px;line-height:1.5;font-weight:600}.sql-tag-chip.tag-tone-0{background:#e8efff;color:#3156a8}.sql-tag-chip.tag-tone-1{background:#e6f5ed;color:#26734a}.sql-tag-chip.tag-tone-2{background:#fff1dc;color:#966018}.sql-tag-chip.tag-tone-3{background:#f3eafd;color:#7042a5}.sql-tag-chip.tag-tone-4{background:#fde9ec;color:#a13d52}.sql-tag-chip.tag-tone-5{background:#e4f4f5;color:#236e75}
+.sql-form-grid select{min-width:0;width:100%;height:36px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:0 10px;font:inherit}
