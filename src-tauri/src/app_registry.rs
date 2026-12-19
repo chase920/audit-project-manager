@@ -9,7 +9,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-const REGISTRY_SCHEMA_VERSION: i64 = 2;
+const REGISTRY_SCHEMA_VERSION: i64 = 3;
 
 fn registry_path(app: &AppHandle) -> Result<PathBuf, String> {
     let directory = app
@@ -89,6 +89,13 @@ fn open_registry_path(path: &Path) -> Result<Connection, String> {
                     updated_at TEXT NOT NULL
                 );"
             }
+            3 => {
+                "CREATE TABLE workspace_state (
+                    id INTEGER PRIMARY KEY CHECK(id = 1),
+                    active_project_id TEXT REFERENCES projects(project_id) ON DELETE SET NULL,
+                    updated_at TEXT NOT NULL
+                );"
+            }
             _ => return Err(format!("缺少项目注册表迁移 v{next_version}。")),
         };
 
@@ -151,6 +158,16 @@ pub fn register_project(app: &AppHandle, project: &ProjectRecord) -> Result<(), 
             ],
         )
         .map_err(|error| format!("登记项目失败：{error}"))?;
+    connection
+        .execute(
+            "INSERT INTO workspace_state (id, active_project_id, updated_at)
+             VALUES (1, ?1, strftime('%s', 'now'))
+             ON CONFLICT(id) DO UPDATE SET
+                active_project_id = excluded.active_project_id,
+                updated_at = excluded.updated_at",
+            [&project.id],
+        )
+        .map_err(|error| format!("保存当前项目选择失败：{error}"))?;
     Ok(())
 }
 
@@ -571,4 +588,38 @@ mod tests {
         fs::remove_file(&path).unwrap();
         fs::remove_dir(path.parent().unwrap()).unwrap();
     }
+}
+
+pub fn get_active_project(app: &AppHandle) -> Result<Option<String>, String> {
+    let connection = open_registry(app)?;
+    connection
+        .query_row(
+            "SELECT active_project_id FROM workspace_state WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map(|value| value.flatten())
+        .map_err(|error| format!("读取当前项目选择失败：{error}"))
+}
+
+pub fn set_active_project(
+    app: &AppHandle,
+    project_id: Option<&str>,
+) -> Result<Option<String>, String> {
+    if project_id.is_some_and(|id| id.trim().is_empty() || id.len() > 64) {
+        return Err("当前项目标识无效。".into());
+    }
+    let connection = open_registry(app)?;
+    connection
+        .execute(
+            "INSERT INTO workspace_state (id, active_project_id, updated_at)
+             VALUES (1, ?1, strftime('%s', 'now'))
+             ON CONFLICT(id) DO UPDATE SET
+                active_project_id = excluded.active_project_id,
+                updated_at = excluded.updated_at",
+            [project_id],
+        )
+        .map_err(|error| format!("保存当前项目选择失败：{error}"))?;
+    Ok(project_id.map(str::to_string))
 }
