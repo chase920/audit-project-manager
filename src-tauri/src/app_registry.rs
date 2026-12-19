@@ -1,7 +1,12 @@
 use crate::project_store::ProjectRecord;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, time::Duration};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use tauri::{AppHandle, Manager};
 
 const REGISTRY_SCHEMA_VERSION: i64 = 2;
@@ -182,8 +187,17 @@ pub fn list_projects(app: &AppHandle) -> Result<Vec<ProjectRecord>, String> {
         .map_err(|error| format!("读取项目列表失败：{error}"))?;
 
     rows.map(|row| {
-        let (id, name, folder_path, audit_period, dialect, tags_json, created_at, updated_at, checklist_json) =
-            row.map_err(|error| format!("读取项目列表记录失败：{error}"))?;
+        let (
+            id,
+            name,
+            folder_path,
+            audit_period,
+            dialect,
+            tags_json,
+            created_at,
+            updated_at,
+            checklist_json,
+        ) = row.map_err(|error| format!("读取项目列表记录失败：{error}"))?;
         Ok(ProjectRecord {
             id,
             name,
@@ -294,8 +308,9 @@ fn load_project_checklist_from(
         .optional()
         .map_err(|error| format!("读取项目阶段任务失败：{error}"))?;
     match json {
-        Some(value) => serde_json::from_str(&value)
-            .map_err(|error| format!("项目阶段任务数据损坏：{error}")),
+        Some(value) => {
+            serde_json::from_str(&value).map_err(|error| format!("项目阶段任务数据损坏：{error}"))
+        }
         None => Ok(HashMap::new()),
     }
 }
@@ -321,8 +336,8 @@ fn save_project_checklist_to(
         return Err("阶段任务标识格式无效。".into());
     }
 
-    let json = serde_json::to_string(checklist)
-        .map_err(|error| format!("序列化阶段任务失败：{error}"))?;
+    let json =
+        serde_json::to_string(checklist).map_err(|error| format!("序列化阶段任务失败：{error}"))?;
     let changed = connection
         .execute(
             "INSERT INTO project_checklists (project_id, checklist_json, updated_at)
@@ -461,7 +476,10 @@ mod tests {
     fn auditor_profile_round_trips_and_rejects_invalid_values() {
         let path = temporary_database();
         let connection = open_registry_path(&path).unwrap();
-        assert_eq!(load_profile_from(&connection).unwrap(), ProfileRecord::default());
+        assert_eq!(
+            load_profile_from(&connection).unwrap(),
+            ProfileRecord::default()
+        );
 
         let profile = ProfileRecord {
             name: "审计员".into(),
@@ -501,10 +519,7 @@ mod tests {
             )
             .unwrap();
 
-        let checklist = HashMap::from([
-            ("init".to_string(), true),
-            ("collect".to_string(), false),
-        ]);
+        let checklist = HashMap::from([("init".to_string(), true), ("collect".to_string(), false)]);
         assert_eq!(
             save_project_checklist_to(&connection, "p-1", &checklist).unwrap(),
             checklist
@@ -513,12 +528,7 @@ mod tests {
             load_project_checklist_from(&connection, "p-1").unwrap(),
             checklist
         );
-        assert!(save_project_checklist_to(
-            &connection,
-            "missing-project",
-            &checklist
-        )
-        .is_err());
+        assert!(save_project_checklist_to(&connection, "missing-project", &checklist).is_err());
         assert!(save_project_checklist_to(
             &connection,
             "p-1",
