@@ -864,9 +864,10 @@ mod tests {
             .unwrap();
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
 
-        drop(connection);
+        connection.close().unwrap();
         fs::remove_dir_all(directory).unwrap();
     }
+
     #[test]
     fn concurrent_schema_migrations_are_serialized_safely() {
         use std::sync::{Arc, Barrier};
