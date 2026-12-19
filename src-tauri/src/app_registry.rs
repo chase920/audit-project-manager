@@ -10,8 +10,7 @@ fn registry_path(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_data_dir()
         .map_err(|error| format!("无法定位应用数据目录：{error}"))?;
-    fs::create_dir_all(&directory)
-        .map_err(|error| format!("无法创建应用数据目录：{error}"))?;
+    fs::create_dir_all(&directory).map_err(|error| format!("无法创建应用数据目录：{error}"))?;
 
     let path = directory.join("project-registry.sqlite");
     match fs::symlink_metadata(&path) {
@@ -27,8 +26,8 @@ fn registry_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn open_registry(app: &AppHandle) -> Result<Connection, String> {
     let path = registry_path(app)?;
-    let mut connection = Connection::open(path)
-        .map_err(|error| format!("打开项目注册表失败：{error}"))?;
+    let mut connection =
+        Connection::open(path).map_err(|error| format!("打开项目注册表失败：{error}"))?;
     connection
         .busy_timeout(Duration::from_secs(5))
         .map_err(|error| format!("设置注册表并发等待时间失败：{error}"))?;
