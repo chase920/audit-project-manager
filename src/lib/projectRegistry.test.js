@@ -65,3 +65,11 @@ test("persisted checklist overrides stale cached cockpit progress", () => {
   );
   assert.deepEqual(merged[0].checklist, { init: false });
 });
+
+test("empty registry checklist falls back to legacy cached progress for migration", () => {
+  const merged = mergeRegistryProjects(
+    [record({ checklist: {} })],
+    [{ id: "project-1", checklist: { init: true } }],
+  );
+  assert.deepEqual(merged[0].checklist, { init: true });
+});
