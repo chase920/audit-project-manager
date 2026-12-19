@@ -420,12 +420,12 @@ mod tests {
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master
                  WHERE type = 'table'
-                 AND name IN ('projects', 'user_profile', 'project_checklists')",
+                 AND name IN ('projects', 'user_profile', 'project_checklists', 'workspace_state')",
                 [],
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(table_count, 3);
+        assert_eq!(table_count, 4);
         drop(connection);
         fs::remove_file(&path).unwrap();
         fs::remove_dir(path.parent().unwrap()).unwrap();
@@ -468,7 +468,7 @@ mod tests {
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, REGISTRY_SCHEMA_VERSION);
 
         drop(connection);
         fs::remove_file(&path).unwrap();
@@ -590,8 +590,7 @@ mod tests {
     }
 }
 
-pub fn get_active_project(app: &AppHandle) -> Result<Option<String>, String> {
-    let connection = open_registry(app)?;
+fn get_active_project_from(connection: &Connection) -> Result<Option<String>, String> {
     connection
         .query_row(
             "SELECT active_project_id FROM workspace_state WHERE id = 1",
@@ -603,14 +602,13 @@ pub fn get_active_project(app: &AppHandle) -> Result<Option<String>, String> {
         .map_err(|error| format!("读取当前项目选择失败：{error}"))
 }
 
-pub fn set_active_project(
-    app: &AppHandle,
+fn set_active_project_in(
+    connection: &Connection,
     project_id: Option<&str>,
 ) -> Result<Option<String>, String> {
     if project_id.is_some_and(|id| id.trim().is_empty() || id.len() > 64) {
         return Err("当前项目标识无效。".into());
     }
-    let connection = open_registry(app)?;
     connection
         .execute(
             "INSERT INTO workspace_state (id, active_project_id, updated_at)
@@ -622,4 +620,53 @@ pub fn set_active_project(
         )
         .map_err(|error| format!("保存当前项目选择失败：{error}"))?;
     Ok(project_id.map(str::to_string))
+}
+
+pub fn get_active_project(app: &AppHandle) -> Result<Option<String>, String> {
+    let connection = open_registry(app)?;
+    get_active_project_from(&connection)
+}
+
+pub fn set_active_project(
+    app: &AppHandle,
+    project_id: Option<&str>,
+) -> Result<Option<String>, String> {
+    let connection = open_registry(app)?;
+    set_active_project_in(&connection, project_id)
+}
+
+#[cfg(test)]
+mod active_project_tests {
+    use super::*;
+
+    #[test]
+    fn active_project_selection_round_trips_and_checks_foreign_keys() {
+        let path = std::env::temp_dir().join(format!(
+            "apm-active-project-test-{}.sqlite",
+            std::process::id()
+        ));
+        let connection = open_registry_path(&path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO projects
+                 (project_id, project_path, name, dialect, created_at, updated_at, last_opened_at)
+                 VALUES ('p-1', 'C:/audit/p-1', '项目一', 'MySQL', 'now', 'now', 'now')",
+                [],
+            )
+            .unwrap();
+
+        assert_eq!(get_active_project_from(&connection).unwrap(), None);
+        assert_eq!(
+            set_active_project_in(&connection, Some("p-1")).unwrap(),
+            Some("p-1".into())
+        );
+        assert_eq!(get_active_project_from(&connection).unwrap(), Some("p-1".into()));
+        assert!(set_active_project_in(&connection, Some("missing")).is_err());
+        assert!(set_active_project_in(&connection, Some(" ")).is_err());
+        assert_eq!(set_active_project_in(&connection, None).unwrap(), None);
+        assert_eq!(get_active_project_from(&connection).unwrap(), None);
+
+        drop(connection);
+        fs::remove_file(&path).unwrap();
+    }
 }
