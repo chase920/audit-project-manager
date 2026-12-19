@@ -314,7 +314,8 @@ mod tests {
     fn duplicate_content_is_reported_without_second_copy() {
         let (root, source) = fixture();
         let first = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
-        let second = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "专门").unwrap();
+        let second =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "专门").unwrap();
         assert_eq!(first.status, "imported");
         assert_eq!(second.status, "duplicate");
         assert_eq!(second.duplicate_asset_id, first.asset_id);
@@ -338,7 +339,12 @@ mod tests {
         let (root, source) = fixture();
         let unsupported = root.with_extension("exe");
         fs::write(&unsupported, b"MZ").unwrap();
-        assert!(import_asset(root.to_str().unwrap(), unsupported.to_str().unwrap(), "公共").is_err());
+        assert!(import_asset(
+            root.to_str().unwrap(),
+            unsupported.to_str().unwrap(),
+            "公共"
+        )
+        .is_err());
         assert!(import_asset(
             root.to_str().unwrap(),
             source.to_str().unwrap(),
