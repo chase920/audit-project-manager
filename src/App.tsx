@@ -39,7 +39,7 @@ export default function App() {
   const [showAppearance, setShowAppearance] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [customFontName, setCustomFontName] = useState("");
-  const [profile, setProfile] = useState(() => { try { return JSON.parse(localStorage.getItem("apm-auditor-profile") || '{"name":"","employeeId":""}') as { name: string; employeeId: string }; } catch { return { name: "", employeeId: "" }; } });
+  const [profile, setProfile] = useState<{ name: string; employeeId: string }>(() => { try { const value = JSON.parse(localStorage.getItem("apm-auditor-profile") || "{}") as Record<string, unknown>; return { name: typeof value.name === "string" ? value.name : "", employeeId: typeof value.employeeId === "string" ? value.employeeId : "" }; } catch { return { name: "", employeeId: "" }; } });
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [registryReady, setRegistryReady] = useState(false);
