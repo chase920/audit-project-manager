@@ -660,7 +660,10 @@ mod active_project_tests {
             set_active_project_in(&connection, Some("p-1")).unwrap(),
             Some("p-1".into())
         );
-        assert_eq!(get_active_project_from(&connection).unwrap(), Some("p-1".into()));
+        assert_eq!(
+            get_active_project_from(&connection).unwrap(),
+            Some("p-1".into())
+        );
         assert!(set_active_project_in(&connection, Some("missing")).is_err());
         assert!(set_active_project_in(&connection, Some(" ")).is_err());
         assert_eq!(set_active_project_in(&connection, None).unwrap(), None);
