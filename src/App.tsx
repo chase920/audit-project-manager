@@ -12,6 +12,7 @@ type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
 type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
+type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -24,6 +25,9 @@ export default function App() {
   const [projectName, setProjectName] = useState("");
   const [folderPath, setFolderPath] = useState("");
   const [notice, setNotice] = useState("");
+  const [assetCategory, setAssetCategory] = useState("未分类");
+  const [importingAssets, setImportingAssets] = useState(false);
+  const [assetImportSummary, setAssetImportSummary] = useState("");
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -125,6 +129,46 @@ export default function App() {
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
+  async function importAssets() {
+    if (!active?.folderPath) {
+      setNotice("当前项目尚未关联有效文件夹，无法导入资料。");
+      return;
+    }
+    if (importingAssets) return;
+    try {
+      const selected = await open({
+        multiple: true,
+        directory: false,
+        title: "选择需要导入的审计资料",
+      });
+      const paths = Array.isArray(selected) ? selected : selected ? [selected] : [];
+      if (paths.length === 0) return;
+      setImportingAssets(true);
+      let imported = 0;
+      let duplicates = 0;
+      const failures: string[] = [];
+      for (const sourcePath of paths) {
+        try {
+          const result = await invoke<AssetImportResult>("import_asset", {
+            projectPath: active.folderPath,
+            sourcePath,
+            category: assetCategory,
+          });
+          if (result.status === "imported") imported += 1;
+          else duplicates += 1;
+        } catch (error) {
+          failures.push(sourcePath.split(/[\\/]/).pop() + "：" + String(error));
+        }
+      }
+      const summary = `导入完成：新增 ${imported} 份，重复 ${duplicates} 份，失败 ${failures.length} 份。`;
+      setAssetImportSummary(failures.length ? summary + " " + failures.slice(0, 3).join("；") : summary);
+    } catch (error) {
+      setNotice("选择或导入资料失败：" + String(error));
+    } finally {
+      setImportingAssets(false);
+    }
+  }
+
   async function toggleStageTask(project: Project, taskId: string, done: boolean) {
     const checklist = { ...(project.checklist || {}), [taskId]: !done };
     const updated = new Date().toLocaleDateString("zh-CN");
@@ -223,6 +267,11 @@ export default function App() {
               </section>
               <aside className="cockpit-details"><div className="cockpit-section-title"><h3>项目基本信息</h3></div><dl><dt>项目文件夹</dt><dd>{active.folderPath || "未关联"}</dd><dt>审计员</dt><dd>{profile.name || "尚未填写个人资料"}</dd><dt>员工号</dt><dd>{profile.employeeNo || "—"}</dd><dt>项目标签</dt><dd>{(active.tags || []).join("、") || "暂无标签"}</dd><dt>最近更新</dt><dd>{active.updated}</dd></dl><button type="button" className="outline-button cockpit-profile-action" onClick={() => { setProfileDraft(profile); setShowProfile(true); }}>维护审计员资料</button></aside>
             </div>
+          </section><section className="workspace-settings asset-import-panel">
+            <div><strong>审计资料导入</strong><p>原始文件按 SHA-256 保存；相同内容会识别为重复资料，不会重复复制。</p></div>
+            <label>资料分类<select value={assetCategory} onChange={event => setAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select></label>
+            <button type="button" className="outline-button" onClick={() => void importAssets()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "选择并导入资料"}</button>
+            {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
           </section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>本机已登记项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>已关联项目文件夹</span><strong>{linkedFolders}</strong><small>已配置本地工作目录</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待完成阶段任务</span><strong>{openTasks}</strong><small>按项目驾驶舱任务清单统计</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>已设置审计期间</span><strong>{scheduledProjects}</strong><small>已填写审计时间范围的项目</small></article></div>
