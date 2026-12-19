@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, UserRound, SlidersHorizontal } from "lucide-react";
 import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "./lib/persistence.js";
@@ -9,6 +10,7 @@ import { getProjectProgress, getProjectStage, PROJECT_TASKS } from "./lib/projec
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
 type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
+type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -48,8 +50,14 @@ export default function App() {
     catch (error) { setNotice("文件夹选择失败：" + String(error)); }
   }
   async function openProject() {
-    try { const selected = await open({ directory: true, multiple: false, title: "打开审计项目文件夹" }); if (typeof selected !== "string") return; const existing = projects.find(p => (p as Project & {folderPath?:string}).folderPath?.toLowerCase() === selected.toLowerCase()); if (existing) { setActiveId(existing.id); return; } const name = selected.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "未命名项目"; const project = { id: crypto.randomUUID(), name, updated: new Date().toLocaleDateString("zh-CN"), folderPath: selected }; setProjects(items => [project, ...items]); setActiveId(project.id); }
-    catch (error) { setNotice("打开项目失败：" + String(error)); }
+    try {
+      const selected = await open({ directory: true, multiple: false, title: "打开审计项目文件夹" });
+      if (typeof selected !== "string") return;
+      const record = await invoke<ProjectRecord>("open_project", { path: selected });
+      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags };
+      setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setActiveId(project.id);
+    } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
   async function exportFactConfirmation() {
     if (!active) return;
@@ -76,12 +84,19 @@ export default function App() {
     }
   }
 
-  function createProject(event: React.FormEvent) {
+  async function createProject(event: React.FormEvent) {
     event.preventDefault();
     const name = projectName.trim();
     if (!name || !folderPath) { setNotice("请填写项目名称并选择文件夹。"); return; }
-    const project: Project = { id: crypto.randomUUID(), name, updated: new Date().toLocaleDateString("zh-CN"), folderPath, auditPeriod, dialect, tags: tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean), nextFactNumber: profile.nextFactNumber || 1 };
-    setProjects((items) => [project, ...items]); setActiveId(project.id); setProjectName(""); setFolderPath(""); setAuditPeriod(""); setTagsText(""); setShowCreate(false);
+    const id = crypto.randomUUID();
+    const tags = tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean);
+    try {
+      const record = await invoke<ProjectRecord>("initialize_project", { path: folderPath, id, name, auditPeriod: auditPeriod || null, dialect, tags });
+      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, nextFactNumber: profile.nextFactNumber || 1 };
+      setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setActiveId(project.id); setProjectName(""); setFolderPath(""); setAuditPeriod(""); setTagsText(""); setShowCreate(false);
+      setNotice("项目数据库已初始化，项目资料目录已建立。");
+    } catch (error) { setNotice("创建项目失败，未登记项目：" + String(error)); }
   }
 
   return <div className="app-shell">
