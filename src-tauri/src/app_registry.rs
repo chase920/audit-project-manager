@@ -1,7 +1,7 @@
 use crate::project_store::ProjectRecord;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, time::Duration};
+use std::{collections::HashMap, fs, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Manager};
 
 const REGISTRY_SCHEMA_VERSION: i64 = 2;
@@ -76,7 +76,12 @@ fn open_registry(app: &AppHandle) -> Result<Connection, String> {
             .map_err(|error| format!("启动个人资料迁移事务失败：{error}"))?;
         transaction
             .execute_batch(
-                "CREATE TABLE user_profile (
+                "CREATE TABLE project_checklists (
+                    project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                    checklist_json TEXT NOT NULL DEFAULT '{}',
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE user_profile (
                     id INTEGER PRIMARY KEY CHECK(id = 1),
                     name TEXT NOT NULL DEFAULT '',
                     employee_no TEXT NOT NULL DEFAULT '',
@@ -134,9 +139,12 @@ pub fn list_projects(app: &AppHandle) -> Result<Vec<ProjectRecord>, String> {
     let connection = open_registry(app)?;
     let mut statement = connection
         .prepare(
-            "SELECT project_id, name, project_path, audit_period, dialect,
-                    tags_json, created_at, updated_at
-             FROM projects ORDER BY last_opened_at DESC, updated_at DESC",
+            "SELECT p.project_id, p.name, p.project_path, p.audit_period, p.dialect,
+                    p.tags_json, p.created_at, p.updated_at,
+                    COALESCE(c.checklist_json, '{}')
+             FROM projects p
+             LEFT JOIN project_checklists c ON c.project_id = p.project_id
+             ORDER BY p.last_opened_at DESC, p.updated_at DESC",
         )
         .map_err(|error| format!("准备项目列表查询失败：{error}"))?;
     let rows = statement
@@ -150,12 +158,13 @@ pub fn list_projects(app: &AppHandle) -> Result<Vec<ProjectRecord>, String> {
                 row.get::<_, String>(5)?,
                 row.get::<_, String>(6)?,
                 row.get::<_, String>(7)?,
+                row.get::<_, String>(8)?,
             ))
         })
         .map_err(|error| format!("读取项目列表失败：{error}"))?;
 
     rows.map(|row| {
-        let (id, name, folder_path, audit_period, dialect, tags_json, created_at, updated_at) =
+        let (id, name, folder_path, audit_period, dialect, tags_json, created_at, updated_at, checklist_json) =
             row.map_err(|error| format!("读取项目列表记录失败：{error}"))?;
         Ok(ProjectRecord {
             id,
@@ -167,6 +176,8 @@ pub fn list_projects(app: &AppHandle) -> Result<Vec<ProjectRecord>, String> {
                 .map_err(|error| format!("项目注册表标签数据损坏：{error}"))?,
             created_at,
             updated_at,
+            checklist: serde_json::from_str(&checklist_json)
+                .map_err(|error| format!("项目驾驶舱数据损坏：{error}"))?,
         })
     })
     .collect()
@@ -239,4 +250,64 @@ pub fn save_profile(app: &AppHandle, profile: &ProfileRecord) -> Result<ProfileR
         employee_no: employee_no.to_string(),
         next_fact_number: profile.next_fact_number,
     })
+}
+
+pub fn load_project_checklist(
+    app: &AppHandle,
+    project_id: &str,
+) -> Result<HashMap<String, bool>, String> {
+    let connection = open_registry(app)?;
+    let json = connection
+        .query_row(
+            "SELECT checklist_json FROM project_checklists WHERE project_id = ?1",
+            [project_id],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|error| format!("读取项目阶段任务失败：{error}"))?;
+    match json {
+        Some(value) => serde_json::from_str(&value)
+            .map_err(|error| format!("项目阶段任务数据损坏：{error}")),
+        None => Ok(HashMap::new()),
+    }
+}
+
+pub fn save_project_checklist(
+    app: &AppHandle,
+    project_id: &str,
+    checklist: &HashMap<String, bool>,
+) -> Result<HashMap<String, bool>, String> {
+    if project_id.trim().is_empty() || project_id.len() > 64 || checklist.len() > 100 {
+        return Err("项目标识或阶段任务数量无效。".into());
+    }
+    if checklist.keys().any(|key| {
+        key.is_empty()
+            || key.len() > 64
+            || !key.chars().all(|character| {
+                character.is_ascii_lowercase()
+                    || character.is_ascii_digit()
+                    || character == '-'
+                    || character == '_'
+            })
+    }) {
+        return Err("阶段任务标识格式无效。".into());
+    }
+
+    let connection = open_registry(app)?;
+    let json = serde_json::to_string(checklist)
+        .map_err(|error| format!("序列化阶段任务失败：{error}"))?;
+    let changed = connection
+        .execute(
+            "INSERT INTO project_checklists (project_id, checklist_json, updated_at)
+             VALUES (?1, ?2, strftime('%s', 'now'))
+             ON CONFLICT(project_id) DO UPDATE SET
+                checklist_json = excluded.checklist_json,
+                updated_at = excluded.updated_at",
+            params![project_id, json],
+        )
+        .map_err(|error| format!("保存项目阶段任务失败：{error}"))?;
+    if changed == 0 {
+        return Err("项目阶段任务未能保存。".into());
+    }
+    Ok(checklist.clone())
 }
