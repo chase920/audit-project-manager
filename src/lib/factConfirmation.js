@@ -23,9 +23,9 @@ export async function downloadFactConfirmation(project, profile, code) {
   try {
     const link = document.createElement("a");
     link.href = url;
-    link.download = project.name + "-事实确认书-" + code + ".docx";
+    link.download = (project.name + "-事实确认书-" + code).replace(/[\\/:*?"<>|]/g, "_") + ".docx";
     link.click();
   } finally {
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
