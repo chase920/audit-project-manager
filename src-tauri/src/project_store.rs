@@ -864,7 +864,7 @@ mod tests {
             .unwrap();
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
 
-        connection.close().unwrap();
+        drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
 
