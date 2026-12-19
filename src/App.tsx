@@ -18,6 +18,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => loadTheme(getStorage()));
   const [projects, setProjects] = useState<Project[]>(() => loadProjects(getStorage()));
   const [activeId, setActiveId] = useState<string | null>(() => loadActiveProjectId(getStorage(), projects));
+  const [registryLoaded, setRegistryLoaded] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [folderPath, setFolderPath] = useState("");
@@ -44,8 +45,11 @@ export default function App() {
   useEffect(() => { if (activeId) setStoredValue(getStorage(), "apm-active-project", activeId); else removeStoredValue(getStorage(), "apm-active-project"); }, [activeId]);
   useEffect(() => {
     let cancelled = false;
-    invoke<ProjectRecord[]>("list_projects")
-      .then(records => {
+    Promise.all([
+      invoke<ProjectRecord[]>("list_projects"),
+      invoke<string | null>("get_active_project"),
+    ])
+      .then(([records, persistedActiveId]) => {
         if (cancelled) return;
         const merged = mergeRegistryProjects(records, projects);
         const cachedById = new Map(projects.map(project => [project.id, project]));
@@ -66,16 +70,25 @@ export default function App() {
         });
         setProjects(merged);
         setActiveId(current =>
-          current && merged.some(project => project.id === current)
-            ? current
-            : records[0]?.id || merged[0]?.id || null,
+          persistedActiveId && merged.some(project => project.id === persistedActiveId)
+            ? persistedActiveId
+            : current && merged.some(project => project.id === current)
+              ? current
+              : records[0]?.id || merged[0]?.id || null,
         );
+        setRegistryLoaded(true);
       })
       .catch(error => {
         if (!cancelled) setNotice("读取本机项目注册表失败：" + String(error));
       });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!registryLoaded) return;
+    invoke("set_active_project", { projectId: activeId })
+      .catch(error => setNotice("保存当前项目选择失败：" + String(error)));
+  }, [activeId, registryLoaded]);
 
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
