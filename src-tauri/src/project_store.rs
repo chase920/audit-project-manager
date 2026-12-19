@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -159,6 +160,7 @@ pub struct ProjectRecord {
     pub tags: Vec<String>,
     pub created_at: String,
     pub updated_at: String,
+    pub checklist: HashMap<String, bool>,
 }
 
 fn now() -> String {
@@ -285,6 +287,7 @@ fn read(connection: &Connection, project_root: &Path) -> Result<Option<ProjectRe
                 tags: serde_json::from_str(&tags_json).map_err(|e| format!("项目标签损坏：{e}"))?,
                 created_at,
                 updated_at,
+                checklist: HashMap::new(),
             })
         },
     )
