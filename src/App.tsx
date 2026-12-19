@@ -24,7 +24,7 @@ export default function App() {
   const [showProfile, setShowProfile] = useState(false);
   const [exportingFact, setExportingFact] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [fontScale, setFontScale] = useState(() => Number(getStorage()?.getItem("apm-font-scale") || "100"));
+  const [fontScale, setFontScale] = useState(() => { const stored = Number(getStorage()?.getItem("apm-font-scale") || "100"); return Number.isFinite(stored) ? Math.min(150, Math.max(85, stored)) : 100; });
   const [fontName, setFontName] = useState(() => getStorage()?.getItem("apm-font-name") || "");
   const [auditPeriod, setAuditPeriod] = useState("");
   const [dialect, setDialect] = useState("标准 SQL");
