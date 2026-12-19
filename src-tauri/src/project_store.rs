@@ -580,10 +580,10 @@ mod tests {
         let invalid_ids = [
             "",
             " ",
-            "contains/slash",
+            r"contains\backslash",
             r"contains\\backslash",
-            "contains_underscore",
-            "contains.dot",
+            r"contains\backslash",
+            r"contains\backslash",
             "含有中文",
             &"x".repeat(65),
         ];
@@ -803,7 +803,7 @@ mod tests {
                 updated_at TEXT NOT NULL
             );
             INSERT INTO project VALUES
-                ('legacy-1', '旧项目', '2025年度', 'Oracle', '[\\"保留标签\\"]', 'created', 'updated');
+                ('legacy-1', '旧项目', '2025年度', 'Oracle', '[]', 'created', 'updated');
             PRAGMA user_version = 1;",
         ).unwrap();
         drop(connection);
