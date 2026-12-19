@@ -432,6 +432,7 @@ mod tests {
             .unwrap();
         assert_eq!(table_count, 11);
 
+        drop(connection);
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -740,6 +741,12 @@ mod tests {
              (id, script_id, script_version_id, run_at, outcome)
              VALUES ('run-1', 'script-1', 'script-v1', 'now', 'manual-success')",
         );
+        execute_valid(
+            &connection,
+            "INSERT INTO project
+             (id, name, dialect, tags_json, created_at, updated_at)
+             VALUES ('first-project', '第一个项目', 'MySQL', '[]', 'now', 'now')",
+        );
         assert_rejected(
             &connection,
             "INSERT INTO project
@@ -817,7 +824,7 @@ mod tests {
                 updated_at TEXT NOT NULL
             );
             INSERT INTO project VALUES
-                ('legacy-1', '旧项目', '2025年度', 'Oracle', '[]', 'created', 'updated');
+                ('legacy-1', '旧项目', '2025年度', 'Oracle', json_array('保留标签'), 'created', 'updated');
             PRAGMA user_version = 1;",
             )
             .unwrap();
