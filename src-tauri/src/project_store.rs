@@ -197,32 +197,53 @@ fn root(path: &str) -> Result<PathBuf, String> {
 }
 
 fn migrate(connection: &mut Connection) -> Result<(), String> {
-    let current: i64 = connection
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .map_err(|e| format!("读取数据库 schema 版本失败：{e}"))?;
+    loop {
+        let current: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|e| format!("读取数据库 schema 版本失败：{e}"))?;
 
-    if current > CURRENT_SCHEMA_VERSION {
-        return Err(format!(
-            "数据库版本 {current} 高于当前应用支持版本 {CURRENT_SCHEMA_VERSION}。"
-        ));
-    }
+        if current > CURRENT_SCHEMA_VERSION {
+            return Err(format!(
+                "数据库版本 {current} 高于当前应用支持版本 {CURRENT_SCHEMA_VERSION}。"
+            ));
+        }
 
-    for (version, sql) in MIGRATIONS.iter().filter(|(version, _)| *version > current) {
+        let Some((next_version, sql)) = MIGRATIONS
+            .iter()
+            .copied()
+            .find(|(version, _)| *version > current)
+        else {
+            break;
+        };
+
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| format!("启动数据库迁移事务失败：{e}"))?;
+        let locked_version: i64 = transaction
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|e| format!("读取事务内 schema 版本失败：{e}"))?;
+
+        if locked_version > CURRENT_SCHEMA_VERSION {
+            return Err(format!(
+                "数据库版本 {locked_version} 高于当前应用支持版本 {CURRENT_SCHEMA_VERSION}。"
+            ));
+        }
+        if locked_version >= next_version {
+            transaction
+                .commit()
+                .map_err(|e| format!("结束并发迁移事务失败：{e}"))?;
+            continue;
+        }
 
         transaction
             .execute_batch(sql)
-            .map_err(|e| format!("执行数据库迁移 v{version} 失败：{e}"))?;
-
+            .map_err(|e| format!("执行数据库迁移 v{next_version} 失败：{e}"))?;
         transaction
-            .pragma_update(None, "user_version", version)
+            .pragma_update(None, "user_version", next_version)
             .map_err(|e| format!("更新数据库 schema 版本失败：{e}"))?;
-
         transaction
             .commit()
-            .map_err(|e| format!("提交数据库迁移 v{version} 失败：{e}"))?;
+            .map_err(|e| format!("提交数据库迁移 v{next_version} 失败：{e}"))?;
     }
 
     Ok(())
