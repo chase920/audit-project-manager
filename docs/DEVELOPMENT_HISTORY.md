@@ -421,3 +421,16 @@
 - 修正 DOCX 文本长度恰好等于 100,000 字符时被错误标记为截断的问题：仅在确实存在超出上限的额外文本时标记 `truncated=true`。
 - Office 预览测试由 22 项增至 23 项；PR #32 最新 head `9edbbece1df00469a778763287300e4d9364400f` 的 Windows/Unix CI 正在运行。
 - 状态：IMPORT-HARDENING-CI-PENDING / OFFICE-BOUNDARY-FIX-CI-PENDING。
+
+
+### 7.21 / 2026-12-19：项目驾驶舱与 Windows 0.2.0-rc.1 候选构建准备
+- 研发分支：`fix/windows-dialog-profile-ui`；PR [#47](https://github.com/chase920/audit-project-manager/pull/47)，目标分支 `develop`。
+- 本轮功能提交：`d9e5963fe094632363c859bcb82d9bb003b789a6`。
+- 功能变化：项目驾驶舱新增七阶段手动任务清单、完成进度、阶段状态和项目资料摘要；项目创建/打开增加原生文件夹选择；补充审计员姓名/员工号、事实确认书 DOCX 导出、SQL 方言、项目标签、字体导入和界面缩放。
+- 统计口径调整：总览只显示来自当前项目记录的项目数、关联文件夹数、未完成任务数和已设置审计期间项目数；不再把占位值标成真实资料数/问题数。
+- 自动化验证：Actions run [50460579828](https://github.com/chase920/audit-project-manager/actions/runs/50460579828) 对应提交 `d9e5963`，前端构建、前端持久化回归、Rust fmt、Clippy、cargo check、cargo test 全部 success。
+- 打包发现：该 run 的 `Build Windows installers` job 被旧条件跳过（PR 事件不构建安装包），因此 run success 不代表安装包已生成。
+- 本轮发布准备改动：版本号统一提升至 `0.2.0-rc.1`；新增 `CHANGELOG.md`；修改 Windows workflow，使 PR 质量门禁通过后也构建 NSIS/MSI 并上传 14 天 artifact。
+- 候选版功能边界：项目资料与驾驶舱仍是 localStorage 数据模型；文件夹选择仅保存路径，不等于真实目录扫描/导入；驾驶舱为手工勾选；未完成 Windows 10 实机安装、升级、启动验收。
+- 待验证：本次发布准备提交触发的新 Actions run，尤其 Windows 安装包构建、产物非空检查、artifact 上传。只有这些步骤通过后才能提供本轮安装包；Windows 10 实机验收前仍标记 RC，不标记稳定正式版。
+- 状态：FEATURE-CI-PASS / RELEASE-DOC-DONE / PACKAGE-VERIFY-PENDING / WIN10-DEVICE-PENDING。
