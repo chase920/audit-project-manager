@@ -487,3 +487,26 @@
 - 验证状态：支线尚未创建集成 PR，未取得 Actions 结果；不得标记 CI-PASS。
 - 后续：创建针对本轮集成分支的 PR；检查 Tauri AppHandle 注入、SQLite 注册表、前端 TypeScript 和 5 项 Node 回归测试；修复所有失败后合并回第一轮集成分支。
 - 状态：DONE-CODE / VERIFY。
+
+
+### 9.4 第一轮并行支线扩展：个人资料与驾驶舱状态持久化
+- 分支：`round1/workspace-state-persistence`，基于 `7713d0843bb4030ba33d6de7aaae122526b238e3`。
+- 代码提交：
+  - `f3cbd95bdb24149ec36ad3959fae1306e393b4e3` — 应用级注册表升级至 schema v2，新增个人资料表。
+  - `2994b7aa5520428203f0617042b0ad9ee2c6f827` — 增加 get_profile / save_profile Tauri IPC。
+  - `715b83a85f97e6ca2566140414259db04aa31985` — 前端个人资料读取、保存和事实确认书编号递增改为 SQLite 优先；保留 localStorage 迁移/缓存。
+  - `f12a7928e8345ba6e94bc9907ef9e76f3b346738` — 项目记录增加 checklist 数据契约。
+  - `f78c99ed8f700b078b96eec4825228dd77ae5033` — 注册表 v2 增加 project_checklists，支持按项目保存驾驶舱任务状态。
+  - `df658207687740c8b67a9e6712da520c8949e27c` — 增加 save_project_checklist IPC；项目创建/打开时恢复清单。
+  - `02a28fbb91f5496f9b35eb3fbed8b8614e7667db`、`b29303d8a377d990c6036b525a5158aab334da44` — 前端映射与类型契约加入 SQLite checklist。
+  - `a7b2f4b789fb6f662945e5660f7e1cab5cb4b055` — 驾驶舱勾选状态保存到 SQLite。
+  - `21cd5aae9e7d4c2346fa1447a01f838d044453df` — 注册表连接显式启用外键。
+  - `82061c7ba117bda1dd93eafc85874e8b00a72cab` — 抽离可测试数据库函数，增加注册表迁移、旧版本升级、个人资料、驾驶舱任务和外键测试。
+  - `ab580cfc2878f938e9c2e393ec49fb50298d8231`、`7cb252c6d5edb1e62eb1d41de82dd9752c8bef68`、`1c727ab5ec463ebdcc27da5557b683aa5e8140e6` — 保留旧 localStorage 驾驶舱进度并迁移到 SQLite。
+  - `5546761d58be80f42d62f81d9608e9f86750f067` — 修正 Windows 文件句柄清理、旧迁移测试 fixture 和单项目约束测试的三个失败场景。
+  - `d3a15fc7cc9c212255b9cc966e252d003dad7f51` — 对齐 Rust 格式门禁。
+  - `beff4f99b33e8b99783999c8eefe1ceed279a010` — 更新数据模型文档至注册表 v2。
+- 当前持久化范围：项目导航/最近打开、项目基本信息、个人资料、事实确认书编号和驾驶舱任务状态均有 SQLite 存储路径；主题/字体/缩放等 UI 偏好继续保存在本地偏好存储。
+- 兼容策略：启动时以 SQLite 项目记录为主；对旧缓存中存在、而注册表清单为空的驾驶舱进度执行迁移；个人资料在注册表无记录时从旧缓存迁移。
+- 测试证据：前一集成基线 Actions run `50505148598` 的前端 build、Node tests、Rust fmt、Clippy、cargo check 通过；cargo test 发现 3 个测试问题（Windows 删除仍打开的 SQLite 文件、旧 fixture 标签数据不匹配、单例约束测试未插入首行）。修复已提交至当前支线，尚未取得修复后 CI 结果。
+- 状态：DONE-CODE / VERIFY；第一轮仍进行中。
