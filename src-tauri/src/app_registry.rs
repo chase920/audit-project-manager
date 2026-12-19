@@ -1,5 +1,5 @@
 use crate::project_store::ProjectRecord;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, time::Duration};
 use tauri::{AppHandle, Manager};
@@ -40,20 +40,22 @@ fn open_registry_path(path: &Path) -> Result<Connection, String> {
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|error| format!("启用项目注册表外键约束失败：{error}"))?;
 
-    let mut version: i64 = connection
-        .pragma_query_value(None, "user_version", |row| row.get(0))
-        .map_err(|error| format!("读取注册表版本失败：{error}"))?;
-    if version > REGISTRY_SCHEMA_VERSION {
-        return Err(format!(
-            "项目注册表版本 {version} 高于当前应用支持版本 {REGISTRY_SCHEMA_VERSION}。"
-        ));
-    }
-    if version < 1 {
-        let transaction = connection
-            .transaction()
-            .map_err(|error| format!("启动项目注册表初始化事务失败：{error}"))?;
-        transaction
-            .execute_batch(
+    loop {
+        let current: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|error| format!("读取注册表版本失败：{error}"))?;
+        if current > REGISTRY_SCHEMA_VERSION {
+            return Err(format!(
+                "项目注册表版本 {current} 高于当前应用支持版本 {REGISTRY_SCHEMA_VERSION}。"
+            ));
+        }
+        if current == REGISTRY_SCHEMA_VERSION {
+            break;
+        }
+
+        let next_version = current + 1;
+        let migration_sql = match next_version {
+            1 => {
                 "CREATE TABLE projects (
                     project_id TEXT PRIMARY KEY NOT NULL,
                     project_path TEXT NOT NULL UNIQUE,
@@ -66,23 +68,9 @@ fn open_registry_path(path: &Path) -> Result<Connection, String> {
                     last_opened_at TEXT NOT NULL
                 );
                 CREATE INDEX idx_projects_last_opened
-                    ON projects(last_opened_at DESC);",
-            )
-            .map_err(|error| format!("初始化项目注册表失败：{error}"))?;
-        transaction
-            .pragma_update(None, "user_version", 1)
-            .map_err(|error| format!("更新项目注册表版本失败：{error}"))?;
-        transaction
-            .commit()
-            .map_err(|error| format!("提交项目注册表初始化失败：{error}"))?;
-        version = 1;
-    }
-    if version < 2 {
-        let transaction = connection
-            .transaction()
-            .map_err(|error| format!("启动个人资料迁移事务失败：{error}"))?;
-        transaction
-            .execute_batch(
+                    ON projects(last_opened_at DESC);"
+            }
+            2 => {
                 "CREATE TABLE project_checklists (
                     project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
                     checklist_json TEXT NOT NULL DEFAULT '{}',
@@ -94,15 +82,38 @@ fn open_registry_path(path: &Path) -> Result<Connection, String> {
                     employee_no TEXT NOT NULL DEFAULT '',
                     next_fact_number INTEGER NOT NULL DEFAULT 1 CHECK(next_fact_number > 0),
                     updated_at TEXT NOT NULL
-                );",
-            )
-            .map_err(|error| format!("创建个人资料表失败：{error}"))?;
+                );"
+            }
+            _ => return Err(format!("缺少项目注册表迁移 v{next_version}。")),
+        };
+
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| format!("启动注册表迁移事务失败：{error}"))?;
+        let locked_version: i64 = transaction
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|error| format!("读取事务内注册表版本失败：{error}"))?;
+        if locked_version > REGISTRY_SCHEMA_VERSION {
+            return Err(format!(
+                "项目注册表版本 {locked_version} 高于当前应用支持版本 {REGISTRY_SCHEMA_VERSION}。"
+            ));
+        }
+        if locked_version >= next_version {
+            transaction
+                .commit()
+                .map_err(|error| format!("结束并发注册表迁移事务失败：{error}"))?;
+            continue;
+        }
+
         transaction
-            .pragma_update(None, "user_version", 2)
-            .map_err(|error| format!("更新个人资料 schema 版本失败：{error}"))?;
+            .execute_batch(migration_sql)
+            .map_err(|error| format!("执行项目注册表迁移 v{next_version} 失败：{error}"))?;
+        transaction
+            .pragma_update(None, "user_version", next_version)
+            .map_err(|error| format!("更新项目注册表版本失败：{error}"))?;
         transaction
             .commit()
-            .map_err(|error| format!("提交个人资料迁移失败：{error}"))?;
+            .map_err(|error| format!("提交项目注册表迁移失败：{error}"))?;
     }
     Ok(connection)
 }
