@@ -530,4 +530,36 @@ mod tests {
         fs::remove_file(&path).unwrap();
         fs::remove_dir(path.parent().unwrap()).unwrap();
     }
+    #[test]
+    fn concurrent_registry_migrations_are_serialized_safely() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+
+        let path = temporary_database();
+        let barrier = Arc::new(Barrier::new(2));
+        let mut workers = Vec::new();
+
+        for _ in 0..2 {
+            let worker_path = path.clone();
+            let start = Arc::clone(&barrier);
+            workers.push(thread::spawn(move || {
+                start.wait();
+                open_registry_path(&worker_path).map(drop)
+            }));
+        }
+
+        for worker in workers {
+            worker.join().unwrap().unwrap();
+        }
+
+        let connection = open_registry_path(&path).unwrap();
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, REGISTRY_SCHEMA_VERSION);
+        drop(connection);
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(path.parent().unwrap()).unwrap();
+    }
+
 }
