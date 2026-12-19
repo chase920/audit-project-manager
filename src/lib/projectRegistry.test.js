@@ -56,3 +56,12 @@ test("registry merge does not duplicate registered project IDs", () => {
   ]);
   assert.deepEqual(merged.map(project => project.id), ["project-1", "legacy"]);
 });
+
+test("persisted checklist overrides stale cached cockpit progress", () => {
+  const cached = [{ id: "project-1", checklist: { init: true, plan: true } }];
+  const merged = mergeRegistryProjects(
+    [record({ checklist: { init: false } })],
+    cached,
+  );
+  assert.deepEqual(merged[0].checklist, { init: false });
+});
