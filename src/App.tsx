@@ -128,7 +128,6 @@ export default function App() {
       const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist };
       setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
       setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
-      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
@@ -194,6 +193,7 @@ export default function App() {
       const record = await invoke<ProjectRecord>("initialize_project", { path: folderPath, id, name, auditPeriod: auditPeriod || null, dialect, tags });
       const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist, nextFactNumber: profile.nextFactNumber || 1 };
       setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
       setActiveId(project.id); setProjectName(""); setFolderPath(""); setAuditPeriod(""); setTagsText(""); setShowCreate(false);
       setNotice("项目数据库已初始化，项目资料目录已建立。");
     } catch (error) { setNotice("创建项目失败，未登记项目：" + String(error)); }
