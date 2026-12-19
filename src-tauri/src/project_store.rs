@@ -866,4 +866,40 @@ mod tests {
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
     }
+    #[test]
+    fn concurrent_schema_migrations_are_serialized_safely() {
+        use std::sync::{Arc, Barrier};
+        use std::thread;
+
+        let directory = temp();
+        let database_path = directory.join("concurrent.sqlite");
+        let barrier = Arc::new(Barrier::new(2));
+        let mut workers = Vec::new();
+
+        for _ in 0..2 {
+            let path = database_path.clone();
+            let start = Arc::clone(&barrier);
+            workers.push(thread::spawn(move || {
+                let mut connection = Connection::open(path).unwrap();
+                connection
+                    .busy_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+                start.wait();
+                migrate(&mut connection)
+            }));
+        }
+
+        for worker in workers {
+            worker.join().unwrap().unwrap();
+        }
+
+        let connection = Connection::open(&database_path).unwrap();
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, CURRENT_SCHEMA_VERSION);
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
 }
