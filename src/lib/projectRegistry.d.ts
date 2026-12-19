@@ -7,6 +7,7 @@ export type RegistryProjectRecord = {
   tags: string[];
   createdAt: string;
   updatedAt: string;
+  checklist?: Record<string, boolean>;
 };
 export type CachedProject = {
   id: string;
