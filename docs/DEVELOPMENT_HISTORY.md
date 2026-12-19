@@ -472,3 +472,18 @@
 - 第一轮尚未完成：统一项目列表/个人资料/驾驶舱状态持久化；补齐 Repository/IPC 服务；继续完善数据模型约束与迁移测试；达到四条主线和 30 个细分测试场景要求；完成 CI 全绿。
 - 状态：DONE-CODE / VERIFY；第一轮进行中，未达到退出门槛。
 
+
+
+### 9.3 第一轮并行支线：应用级项目注册表与前端恢复
+- 分支：`round1/project-registry-persistence`，基于第一轮 schema 集成提交 `20cdc0994bd17bca8a58732a61178c607294cb25`。
+- 代码提交：
+  - `b0f4849017a02c3dc43ec1fcd15e74daaed575df` — 新增应用级 SQLite 项目注册表，保存项目路径、基础信息和最近打开时间。
+  - `1c88936528362234ebdf9eca18709e2a8672fd2f` — 增加 list_projects IPC，并在项目创建/打开成功后 upsert 注册表。
+  - `f20dde47c5eb4914112357be5ca409530915abae`、`4c36e9a3b4102c3d18a4bebcd7d7321bdc7a0842` — 新增前端注册表映射模块及 TypeScript 契约。
+  - `c34488a910e15cb05597a416127bb22d3ea54337` — 新增注册表映射/合并回归测试。
+  - `8045692902a5a23e0f01818b3f3b5a4ee2e3f433` — 应用启动时从 SQLite 恢复最近项目，数据库记录优先，同时保留未登记的旧缓存项目。
+  - `c53a51b18f724b9c1248ceb3c996c5e121442088` — 补充应用级注册表数据模型说明。
+- 设计边界：应用级注册表只用于项目导航索引；每个项目业务数据仍位于项目目录的 .audit/project.db。驾驶舱清单、个人资料和事实确认编号尚未完全迁入 SQLite。
+- 验证状态：支线尚未创建集成 PR，未取得 Actions 结果；不得标记 CI-PASS。
+- 后续：创建针对本轮集成分支的 PR；检查 Tauri AppHandle 注入、SQLite 注册表、前端 TypeScript 和 5 项 Node 回归测试；修复所有失败后合并回第一轮集成分支。
+- 状态：DONE-CODE / VERIFY。
