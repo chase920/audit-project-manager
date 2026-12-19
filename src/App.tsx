@@ -6,7 +6,7 @@ import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredV
 import { loadCustomFont, saveCustomFont } from "./lib/fontStorage.js";
 import { downloadFactConfirmation } from "./lib/factConfirmation.js";
 import { getProjectProgress, getProjectStage, PROJECT_TASKS } from "./lib/projectCockpit.js";
-import { mergeRegistryProjects } from "./lib/projectRegistry.js";
+import { mergeRegistryProjects, resolveActiveProjectId } from "./lib/projectRegistry.js";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
@@ -18,6 +18,8 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => loadTheme(getStorage()));
   const [projects, setProjects] = useState<Project[]>(() => loadProjects(getStorage()));
   const [activeId, setActiveId] = useState<string | null>(() => loadActiveProjectId(getStorage(), projects));
+  const [registryLoaded, setRegistryLoaded] = useState(false);
+  const [registeredProjectIds, setRegisteredProjectIds] = useState<string[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [folderPath, setFolderPath] = useState("");
@@ -44,8 +46,11 @@ export default function App() {
   useEffect(() => { if (activeId) setStoredValue(getStorage(), "apm-active-project", activeId); else removeStoredValue(getStorage(), "apm-active-project"); }, [activeId]);
   useEffect(() => {
     let cancelled = false;
-    invoke<ProjectRecord[]>("list_projects")
-      .then(records => {
+    Promise.all([
+      invoke<ProjectRecord[]>("list_projects"),
+      invoke<string | null>("get_active_project"),
+    ])
+      .then(([records, persistedActiveId]) => {
         if (cancelled) return;
         const merged = mergeRegistryProjects(records, projects);
         const cachedById = new Map(projects.map(project => [project.id, project]));
@@ -65,17 +70,22 @@ export default function App() {
           }
         });
         setProjects(merged);
-        setActiveId(current =>
-          current && merged.some(project => project.id === current)
-            ? current
-            : records[0]?.id || merged[0]?.id || null,
-        );
+        setRegisteredProjectIds(records.map(record => record.id));
+        setActiveId(resolveActiveProjectId(persistedActiveId, activeId, records, merged));
+        setRegistryLoaded(true);
       })
       .catch(error => {
         if (!cancelled) setNotice("读取本机项目注册表失败：" + String(error));
       });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!registryLoaded) return;
+    if (activeId && !registeredProjectIds.includes(activeId)) return;
+    invoke("set_active_project", { projectId: activeId })
+      .catch(error => setNotice("保存当前项目选择失败：" + String(error)));
+  }, [activeId, registryLoaded, registeredProjectIds]);
 
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
@@ -111,6 +121,7 @@ export default function App() {
       const record = await invoke<ProjectRecord>("open_project", { path: selected });
       const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist };
       setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
@@ -176,6 +187,7 @@ export default function App() {
       const record = await invoke<ProjectRecord>("initialize_project", { path: folderPath, id, name, auditPeriod: auditPeriod || null, dialect, tags });
       const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist, nextFactNumber: profile.nextFactNumber || 1 };
       setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
       setActiveId(project.id); setProjectName(""); setFolderPath(""); setAuditPeriod(""); setTagsText(""); setShowCreate(false);
       setNotice("项目数据库已初始化，项目资料目录已建立。");
     } catch (error) { setNotice("创建项目失败，未登记项目：" + String(error)); }

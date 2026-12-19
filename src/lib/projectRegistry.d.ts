@@ -22,3 +22,10 @@ export type CachedProject = {
 };
 export function fromRegistryRecord(record: RegistryProjectRecord, cachedProject?: CachedProject): CachedProject;
 export function mergeRegistryProjects(records: RegistryProjectRecord[], cachedProjects: CachedProject[]): CachedProject[];
+
+export function resolveActiveProjectId(
+  persistedActiveId: string | null,
+  cachedActiveId: string | null,
+  records: RegistryProjectRecord[],
+  projects: CachedProject[],
+): string | null;

@@ -61,6 +61,19 @@ fn save_project_checklist(
     app_registry::save_project_checklist(&app, &project_id, &checklist)
 }
 
+#[tauri::command]
+fn get_active_project(app: AppHandle) -> Result<Option<String>, String> {
+    app_registry::get_active_project(&app)
+}
+
+#[tauri::command]
+fn set_active_project(
+    app: AppHandle,
+    project_id: Option<String>,
+) -> Result<Option<String>, String> {
+    app_registry::set_active_project(&app, project_id.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -71,7 +84,9 @@ pub fn run() {
             list_projects,
             get_profile,
             save_profile,
-            save_project_checklist
+            save_project_checklist,
+            get_active_project,
+            set_active_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
