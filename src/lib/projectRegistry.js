@@ -13,7 +13,9 @@ export function fromRegistryRecord(record, cachedProject) {
     dialect: record.dialect,
     tags: Array.isArray(record.tags) ? [...record.tags] : [],
     nextFactNumber: cachedProject?.nextFactNumber,
-    checklist: cachedProject?.checklist,
+    checklist: record.checklist && typeof record.checklist === "object"
+      ? { ...record.checklist }
+      : cachedProject?.checklist,
   };
 }
 
