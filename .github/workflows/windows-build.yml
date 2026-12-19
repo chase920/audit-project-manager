@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - develop
+      - "round2/**"
     tags:
       - "v*"
   workflow_dispatch:
