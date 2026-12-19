@@ -3,6 +3,7 @@ mod project_store;
 
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
+use std::collections::HashMap;
 use tauri::AppHandle;
 
 #[tauri::command]
@@ -15,7 +16,7 @@ fn initialize_project(
     dialect: String,
     tags: Vec<String>,
 ) -> Result<ProjectRecord, String> {
-    let project = project_store::initialize_project(
+    let mut project = project_store::initialize_project(
         &path,
         &id,
         &name,
@@ -24,13 +25,15 @@ fn initialize_project(
         &tags,
     )?;
     app_registry::register_project(&app, &project)?;
+    project.checklist = app_registry::load_project_checklist(&app, &project.id)?;
     Ok(project)
 }
 
 #[tauri::command]
 fn open_project(app: AppHandle, path: String) -> Result<ProjectRecord, String> {
-    let project = project_store::open_project(&path)?;
+    let mut project = project_store::open_project(&path)?;
     app_registry::register_project(&app, &project)?;
+    project.checklist = app_registry::load_project_checklist(&app, &project.id)?;
     Ok(project)
 }
 
@@ -49,6 +52,15 @@ fn save_profile(app: AppHandle, profile: ProfileRecord) -> Result<ProfileRecord,
     app_registry::save_profile(&app, &profile)
 }
 
+#[tauri::command]
+fn save_project_checklist(
+    app: AppHandle,
+    project_id: String,
+    checklist: HashMap<String, bool>,
+) -> Result<HashMap<String, bool>, String> {
+    app_registry::save_project_checklist(&app, &project_id, &checklist)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -58,7 +70,8 @@ pub fn run() {
             open_project,
             list_projects,
             get_profile,
-            save_profile
+            save_profile,
+            save_project_checklist
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
