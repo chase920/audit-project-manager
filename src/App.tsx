@@ -14,7 +14,7 @@ const FileMapWorkspace = React.lazy(() => import("./FileMapWorkspace"));
 import { applyAppearance, DEFAULT_APPEARANCE, FONT_SCALE_OPTIONS, loadAppearance, RECOMMENDED_APPEARANCE, saveAppearance, SPACE_SCALE_OPTIONS, UI_SCALE_OPTIONS, type Appearance } from "./appearance";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, FilePlus, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, Link2, ClipboardList, Activity, HardDriveDownload, Map as MapIcon } from "lucide-react";
+import { UserRound, Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, FilePlus, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, Link2, ClipboardList, Activity, HardDriveDownload, Map as MapIcon } from "lucide-react";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; path: string };
