@@ -221,7 +221,7 @@ mod tests {
         let db = Connection::open(root.join(".audit/project.db")).unwrap();
         db.execute_batch("CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, imported_at TEXT, deleted_at TEXT);").unwrap();
         drop(db);
-        let source = root.with_extension("txt");
+        let source = root.with_extension("csv");
         fs::write(&source, b"evidence,amount\nA,100\n").unwrap();
         (root, source)
     }
