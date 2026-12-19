@@ -6,6 +6,7 @@ import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredV
 import { loadCustomFont, saveCustomFont } from "./lib/fontStorage.js";
 import { downloadFactConfirmation } from "./lib/factConfirmation.js";
 import { getProjectProgress, getProjectStage, PROJECT_TASKS } from "./lib/projectCockpit.js";
+import { mergeRegistryProjects } from "./lib/projectRegistry.js";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
@@ -41,6 +42,25 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.theme = theme; setStoredValue(getStorage(), "apm-theme", theme); }, [theme]);
   useEffect(() => { setStoredValue(getStorage(), "apm-projects", JSON.stringify(projects)); }, [projects]);
   useEffect(() => { if (activeId) setStoredValue(getStorage(), "apm-active-project", activeId); else removeStoredValue(getStorage(), "apm-active-project"); }, [activeId]);
+  useEffect(() => {
+    let cancelled = false;
+    invoke<ProjectRecord[]>("list_projects")
+      .then(records => {
+        if (cancelled) return;
+        const merged = mergeRegistryProjects(records, projects);
+        setProjects(merged);
+        setActiveId(current =>
+          current && merged.some(project => project.id === current)
+            ? current
+            : records[0]?.id || merged[0]?.id || null,
+        );
+      })
+      .catch(error => {
+        if (!cancelled) setNotice("读取本机项目注册表失败：" + String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
   useEffect(() => { let cancelled = false; loadCustomFont().then(async (buffer) => { if (!buffer || cancelled) return; try { const face = await new FontFace("AuditCustomFont", buffer).load(); if (!cancelled) { document.fonts.add(face); setFontName("AuditCustomFont"); } } catch { setNotice("已保存的自定义字体无法载入，请重新导入字体文件。"); } }).catch(() => { if (!cancelled) setNotice("读取自定义字体失败，可在设置中重新导入。"); }); return () => { cancelled = true; }; }, []);
