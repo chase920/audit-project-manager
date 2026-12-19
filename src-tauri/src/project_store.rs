@@ -581,7 +581,7 @@ mod tests {
             "",
             " ",
             "contains/slash",
-            "contains\\\\backslash",
+            r"contains\\backslash",
             "contains_underscore",
             "contains.dot",
             "含有中文",
