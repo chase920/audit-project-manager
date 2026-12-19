@@ -13,8 +13,9 @@ const OfficePreviewModal = React.lazy(() => import("./OfficePreviewModal"));
 const FileMapWorkspace = React.lazy(() => import("./FileMapWorkspace"));
 import { applyAppearance, DEFAULT_APPEARANCE, FONT_SCALE_OPTIONS, loadAppearance, RECOMMENDED_APPEARANCE, saveAppearance, SPACE_SCALE_OPTIONS, UI_SCALE_OPTIONS, type Appearance } from "./appearance";
 import { invoke } from "@tauri-apps/api/core";
+import { clearCustomFont, loadCustomFont, saveCustomFont } from "./customFont";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, FilePlus, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, Link2, ClipboardList, Activity, HardDriveDownload, Map as MapIcon } from "lucide-react";
+import { UserRound, Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, FilePlus, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, Link2, ClipboardList, Activity, HardDriveDownload, Map as MapIcon } from "lucide-react";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; path: string };
@@ -36,6 +37,9 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("apm-theme") as Theme) || "light");
   const [appearance, setAppearance] = useState<Appearance>(() => loadAppearance());
   const [showAppearance, setShowAppearance] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [customFontName, setCustomFontName] = useState("");
+  const [profile, setProfile] = useState<{ name: string; employeeId: string }>(() => { try { const value = JSON.parse(localStorage.getItem("apm-auditor-profile") || "{}") as Record<string, unknown>; return { name: typeof value.name === "string" ? value.name : "", employeeId: typeof value.employeeId === "string" ? value.employeeId : "" }; } catch { return { name: "", employeeId: "" }; } });
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [registryReady, setRegistryReady] = useState(false);
@@ -77,6 +81,23 @@ export default function App() {
       backlinkCounts.set(targetId, (backlinkCounts.get(targetId) || 0) + 1);
     }
   }));
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | undefined;
+    void loadCustomFont().then(async (stored) => {
+      if (!stored || cancelled) return;
+      objectUrl = URL.createObjectURL(stored.blob);
+      const face = new FontFace("APMCustom", `url("${objectUrl}")`);
+      await face.load();
+      URL.revokeObjectURL(objectUrl);
+      objectUrl = undefined;
+      if (cancelled) return;
+      document.fonts.add(face);
+      document.documentElement.style.setProperty("--app-font-family", '"APMCustom", system-ui, sans-serif');
+      setCustomFontName(stored.name);
+    }).catch((error) => { if (!cancelled) window.alert(`读取自定义字体失败：${String(error)}`); });
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, []);
   useEffect(() => { setPreviewAsset(null); }, [active?.id]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("apm-theme", theme); }, [theme]);
@@ -247,8 +268,13 @@ export default function App() {
   }
 
   async function chooseProjectPath() {
-    const selected = await open({ directory: true, multiple: false, title: "选择项目存放文件夹" });
-    if (typeof selected === "string") setProjectPath(selected);
+    setCreateError("");
+    try {
+      const selected = await open({ directory: true, multiple: false, title: "选择项目存放文件夹" });
+      if (typeof selected === "string") setProjectPath(selected);
+    } catch (error) {
+      setCreateError(`无法打开系统文件夹选择器：${String(error)}`);
+    }
   }
 
   async function openExistingProject() {
@@ -454,7 +480,7 @@ export default function App() {
       <div className="sidebar-bottom"><button className="nav-item" onClick={() => setShowAppearance(true)}><Settings2 size={17} />设置</button><button className="nav-item"><CircleHelp size={17} />帮助与反馈</button><div className="privacy-note"><ShieldCheck size={15} /><span>本地优先<br />项目资料默认仅保存在本机</span></div></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumb">工作空间 <span>/</span> <b>{activeView === "sql" ? "SQL 脚本库" : activeView === "anomalies" ? "异常数据与疑点" : activeView === "deliverables" ? "项目成果" : activeView === "evidence" ? "证据关联" : activeView === "tasks" ? "审计任务" : activeView === "insights" ? "项目驾驶舱" : activeView === "backup" ? "备份与恢复" : activeView === "catalog" ? "项目文件地图" : activeView === "files" ? "文件地图" : active?.name || "总览"}</b></div><div className="top-actions"><label className="search-box"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索项目与资料…" /><kbd><Command size={10} /> K</kbd></label><div className="theme-switch" aria-label="切换主题">{(["light", "dark", "graphite"] as Theme[]).map((t) => <button key={t} title={`${t} theme`} className={theme === t ? "theme-active" : ""} onClick={() => setTheme(t)}>{t === "light" ? <Sun size={15} /> : t === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</button>)}</div><button className="avatar" title="审计工作区">审</button></div></header>
+      <header className="topbar"><div className="breadcrumb">工作空间 <span>/</span> <b>{activeView === "sql" ? "SQL 脚本库" : activeView === "anomalies" ? "异常数据与疑点" : activeView === "deliverables" ? "项目成果" : activeView === "evidence" ? "证据关联" : activeView === "tasks" ? "审计任务" : activeView === "insights" ? "项目驾驶舱" : activeView === "backup" ? "备份与恢复" : activeView === "catalog" ? "项目文件地图" : activeView === "files" ? "文件地图" : active?.name || "总览"}</b></div><div className="top-actions"><label className="search-box"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索项目与资料…" /><kbd><Command size={10} /> K</kbd></label><div className="theme-switch" aria-label="切换主题">{(["light", "dark", "graphite"] as Theme[]).map((t) => <button key={t} title={`${t} theme`} className={theme === t ? "theme-active" : ""} onClick={() => setTheme(t)}>{t === "light" ? <Sun size={15} /> : t === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</button>)}</div><button className="avatar" title="个人信息" aria-label="个人信息设置" onClick={() => setShowProfile(true)}>{profile.name.trim().slice(0,1) || "审"}</button></div></header>
       <div className="content">
         <div className="welcome-row"><div><div className="eyebrow">AUDIT PROJECTS · 个人工作台</div><h1>{active ? active.name : "让审计工作，有序可循。"}</h1><p>{active ? "项目工作空间已选中。后续将在这里组织资料、检查记录与证据链。" : "集中管理项目资料、检查过程与审计证据，建立清晰、可追溯的工作脉络。"}</p></div><div className="welcome-actions"><button className="outline-button" onClick={openExistingProject}><FolderOpen size={16} />打开项目</button><button className="primary-button" onClick={() => { setCreateError(""); setShowCreate(true); }}><Plus size={17} />新建项目</button></div></div>
         {active ? (activeView === "sql" ? <SqlWorkspace projectPath={active.path || ""} focusId={focus && (focus.entityType === "sql_script" || focus.entityType === "sql_run") ? focus.id : undefined} /> : activeView === "anomalies" ? <AnomalyWorkspace projectPath={active.path || ""} focusId={focus?.entityType === "anomaly" ? focus.id : undefined} /> : activeView === "deliverables" ? <DeliverableWorkspace projectPath={active.path || ""} focusId={focus?.entityType === "deliverable" ? focus.id : undefined} /> : activeView === "evidence" ? <EvidenceWorkspace projectPath={active.path || ""} /> : activeView === "tasks" ? <AuditTaskWorkspace projectPath={active.path || ""} focusId={focus?.entityType === "audit_task" ? focus.id : undefined} /> : activeView === "insights" ? <ProjectInsightsWorkspace projectPath={active.path || ""} /> : activeView === "backup" ? <ProjectBackupWorkspace projectPath={active.path || ""} /> : activeView === "catalog" ? <ProjectFileCatalogWorkspace projectPath={active.path || ""} /> : activeView === "files" ? <Suspense fallback={<div className="insights-hint">正在加载文件地图视图…</div>}><FileMapWorkspace projectPath={active.path || ""} /></Suspense> : <><ProjectInsightsWorkspace projectPath={active.path || ""} onOpenResult={jumpToEntity} /><AuditTaskWorkspace projectPath={active.path || ""} focusId={focus?.entityType === "audit_task" ? focus.id : undefined} /><ProjectBackupWorkspace projectPath={active.path || ""} /><section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间已打开 · {active.updated}</p></div><div className="asset-actions"><button className="subtle-button" disabled={assetBusy} onClick={() => importEvidence("public")}><FilePlus size={14} />{assetBusy ? "处理中…" : "导入公共资料"}</button><button className="subtle-button" disabled={assetBusy} onClick={() => importEvidence("specialized")}><FilePlus size={14} />导入专门资料</button><button className="subtle-button" onClick={() => { setActiveId(null); setActiveView("overview"); }}>返回总览</button></div></section><section className="asset-section"><div className="section-heading"><h2>项目资料</h2><span>{assets.length} 个结果 · {query.trim().length >= 3 ? "全文检索" : "全部资料"} · 自动保存 SHA-256 和版本快照</span></div>{assets.length === 0 ? <div className="asset-empty">{query.trim().length >= 3 ? "没有找到匹配资料。" : "尚未导入资料。可将公共资料和专门调阅资料分别归档。"}</div> : <div className="asset-list">{assets.map((asset) => <React.Fragment key={asset.id}><div className="asset-row" data-asset-id={asset.id} key={asset.id}><div className="asset-file-icon"><Archive size={16} /></div><div className="asset-file-main"><strong>{asset.name}</strong><small>{asset.relative_path}</small></div><div className="asset-file-meta"><b>V{asset.version_number}</b><small>{(asset.size_bytes / 1024).toFixed(1)} KB</small>{asset.relative_path.toLowerCase().endsWith(".pdf") && <button className="text-button" onClick={() => setPreviewAsset(asset)}>预览 PDF</button>}<button className="text-button" onClick={() => viewAssetLogs(asset)}>关联日志</button><button className="text-button" disabled={assetBusy} onClick={() => updateEvidence(asset)}>更新资料</button><button className="text-button" onClick={() => toggleAssetVersions(asset.id)}>{expandedAssetId === asset.id ? "收起历史" : "版本历史"}</button></div></div>{expandedAssetId === asset.id && <div style={{ margin: "0 0 var(--sp-12) var(--sp-44)", padding: "var(--sp-12) var(--sp-14)", border: "1px solid var(--border, #e5e7eb)", borderRadius: 10, background: "var(--surface, #fff)" }}>{versionsBusy ? <small>正在读取版本记录…</small> : assetVersions.length === 0 ? <small>暂无版本记录</small> : assetVersions.map((version) => <div key={version.id} data-fg="12" style={{ display: "flex", justifyContent: "space-between", gap: "var(--sp-12)", padding: "var(--sp-7) 0", borderBottom: "1px solid var(--border, #eee)" }}><span><b>V{version.version_number}</b> · {version.change_note || "无变更说明"}<small style={{ display: "block", opacity: .7, overflowWrap: "anywhere" }}>{version.sha256}</small></span><span data-fg="8" style={{ display: "flex", alignItems: "center", gap: "var(--sp-8)" }}><small>{(version.size_bytes / 1024).toFixed(1)} KB</small><button className="text-button" disabled={assetBusy || version.version_number === asset.version_number} onClick={() => restoreEvidenceVersion(asset, version)}>恢复此版本</button></span></div>)}</div>}</React.Fragment>)}</div>}</section><section className="asset-section"><div className="section-heading"><h2>每日检查日志</h2><button className="text-button" onClick={() => openLogEditor()}>+ 新建日志</button></div>{dailyLogs.length === 0 ? <div className="asset-empty">尚无检查日志。可记录每日检查事项、过程和结论。</div> : <div className="asset-list">{dailyLogs.map((log) => <div className="asset-row" data-log-id={log.id} key={log.id}><div className="asset-file-icon"><BookOpen size={16} /></div><div className="asset-file-main"><strong>{log.title}</strong><small>{log.log_date} · {log.content.slice(0, 100)}</small><small className="wiki-backlink-summary">{backlinkCounts.get(log.id) || 0} 次反向引用</small></div><button className="text-button" onClick={() => linkEvidenceToLog(log)}>关联资料</button><button className="text-button" onClick={() => viewLogEvidence(log)}>查看资料</button><button className="text-button" onClick={() => openLogEditor(log)}>编辑</button></div>)}</div>}</section></>) : <>
@@ -475,6 +501,15 @@ export default function App() {
           <div className="path-picker"><input id="project-path" value={projectPath} onChange={(e) => setProjectPath(e.target.value)} placeholder="请选择一个空文件夹" /><button type="button" className="subtle-button" onClick={chooseProjectPath}>选择文件夹</button></div>
           {createError && <p className="form-error" role="alert">{createError}</p>}
           <div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowCreate(false)}>取消</button><button type="submit" className="primary-button" disabled={!projectName.trim() || !projectPath.trim() || creating}><Plus size={16} />{creating ? "正在创建…" : "创建项目"}</button></div></form></div>}
+    {showProfile && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowProfile(false); }}>
+      <form className="modal profile-modal" role="dialog" aria-modal="true" aria-label="个人信息" onSubmit={(e) => { e.preventDefault(); const next = { name: profile.name.trim(), employeeId: profile.employeeId.trim() }; setProfile(next); localStorage.setItem("apm-auditor-profile", JSON.stringify(next)); setShowProfile(false); }}>
+        <div className="modal-top"><div className="modal-icon"><UserRound size={20} /></div><button type="button" className="icon-button" onClick={() => setShowProfile(false)} aria-label="关闭"><X size={18} /></button></div>
+        <h2>个人信息</h2><p>信息仅保存在本机，用于后续成果文档的审计员信息代入。</p>
+        <label className="field-label" htmlFor="auditor-name">姓名</label><input id="auditor-name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} maxLength={60} placeholder="请输入审计员姓名" />
+        <label className="field-label" htmlFor="auditor-employee-id">员工号</label><input id="auditor-employee-id" value={profile.employeeId} onChange={(e) => setProfile({ ...profile, employeeId: e.target.value })} maxLength={32} placeholder="请输入员工号" />
+        <div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowProfile(false)}>取消</button><button type="submit" className="primary-button">保存信息</button></div>
+      </form>
+    </div>}
     {showAppearance && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAppearance(false); }}>
       <div className="modal appearance-modal" role="dialog" aria-modal="true" aria-label="界面与字号设置">
         <div className="modal-top"><div className="modal-icon"><Settings2 size={20} /></div><button type="button" className="icon-button" onClick={() => setShowAppearance(false)} aria-label="关闭"><X size={18} /></button></div>
@@ -483,6 +518,7 @@ export default function App() {
         <div className="setting-row"><div className="setting-head"><strong>字体大小</strong><small>{Math.round(appearance.fontScale * 100)}%</small></div><div className="segmented" role="group" aria-label="字体大小">{FONT_SCALE_OPTIONS.map((opt) => <button key={opt.value} type="button" className={appearance.fontScale === opt.value ? "segmented-active" : ""} onClick={() => setAppearance({ ...appearance, fontScale: opt.value })}>{opt.label}</button>)}</div></div>
         <div className="setting-row"><div className="setting-head"><strong>界面大小</strong><small>{Math.round(appearance.uiScale * 100)}%</small></div><div className="segmented" role="group" aria-label="界面大小">{UI_SCALE_OPTIONS.map((opt) => <button key={opt.value} type="button" className={appearance.uiScale === opt.value ? "segmented-active" : ""} onClick={() => setAppearance({ ...appearance, uiScale: opt.value })}>{opt.label}</button>)}</div></div>
         <div className="setting-row"><div className="setting-head"><strong>间距</strong><small>{Math.round(appearance.spaceScale * 100)}%</small></div><div className="segmented" role="group" aria-label="间距">{SPACE_SCALE_OPTIONS.map((opt) => <button key={opt.value} type="button" className={appearance.spaceScale === opt.value ? "segmented-active" : ""} onClick={() => setAppearance({ ...appearance, spaceScale: opt.value })}>{opt.label}</button>)}</div></div>
+        <div className="setting-row"><div className="setting-head"><strong>自定义字体</strong><small>{customFontName || "使用系统默认字体"}</small></div><div className="font-actions"><label className="subtle-button font-upload-label" htmlFor="custom-font-file">导入字体</label><input id="custom-font-file" className="font-file-input" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" onChange={async (event) => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; if (!/\.(ttf|otf|woff2?)$/i.test(file.name) || file.size > 12 * 1024 * 1024) { window.alert("请选择 TTF、OTF、WOFF 或 WOFF2 字体文件，且文件不超过 12 MB。"); return; } try { const url = URL.createObjectURL(file); const face = new FontFace("APMCustom", `url("${url}")`); await face.load(); URL.revokeObjectURL(url); await saveCustomFont(file); document.fonts.add(face); document.documentElement.style.setProperty("--app-font-family", '"APMCustom", system-ui, sans-serif'); setCustomFontName(file.name); } catch (error) { window.alert(`导入字体失败：${String(error)}`); } }} />{customFontName && <button type="button" className="subtle-button" onClick={async () => { try { await clearCustomFont(); document.documentElement.style.removeProperty("--app-font-family"); setCustomFontName(""); } catch (error) { window.alert(`移除字体失败：${String(error)}`); } }}>恢复默认</button>}</div></div>
         <div className="appearance-preview"><b>审计项目管理器</b><span>正文示例：项目资料、检查日志与证据链</span></div>
         <div className="modal-actions"><button type="button" className="subtle-button" title="字体较大、间距紧凑（适合小字体的 UOS 20 环境）" onClick={() => setAppearance(RECOMMENDED_APPEARANCE)}>推荐设置</button><button type="button" className="subtle-button" onClick={() => setAppearance(DEFAULT_APPEARANCE)}>恢复默认</button><button type="button" className="primary-button" onClick={() => setShowAppearance(false)}>完成</button></div>
       </div>

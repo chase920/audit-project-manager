@@ -27,6 +27,7 @@ mod backup_restore_matrix_tests;
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             create_project, open_project, import_asset, list_assets, search_assets,
             list_asset_versions, update_asset, restore_asset_version, list_daily_logs,

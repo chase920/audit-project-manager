@@ -171,3 +171,19 @@ body{min-height:var(--app-viewport-h,100vh)}
   .insights-search>select,.insights-search>input,.insights-search>.primary-button{flex:1 1 100%}
   .insights-search>.insights-date-filter{flex:1 1 45%;min-width:0}
 }
+
+/* Windows high-DPI / zoom resilience and native-looking input hints */
+.setting-row{flex-wrap:wrap;align-items:flex-start}
+.setting-head{flex:1 1 150px}
+.segmented{flex:1 1 260px;min-width:0;justify-content:flex-start}
+.segmented button{flex:0 1 auto;min-width:58px}
+.profile-modal{width:min(460px,100%)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:.58}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Imported local font support */
+body{font-family:var(--app-font-family,system-ui,-apple-system,"Segoe UI",sans-serif)}
+.font-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.font-upload-label{display:inline-flex;align-items:center;cursor:pointer}
+.font-file-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
+.font-file-input:focus-visible+.font-upload-label{outline:2px solid var(--accent);outline-offset:2px}
