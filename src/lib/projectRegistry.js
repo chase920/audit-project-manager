@@ -29,3 +29,10 @@ export function mergeRegistryProjects(records, cachedProjects) {
   const legacy = cachedProjects.filter(project => !registeredIds.has(project.id));
   return [...registered, ...legacy];
 }
+
+export function resolveActiveProjectId(persistedActiveId, cachedActiveId, records, projects) {
+  const projectIds = new Set(projects.map(project => project.id));
+  if (persistedActiveId && projectIds.has(persistedActiveId)) return persistedActiveId;
+  if (cachedActiveId && projectIds.has(cachedActiveId)) return cachedActiveId;
+  return records[0]?.id || projects[0]?.id || null;
+}
