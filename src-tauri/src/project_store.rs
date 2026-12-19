@@ -566,4 +566,262 @@ mod tests {
             fs::remove_dir_all(actual).unwrap();
         }
     }
+    fn migrated_connection() -> (PathBuf, Connection) {
+        let directory = temp();
+        let mut connection = Connection::open(directory.join("test.sqlite")).unwrap();
+        connection.pragma_update(None, "foreign_keys", "ON").unwrap();
+        migrate(&mut connection).unwrap();
+        (directory, connection)
+    }
+
+    #[test]
+    fn project_identifier_validation_rejects_invalid_values() {
+        let path = temp();
+        let invalid_ids = [
+            "",
+            " ",
+            "contains/slash",
+            "contains\\\\backslash",
+            "contains_underscore",
+            "contains.dot",
+            "含有中文",
+            &"x".repeat(65),
+        ];
+
+        for (index, id) in invalid_ids.iter().enumerate() {
+            let result = initialize_project(
+                &path.to_string_lossy(),
+                id,
+                &format!("项目 {index}"),
+                None,
+                "标准 SQL",
+                &[],
+            );
+            assert!(result.is_err(), "identifier should be rejected: {id}");
+        }
+
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn project_name_and_dialect_validation_reject_invalid_values() {
+        let path = temp();
+        for name in ["", " ", &"名".repeat(81)] {
+            assert!(initialize_project(
+                &path.to_string_lossy(),
+                "valid-id",
+                name,
+                None,
+                "标准 SQL",
+                &[],
+            )
+            .is_err());
+        }
+
+        for dialect in ["", " ", &"x".repeat(81)] {
+            assert!(initialize_project(
+                &path.to_string_lossy(),
+                "valid-id",
+                "有效项目",
+                None,
+                dialect,
+                &[],
+            )
+            .is_err());
+        }
+
+        assert!(!path.join(".audit").exists());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn schema_constraints_reject_invalid_and_duplicate_records() {
+        let (directory, connection) = migrated_connection();
+        let hash = "a".repeat(64);
+
+        // Assets: non-negative size, fixed-length digest and unique project path.
+        assert!(connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('bad-size', 'assets/bad-size', 'bad.txt', -1, ?1, 'now')",
+            [&hash],
+        ).is_err());
+        assert!(connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('bad-hash', 'assets/bad-hash', 'bad.txt', 1, 'short', 'now')",
+            [],
+        ).is_err());
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('asset-1', 'assets/one.txt', 'one.txt', 1, ?1, 'now')",
+            [&hash],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('asset-2', 'assets/one.txt', 'two.txt', 1, ?1, 'now')",
+            [&hash],
+        ).is_err());
+
+        // Asset versions: parent reference, positive version and per-asset uniqueness.
+        assert!(connection.execute(
+            "INSERT INTO asset_versions
+             (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
+             VALUES ('missing-parent', 'missing', 1, 'versions/missing', 1, ?1, 'now')",
+            [&hash],
+        ).is_err());
+        assert!(connection.execute(
+            "INSERT INTO asset_versions
+             (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
+             VALUES ('zero-version', 'asset-1', 0, 'versions/zero', 1, ?1, 'now')",
+            [&hash],
+        ).is_err());
+        connection.execute(
+            "INSERT INTO asset_versions
+             (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
+             VALUES ('asset-v1', 'asset-1', 1, 'versions/asset-v1', 1, ?1, 'now')",
+            [&hash],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO asset_versions
+             (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
+             VALUES ('asset-v1-duplicate', 'asset-1', 1, 'versions/asset-v1-copy', 1, ?1, 'now')",
+            [&hash],
+        ).is_err());
+
+        // SQL: script/version identity and immutable version number.
+        connection.execute(
+            "INSERT INTO sql_scripts (id, title, dialect, created_at, updated_at)
+             VALUES ('script-1', '检查脚本', 'MySQL', 'now', 'now')",
+            [],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO sql_script_versions
+             (id, script_id, version_no, content, content_sha256, created_at)
+             VALUES ('orphan-version', 'missing-script', 1, 'select 1', ?1, 'now')",
+            [&hash],
+        ).is_err());
+        connection.execute(
+            "INSERT INTO sql_script_versions
+             (id, script_id, version_no, content, content_sha256, created_at)
+             VALUES ('script-v1', 'script-1', 1, 'select 1', ?1, 'now')",
+            [&hash],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO sql_script_versions
+             (id, script_id, version_no, content, content_sha256, created_at)
+             VALUES ('script-v1-copy', 'script-1', 1, 'select 2', ?1, 'now')",
+            [&hash],
+        ).is_err());
+
+        // Run history must reference an existing script and exact script version.
+        assert!(connection.execute(
+            "INSERT INTO sql_run_records
+             (id, script_id, script_version_id, run_at, outcome)
+             VALUES ('orphan-run', 'missing-script', 'script-v1', 'now', 'success')",
+            [],
+        ).is_err());
+        assert!(connection.execute(
+            "INSERT INTO sql_run_records
+             (id, script_id, script_version_id, run_at, outcome)
+             VALUES ('orphan-version-run', 'script-1', 'missing-version', 'now', 'success')",
+            [],
+        ).is_err());
+        connection.execute(
+            "INSERT INTO sql_run_records
+             (id, script_id, script_version_id, run_at, outcome)
+             VALUES ('run-1', 'script-1', 'script-v1', 'now', 'manual-success')",
+            [],
+        ).unwrap();
+
+        // Stage, anomaly, evidence, template and backup constraints.
+        assert!(connection.execute(
+            "INSERT INTO audit_stage_tasks (id, stage_key, title, is_completed, updated_at)
+             VALUES ('stage-bad', 'stage-bad', 'bad', 2, 'now')",
+            [],
+        ).is_err());
+        connection.execute(
+            "INSERT INTO audit_stage_tasks (id, stage_key, title, updated_at)
+             VALUES ('stage-1', 'planning', '计划', 'now')",
+            [],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO audit_stage_tasks (id, stage_key, title, updated_at)
+             VALUES ('stage-duplicate', 'planning', '重复', 'now')",
+            [],
+        ).is_err());
+        connection.execute(
+            "INSERT INTO anomalies (id, issue_number, title, created_at, updated_at)
+             VALUES ('issue-1', 'APM-001', '异常', 'now', 'now')",
+            [],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO anomalies (id, issue_number, title, created_at, updated_at)
+             VALUES ('issue-duplicate', 'APM-001', '重复编号', 'now', 'now')",
+            [],
+        ).is_err());
+        connection.execute(
+            "INSERT INTO evidence_links
+             (id, source_type, source_id, target_type, target_id, relation_type, created_at)
+             VALUES ('link-1', 'asset', 'asset-1', 'anomaly', 'issue-1', 'supports', 'now')",
+            [],
+        ).unwrap();
+        assert!(connection.execute(
+            "INSERT INTO evidence_links
+             (id, source_type, source_id, target_type, target_id, relation_type, created_at)
+             VALUES ('link-duplicate', 'asset', 'asset-1', 'anomaly', 'issue-1', 'supports', 'now')",
+            [],
+        ).is_err());
+        assert!(connection.execute(
+            "INSERT INTO document_templates
+             (id, name, output_format, version_no, template_content, created_at, updated_at)
+             VALUES ('template-bad', '模板', 'docx', 0, '', 'now', 'now')",
+            [],
+        ).is_err());
+        assert!(connection.execute(
+            "INSERT INTO backup_records
+             (id, backup_path, manifest_sha256, created_at, status, manifest_json)
+             VALUES ('backup-bad', 'backup.zip', 'short', 'now', 'created', '{}')",
+            [],
+        ).is_err());
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn upgrades_existing_v1_project_without_losing_metadata() {
+        let directory = temp();
+        let database_path = directory.join("project.db");
+        let connection = Connection::open(&database_path).unwrap();
+        connection.execute_batch(
+            "CREATE TABLE project (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                audit_period TEXT,
+                dialect TEXT NOT NULL,
+                tags_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            INSERT INTO project VALUES
+                ('legacy-1', '旧项目', '2025年度', 'Oracle', '[\\"保留标签\\"]', 'created', 'updated');
+            PRAGMA user_version = 1;",
+        ).unwrap();
+        drop(connection);
+
+        let connection = db(&directory).unwrap();
+        let record = read(&connection, &directory).unwrap().unwrap();
+        assert_eq!(record.id, "legacy-1");
+        assert_eq!(record.name, "旧项目");
+        assert_eq!(record.audit_period.as_deref(), Some("2025年度"));
+        assert_eq!(record.dialect, "Oracle");
+        assert_eq!(record.tags, vec!["保留标签"]);
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, CURRENT_SCHEMA_VERSION);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
 }
