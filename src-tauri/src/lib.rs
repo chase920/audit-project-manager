@@ -1,6 +1,7 @@
 mod app_registry;
 mod project_store;
 
+use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
 use tauri::AppHandle;
 
@@ -38,6 +39,16 @@ fn list_projects(app: AppHandle) -> Result<Vec<ProjectRecord>, String> {
     app_registry::list_projects(&app)
 }
 
+#[tauri::command]
+fn get_profile(app: AppHandle) -> Result<ProfileRecord, String> {
+    app_registry::load_profile(&app)
+}
+
+#[tauri::command]
+fn save_profile(app: AppHandle, profile: ProfileRecord) -> Result<ProfileRecord, String> {
+    app_registry::save_profile(&app, &profile)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -45,7 +56,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             initialize_project,
             open_project,
-            list_projects
+            list_projects,
+            get_profile,
+            save_profile
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
