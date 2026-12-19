@@ -30,7 +30,11 @@ export default function App() {
   const [auditPeriod, setAuditPeriod] = useState("");
   const [dialect, setDialect] = useState("标准 SQL");
   const [tagsText, setTagsText] = useState("");
-  const active = projects.find((p) => p.id === activeId);\n  const cockpitProgress = active ? getProjectProgress(active.checklist) : { total: PROJECT_TASKS.length, completed: 0, percent: 0 };\n  const openTasks = projects.reduce((sum, project) => sum + getProjectProgress(project.checklist).total - getProjectProgress(project.checklist).completed, 0);\n  const linkedFolders = projects.filter(project => Boolean(project.folderPath)).length;\n  const scheduledProjects = projects.filter(project => Boolean(project.auditPeriod?.trim())).length;
+  const active = projects.find((p) => p.id === activeId);
+  const cockpitProgress = active ? getProjectProgress(active.checklist) : { total: PROJECT_TASKS.length, completed: 0, percent: 0 };
+  const openTasks = projects.reduce((sum, project) => sum + getProjectProgress(project.checklist).total - getProjectProgress(project.checklist).completed, 0);
+  const linkedFolders = projects.filter(project => Boolean(project.folderPath)).length;
+  const scheduledProjects = projects.filter(project => Boolean(project.auditPeriod?.trim())).length;
 
   useEffect(() => { document.documentElement.dataset.theme = theme; setStoredValue(getStorage(), "apm-theme", theme); }, [theme]);
   useEffect(() => { setStoredValue(getStorage(), "apm-projects", JSON.stringify(projects)); }, [projects]);
