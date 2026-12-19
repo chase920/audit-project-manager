@@ -19,7 +19,7 @@ export default function App() {
 
   useEffect(() => { document.documentElement.dataset.theme = theme; setStoredValue(getStorage(), "apm-theme", theme); }, [theme]);
   useEffect(() => { setStoredValue(getStorage(), "apm-projects", JSON.stringify(projects)); }, [projects]);
-  useEffect(() => { if (activeId) setStoredValue(getStorage(), "apm-active-project", activeId); else removeStoredValue(getStorage(), "apm-active-project"); }, [activeId]);\n  useEffect(() => { document.documentElement.style.setProperty("--ui-scale", String(fontScale / 100)); setStoredValue(getStorage(), "apm-font-scale", String(fontScale)); }, [fontScale]);\n  useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", \\"" + "{fontName}" + "\"); }, [fontName]);
+  useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
 
   async function chooseFolder() {
     try { const selected = await open({ directory: true, multiple: false, title: "选择审计项目文件夹" }); if (typeof selected === "string") setFolderPath(selected); }
