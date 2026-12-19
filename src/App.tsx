@@ -48,6 +48,22 @@ export default function App() {
       .then(records => {
         if (cancelled) return;
         const merged = mergeRegistryProjects(records, projects);
+        const cachedById = new Map(projects.map(project => [project.id, project]));
+        records.forEach(record => {
+          const cached = cachedById.get(record.id);
+          if (
+            cached?.checklist
+            && Object.keys(cached.checklist).length > 0
+            && (!record.checklist || Object.keys(record.checklist).length === 0)
+          ) {
+            void invoke("save_project_checklist", {
+              projectId: record.id,
+              checklist: cached.checklist,
+            }).catch(error => {
+              if (!cancelled) setNotice("迁移旧版项目进度失败：" + String(error));
+            });
+          }
+        });
         setProjects(merged);
         setActiveId(current =>
           current && merged.some(project => project.id === current)
