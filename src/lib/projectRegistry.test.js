@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fromRegistryRecord, mergeRegistryProjects } from "./projectRegistry.js";
+import { fromRegistryRecord, mergeRegistryProjects, resolveActiveProjectId } from "./projectRegistry.js";
 
 const record = overrides => ({
   id: "project-1",
@@ -72,4 +72,26 @@ test("empty registry checklist falls back to legacy cached progress for migratio
     [{ id: "project-1", checklist: { init: true } }],
   );
   assert.deepEqual(merged[0].checklist, { init: true });
+});
+
+test("active project recovery prefers a valid SQLite selection", () => {
+  const records = [record(), record({ id: "project-2", name: "第二项目" })];
+  const projects = mergeRegistryProjects(records, []);
+  assert.equal(resolveActiveProjectId("project-2", "project-1", records, projects), "project-2");
+});
+
+test("active project recovery falls back to a valid cached selection", () => {
+  const records = [record()];
+  const projects = mergeRegistryProjects(records, []);
+  assert.equal(resolveActiveProjectId("missing", "project-1", records, projects), "project-1");
+});
+
+test("active project recovery selects most recently opened project when no selection exists", () => {
+  const records = [record(), record({ id: "project-2" })];
+  const projects = mergeRegistryProjects(records, []);
+  assert.equal(resolveActiveProjectId(null, null, records, projects), "project-1");
+});
+
+test("active project recovery returns null for an empty workspace", () => {
+  assert.equal(resolveActiveProjectId(null, null, [], []), null);
 });
