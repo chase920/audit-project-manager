@@ -7,7 +7,7 @@ import { downloadFactConfirmation } from "./lib/factConfirmation.js";
 
 type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number };
-type Profile = { name: string; employeeNo: string };
+type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -19,9 +19,10 @@ export default function App() {
   const [folderPath, setFolderPath] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "" }; } catch { return { name: "", employeeNo: "" }; } });
+  const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
   const [showProfile, setShowProfile] = useState(false);
+  const [exportingFact, setExportingFact] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [fontScale, setFontScale] = useState(() => Number(getStorage()?.getItem("apm-font-scale") || "100"));
   const [fontName, setFontName] = useState(() => getStorage()?.getItem("apm-font-name") || "");
@@ -53,14 +54,20 @@ export default function App() {
       setShowProfile(true);
       return;
     }
-    const number = active.nextFactNumber || 1;
+    if (exportingFact) return;
+    setExportingFact(true);
+    const number = profile.nextFactNumber || 1;
     const code = "WE-" + profile.employeeNo.trim() + "-" + String(number).padStart(4, "0");
     try {
       await downloadFactConfirmation(active, profile, code);
-      setProjects(items => items.map(p => p.id === active.id ? { ...p, nextFactNumber: number + 1 } : p));
+      const updatedProfile = { ...profile, nextFactNumber: number + 1 };
+      setProfile(updatedProfile);
+      setStoredValue(getStorage(), "apm-profile", JSON.stringify(updatedProfile));
       setNotice("已导出事实确认书：" + code);
     } catch (error) {
       setNotice("事实确认书导出失败：" + String(error));
+    } finally {
+      setExportingFact(false);
     }
   }
 
@@ -68,7 +75,7 @@ export default function App() {
     event.preventDefault();
     const name = projectName.trim();
     if (!name || !folderPath) { setNotice("请填写项目名称并选择文件夹。"); return; }
-    const project: Project = { id: crypto.randomUUID(), name, updated: new Date().toLocaleDateString("zh-CN"), folderPath, auditPeriod, dialect, tags: tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean), nextFactNumber: 1 };
+    const project: Project = { id: crypto.randomUUID(), name, updated: new Date().toLocaleDateString("zh-CN"), folderPath, auditPeriod, dialect, tags: tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean), nextFactNumber: profile.nextFactNumber || 1 };
     setProjects((items) => [project, ...items]); setActiveId(project.id); setProjectName(""); setFolderPath(""); setAuditPeriod(""); setTagsText(""); setShowCreate(false);
   }
 
@@ -88,7 +95,7 @@ export default function App() {
       <div className="content">
         {notice && <div className="notice-banner" role="status">{notice}<button onClick={() => setNotice("")}>关闭</button></div>}
         <div className="welcome-row"><div><div className="eyebrow">AUDIT PROJECTS · 个人工作台</div><h1>{active ? active.name : "让审计工作，有序可循。"}</h1><p>{active ? "项目工作空间已选中。后续将在这里组织资料、检查记录与证据链。" : "集中管理项目资料、检查过程与审计证据，建立清晰、可追溯的工作脉络。"}</p></div><button className="primary-button" onClick={() => setShowCreate(true)}><Plus size={17} />新建项目</button></div>
-        {active ? <section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间 · {active.updated}</p><p className="project-path">{active.folderPath || "尚未关联本地文件夹"}{active.auditPeriod ? " · 审计期间：" + active.auditPeriod : ""}</p></div><button className="subtle-button" onClick={exportFactConfirmation}>导出事实确认书（Word）</button><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section> : <>
+        {active ? <section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间 · {active.updated}</p><p className="project-path">{active.folderPath || "尚未关联本地文件夹"}{active.auditPeriod ? " · 审计期间：" + active.auditPeriod : ""}</p></div><button className="subtle-button" disabled={exportingFact} onClick={exportFactConfirmation}>{exportingFact ? "正在生成…" : "导出事实确认书（Word）"}</button><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>已创建的审计项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>资料文件</span><strong>—</strong><small>等待接入资料管理</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待跟进疑点</span><strong>—</strong><small>等待接入异常数据管理</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>检查日志</span><strong>—</strong><small>等待接入每日检查记录</small></article></div>
           <div className="section-heading recent-heading"><h2>最近项目</h2><button className="text-button" onClick={() => setShowCreate(true)}>创建第一个项目 <ArrowDownToLine size={14} /></button></div>
@@ -98,7 +105,7 @@ export default function App() {
       </div>
       <footer className="statusbar"><span><i />本地工作空间</span><span>Audit Project Manager <b>0.1.0</b></span></footer>
     </main>
-    {showProfile && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowProfile(false); }}><form className="modal" onSubmit={e => { e.preventDefault(); const next = { name: profileDraft.name.trim(), employeeNo: profileDraft.employeeNo.trim() }; setProfile(next); setStoredValue(getStorage(), "apm-profile", JSON.stringify(next)); setShowProfile(false); }}><div className="modal-top"><div className="modal-icon"><UserRound size={20}/></div><button type="button" className="icon-button" onClick={() => setShowProfile(false)}><X size={18}/></button></div><h2>个人资料</h2><p>用于自动代入项目成果和事实确认书的审计员信息。</p><label className="field-label">姓名</label><input value={profileDraft.name} onChange={e => setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名"/><label className="field-label">员工号</label><input value={profileDraft.employeeNo} onChange={e => setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号"/><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowProfile(false)}>取消</button><button type="submit" className="primary-button">保存资料</button></div></form></div>}
+    {showProfile && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowProfile(false); }}><form className="modal" onSubmit={e => { e.preventDefault(); const next = { name: profileDraft.name.trim(), employeeNo: profileDraft.employeeNo.trim(), nextFactNumber: profileDraft.employeeNo.trim() === profile.employeeNo ? (profile.nextFactNumber || 1) : 1 }; setProfile(next); setStoredValue(getStorage(), "apm-profile", JSON.stringify(next)); setShowProfile(false); }}><div className="modal-top"><div className="modal-icon"><UserRound size={20}/></div><button type="button" className="icon-button" onClick={() => setShowProfile(false)}><X size={18}/></button></div><h2>个人资料</h2><p>用于自动代入项目成果和事实确认书的审计员信息。</p><label className="field-label">姓名</label><input value={profileDraft.name} onChange={e => setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名"/><label className="field-label">员工号</label><input value={profileDraft.employeeNo} onChange={e => setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号"/><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowProfile(false)}>取消</button><button type="submit" className="primary-button">保存资料</button></div></form></div>}
     {showSettings && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowSettings(false); }}><div className="modal"><div className="modal-top"><div className="modal-icon"><SlidersHorizontal size={20}/></div><button className="icon-button" onClick={() => setShowSettings(false)}><X size={18}/></button></div><h2>界面显示设置</h2><label className="field-label">界面缩放：{fontScale}%</label><input type="range" min="85" max="150" step="5" value={fontScale} onChange={e => setFontScale(Number(e.target.value))}/><label className="field-label">导入自定义字体（WOFF / WOFF2 / TTF / OTF）</label><input type="file" accept=".woff,.woff2,.ttf,.otf" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; try { const buffer = await file.arrayBuffer(); const face = await new FontFace("AuditCustomFont", buffer).load(); document.fonts.add(face); document.documentElement.style.setProperty("--user-font", "AuditCustomFont"); setFontName("AuditCustomFont"); await saveCustomFont(buffer); setStoredValue(getStorage(), "apm-font-name", "AuditCustomFont"); setNotice("已载入并保存字体：" + file.name); } catch { setNotice("字体载入或保存失败，请检查字体文件后重试。"); } }} /><p className="font-help">支持 WOFF、WOFF2、TTF、OTF。字体文件保存在本机应用 IndexedDB 中。</p><div className="modal-actions"><button className="primary-button" onClick={() => setShowSettings(false)}>完成</button></div></div></div>}
     {showCreate && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowCreate(false); }}><form className="modal" onSubmit={createProject}><div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="icon-button" onClick={() => setShowCreate(false)}><X size={18} /></button></div><h2>新建审计项目</h2><p>为本次审计建立独立的工作空间。</p><label className="field-label" htmlFor="project-name">项目名称</label><input id="project-name" autoFocus value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="例如：2026 年度专项审计" maxLength={80} /><label className="field-label">项目文件夹</label><div className="folder-picker"><input readOnly value={folderPath} placeholder="请选择项目文件夹" /><button type="button" className="outline-button" onClick={chooseFolder}><FolderOpen size={15}/>选择文件夹</button></div><label className="field-label">审计期间</label><input value={auditPeriod} onChange={e => setAuditPeriod(e.target.value)} placeholder="例如：2026-01-01 至 2026-12-31" /><label className="field-label">SQL 脚本方言</label><select value={dialect} onChange={e => setDialect(e.target.value)}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select><label className="field-label">项目标签（逗号分隔）</label><input value={tagsText} onChange={e => setTagsText(e.target.value)} placeholder="收入审计, 重点关注, 待复核" /><div className="tag-cloud">{tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean).map((t, i) => <span className={"tag-chip tag-" + (i % 6)} key={t}>{t}</span>)}</div><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowCreate(false)}>取消</button><button type="submit" className="primary-button" disabled={!projectName.trim() || !folderPath}><Plus size={16} />创建项目</button></div></form></div>}
   </div>;
