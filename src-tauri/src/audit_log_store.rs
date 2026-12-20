@@ -963,4 +963,82 @@ mod tests {
         assert!(create_audit_log(path.to_str().unwrap(), &value).is_err());
         fs::remove_dir_all(path).unwrap();
     }
+    #[test]
+    fn seeds_default_log_templates_idempotently() {
+        let path = project();
+        let first = list_audit_log_templates(path.to_str().unwrap()).unwrap();
+        let second = list_audit_log_templates(path.to_str().unwrap()).unwrap();
+        assert_eq!(first.len(), 3);
+        assert_eq!(second.len(), 3);
+        assert!(first.iter().any(|template| template.id == "builtin-log-funds"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn creates_and_updates_custom_log_template_versions() {
+        let path = project();
+        let created = save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput { id: None, name: "自定义模板".into(), template_content: "## 检查目标".into() },
+        ).unwrap();
+        assert_eq!(created.version_no, 1);
+        let updated = save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput { id: Some(created.id.clone()), name: "自定义模板（二）".into(), template_content: "## 新检查目标".into() },
+        ).unwrap();
+        assert_eq!(updated.version_no, 2);
+        assert_eq!(updated.template_content, "## 新检查目标");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_overwriting_builtin_log_template() {
+        let path = project();
+        list_audit_log_templates(path.to_str().unwrap()).unwrap();
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput { id: Some("builtin-log-daily".into()), name: "替换内置".into(), template_content: "内容".into() },
+        ).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_log_template_fields() {
+        let path = project();
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput { id: None, name: " ".into(), template_content: "内容".into() },
+        ).is_err());
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput { id: None, name: "名称".into(), template_content: " ".into() },
+        ).is_err());
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput { id: None, name: "名称".into(), template_content: "x".repeat(16 * 1024 + 1) },
+        ).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn renders_log_template_project_and_date_tokens() {
+        let path = project();
+        let template = save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput { id: None, name: "日期模板".into(), template_content: "{{project_name}} / {{date}}".into() },
+        ).unwrap();
+        let rendered = render_audit_log_template(path.to_str().unwrap(), &template.id, "2026-12-20").unwrap();
+        assert!(rendered.contains("日志测试项目"));
+        assert!(rendered.contains("2026-12-20"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_rendering_missing_template_and_oversized_date() {
+        let path = project();
+        assert!(render_audit_log_template(path.to_str().unwrap(), "missing", "today").is_err());
+        assert!(render_audit_log_template(path.to_str().unwrap(), "missing", &"d".repeat(41)).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
