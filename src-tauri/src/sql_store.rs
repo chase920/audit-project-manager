@@ -1,5 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     path::Path,
@@ -190,6 +190,17 @@ pub fn validate_sql_text(content: &str) -> Result<SqlValidationResult, String> {
         checked_bytes: content.len(),
         issues,
     })
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlManualRunInput {
+    pub run_at: String,
+    pub executor: String,
+    pub environment: String,
+    pub outcome: String,
+    pub summary: String,
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -388,23 +399,18 @@ pub fn record_manual_sql_run(
     project_path: &str,
     script_id: &str,
     script_version_id: &str,
-    run_at: &str,
-    executor: &str,
-    environment: &str,
-    outcome: &str,
-    summary: &str,
-    note: &str,
+    input: &SqlManualRunInput,
 ) -> Result<SqlRunRecord, String> {
-    if run_at.trim().is_empty() || run_at.len() > 80 {
+    if input.run_at.trim().is_empty() || input.run_at.len() > 80 {
         return Err("运行时间不能为空且不得超过 80 个字符。".into());
     }
-    if !matches!(outcome, "manual-success" | "manual-failure" | "partial" | "unknown") {
+    if !matches!(input.outcome.as_str(), "manual-success" | "manual-failure" | "partial" | "unknown") {
         return Err("结果类型仅支持：成功、失败、部分成功、未知（均为人工登记）。".into());
     }
-    if executor.chars().count() > 120
-        || environment.chars().count() > 160
-        || summary.chars().count() > 2000
-        || note.chars().count() > 4000
+    if input.executor.chars().count() > 120
+        || input.environment.chars().count() > 160
+        || input.summary.chars().count() > 2000
+        || input.note.chars().count() > 4000
     {
         return Err("运行记录字段超出长度限制。".into());
     }
@@ -427,12 +433,12 @@ pub fn record_manual_sql_run(
         id: id("sqlrun"),
         script_id: script_id.to_string(),
         script_version_id: script_version_id.to_string(),
-        run_at: run_at.trim().to_string(),
-        executor: executor.trim().to_string(),
-        environment: environment.trim().to_string(),
-        outcome: outcome.to_string(),
-        summary: summary.trim().to_string(),
-        note: note.trim().to_string(),
+        run_at: input.run_at.trim().to_string(),
+        executor: input.executor.trim().to_string(),
+        environment: input.environment.trim().to_string(),
+        outcome: input.outcome.to_string(),
+        summary: input.summary.trim().to_string(),
+        note: input.note.trim().to_string(),
     };
     connection
         .execute(
