@@ -25,6 +25,7 @@ type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: strin
 type AuditLogRecord = { id: string; logDate: string; title: string; category: string; tags: string[]; bodyMarkdown: string; createdAt: string; updatedAt: string };
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
 type AnomalyRecord = { id: string; issueNumber: string; title: string; category: string; status: string; description: string; occurrenceDate: string; assignedTo: string; resolution: string; reviewNote: string; createdAt: string; updatedAt: string; closedAt: string | null };
+type AnomalyDashboardStats = { total: number; active: number; closed: number; paused: number; byStatus: { label: string; count: number }[]; byCategory: { label: string; count: number }[] };
 type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string; toStatus: string; actor: string; note: string; changedAt: string };
 type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; sourceVersion: string; sha256: string; sourceLabel: string; capturedAt: string; createdAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
@@ -82,6 +83,7 @@ export default function App() {
   const [logLinks, setLogLinks] = useState<LogLinkRecord[]>([]);
   const [logBacklinks, setLogBacklinks] = useState<LogLinkRecord[]>([]);
   const [anomalies, setAnomalies] = useState<AnomalyRecord[]>([]);
+  const [anomalyStats, setAnomalyStats] = useState<AnomalyDashboardStats | null>(null);
   const [selectedAnomalyId, setSelectedAnomalyId] = useState("");
   const [anomalyNumber, setAnomalyNumber] = useState("");
   const [anomalyTitle, setAnomalyTitle] = useState("");
@@ -206,6 +208,15 @@ export default function App() {
     }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
     return () => { cancelled = true; };
   }, [active?.folderPath, selectedSqlScriptId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) { setAnomalyStats(null); return; }
+    invoke<AnomalyDashboardStats>("get_anomaly_dashboard_stats", { projectPath: active.folderPath })
+      .then(stats => { if (!cancelled) setAnomalyStats(stats); })
+      .catch(error => { if (!cancelled) setNotice("读取异常事项统计失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath, anomalies.length]);
 
   useEffect(() => {
     let cancelled = false;
@@ -888,6 +899,14 @@ export default function App() {
           </section>
           <section className="workspace-settings anomaly-workbench">
             <div className="section-heading"><h3>异常事项与证据链</h3><span>{anomalies.length} 项 · 按项目隔离</span></div>
+            {anomalyStats && <div className="anomaly-stats">
+              <div><b>{anomalyStats.total}</b><small>异常事项总数</small></div>
+              <div><b>{anomalyStats.active}</b><small>处理中</small></div>
+              <div><b>{anomalyStats.paused}</b><small>暂缓</small></div>
+              <div><b>{anomalyStats.closed}</b><small>已关闭</small></div>
+              <div className="anomaly-stats-breakdown"><b>状态分布</b>{anomalyStats.byStatus.map(item => <small key={item.label}>{item.label}：{item.count}</small>)}</div>
+              <div className="anomaly-stats-breakdown"><b>分类分布</b>{anomalyStats.byCategory.map(item => <small key={item.label}>{item.label}：{item.count}</small>)}</div>
+            </div>}
             <div className="anomaly-layout">
               <aside className="anomaly-index">
                 <input value={anomalySearch} onChange={event => setAnomalySearch(event.target.value)} placeholder="搜索编号、标题、描述或责任人" />
