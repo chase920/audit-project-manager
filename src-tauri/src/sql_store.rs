@@ -511,6 +511,162 @@ pub fn list_manual_sql_runs(
         .map_err(|error| format!("读取 SQL 运行记录失败：{error}"))
 }
 
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SqlVersionDiff {
+    pub script_id: String,
+    pub from_version_id: String,
+    pub to_version_id: String,
+    pub identical: bool,
+    pub added_lines: usize,
+    pub removed_lines: usize,
+    pub preview: Vec<String>,
+    pub preview_truncated: bool,
+}
+
+pub fn compare_sql_script_versions(
+    project_path: &str,
+    script_id: &str,
+    from_version_id: &str,
+    to_version_id: &str,
+) -> Result<SqlVersionDiff, String> {
+    let connection = project_db(project_path)?;
+    let load = |version_id: &str| -> Result<(u32, String), String> {
+        connection.query_row(
+            "SELECT version_no, content FROM sql_script_versions
+             WHERE script_id = ?1 AND id = ?2",
+            params![script_id, version_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).optional().map_err(|error| error.to_string())?
+          .ok_or_else(|| format!("脚本版本不存在或不属于当前脚本：{version_id}"))
+    };
+    let (_, from_content) = load(from_version_id)?;
+    let (_, to_content) = load(to_version_id)?;
+    if from_version_id == to_version_id || from_content == to_content {
+        return Ok(SqlVersionDiff {
+            script_id: script_id.to_string(),
+            from_version_id: from_version_id.to_string(),
+            to_version_id: to_version_id.to_string(),
+            identical: true,
+            added_lines: 0,
+            removed_lines: 0,
+            preview: Vec::new(),
+            preview_truncated: false,
+        });
+    }
+    let old_lines: Vec<&str> = from_content.lines().collect();
+    let new_lines: Vec<&str> = to_content.lines().collect();
+    if old_lines.len().saturating_mul(new_lines.len()) > 1_000_000 {
+        return Err("脚本版本行数过多，逐行比较上限为约 1000×1000 行；请先拆分脚本后比较。".into());
+    }
+    let rows = old_lines.len() + 1;
+    let columns = new_lines.len() + 1;
+    let mut lcs = vec![vec![0_u32; columns]; rows];
+    for old_index in (0..old_lines.len()).rev() {
+        for new_index in (0..new_lines.len()).rev() {
+            lcs[old_index][new_index] = if old_lines[old_index] == new_lines[new_index] {
+                lcs[old_index + 1][new_index + 1] + 1
+            } else {
+                lcs[old_index + 1][new_index].max(lcs[old_index][new_index + 1])
+            };
+        }
+    }
+    let mut old_index = 0;
+    let mut new_index = 0;
+    let mut added_lines = 0;
+    let mut removed_lines = 0;
+    let mut preview = Vec::new();
+    let mut preview_truncated = false;
+    while old_index < old_lines.len() || new_index < new_lines.len() {
+        if old_index < old_lines.len() && new_index < new_lines.len()
+            && old_lines[old_index] == new_lines[new_index]
+        {
+            old_index += 1;
+            new_index += 1;
+        } else if new_index < new_lines.len()
+            && (old_index == old_lines.len()
+                || lcs[old_index][new_index + 1] >= lcs[old_index + 1][new_index])
+        {
+            added_lines += 1;
+            if preview.len() < 200 {
+                preview.push(format!("+ {}", new_lines[new_index]));
+            } else {
+                preview_truncated = true;
+            }
+            new_index += 1;
+        } else if old_index < old_lines.len() {
+            removed_lines += 1;
+            if preview.len() < 200 {
+                preview.push(format!("- {}", old_lines[old_index]));
+            } else {
+                preview_truncated = true;
+            }
+            old_index += 1;
+        }
+    }
+    Ok(SqlVersionDiff {
+        script_id: script_id.to_string(),
+        from_version_id: from_version_id.to_string(),
+        to_version_id: to_version_id.to_string(),
+        identical: added_lines == 0 && removed_lines == 0,
+        added_lines,
+        removed_lines,
+        preview,
+        preview_truncated,
+    })
+}
+
+pub fn restore_sql_script_version(
+    project_path: &str,
+    script_id: &str,
+    version_id: &str,
+    change_note: &str,
+) -> Result<SqlScriptVersionRecord, String> {
+    if change_note.trim().is_empty() || change_note.chars().count() > 500 {
+        return Err("恢复版本说明不能为空且不得超过 500 个字符。".into());
+    }
+    let connection = project_db(project_path)?;
+    let content: String = connection.query_row(
+        "SELECT content FROM sql_script_versions WHERE script_id = ?1 AND id = ?2",
+        params![script_id, version_id],
+        |row| row.get(0),
+    ).optional().map_err(|error| error.to_string())?
+      .ok_or_else(|| "待恢复的 SQL 脚本版本不存在。".to_string())?;
+    drop(connection);
+    create_sql_script_version(project_path, script_id, &content, change_note)
+}
+
+pub fn export_sql_script_bundle(project_path: &str, script_id: &str) -> Result<String, String> {
+    let script = list_sql_scripts(project_path)?.into_iter()
+        .find(|item| item.id == script_id)
+        .ok_or_else(|| "待导出的 SQL 脚本不存在。".to_string())?;
+    let versions = list_sql_script_versions(project_path, script_id)?;
+    let runs = list_manual_sql_runs(project_path, script_id)?;
+    let exported_at = now();
+    let payload = serde_json::json!({
+        "schemaVersion": 1,
+        "exportedAt": exported_at,
+        "script": script,
+        "versions": versions,
+        "manualRuns": runs,
+    });
+    let canonical = serde_json::to_vec(&payload)
+        .map_err(|error| format!("生成 SQL 导出清单失败：{error}"))?;
+    let payload_sha256 = format!("{:x}", Sha256::digest(&canonical));
+    let bundle = serde_json::json!({
+        "manifest": {
+            "schemaVersion": 1,
+            "exportedAt": exported_at,
+            "payloadSha256": payload_sha256,
+            "scriptId": script_id,
+        },
+        "payload": payload,
+    });
+    serde_json::to_string_pretty(&bundle)
+        .map_err(|error| format!("序列化 SQL 导出包失败：{error}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
