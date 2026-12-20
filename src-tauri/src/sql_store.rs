@@ -539,6 +539,24 @@ mod tests {
         root
     }
 
+    fn run_input(
+        run_at: &str,
+        executor: &str,
+        environment: &str,
+        outcome: &str,
+        summary: &str,
+        note: &str,
+    ) -> SqlManualRunInput {
+        SqlManualRunInput {
+            run_at: run_at.into(),
+            executor: executor.into(),
+            environment: environment.into(),
+            outcome: outcome.into(),
+            summary: summary.into(),
+            note: note.into(),
+        }
+    }
+
     #[test]
     fn creates_script_with_hashed_immutable_initial_version() {
         let root = project();
@@ -610,12 +628,7 @@ mod tests {
             root.to_str().unwrap(),
             &script.id,
             &first.id,
-            "2026-12-20 10:00",
-            "审计员",
-            "外部数据库环境",
-            "manual-success",
-            "人工确认运行成功",
-            "",
+            &run_input("2026-12-20 10:00", "审计员", "外部数据库环境", "manual-success", "人工确认运行成功", ""),
         )
         .unwrap();
         assert_eq!(run.script_version_id, first.id);
@@ -647,12 +660,7 @@ mod tests {
             root.to_str().unwrap(),
             &first.id,
             &version.id,
-            "2026-12-20",
-            "",
-            "",
-            "manual-success",
-            "",
-            "",
+            &run_input("2026-12-20", "", "", "manual-success", "", ""),
         ).is_err());
         fs::remove_dir_all(root).unwrap();
     }
@@ -664,7 +672,7 @@ mod tests {
         let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let version = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
         assert!(record_manual_sql_run(
-            root.to_str().unwrap(), &script.id, &version.id, "today", "", "", "execute", "", ""
+            root.to_str().unwrap(), &script.id, &version.id, &run_input("today", "", "", "execute", "", "")
         ).is_err());
         fs::remove_dir_all(root).unwrap();
     }
@@ -793,7 +801,7 @@ mod tests {
         let root = project();
         let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let version = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        assert!(record_manual_sql_run(root.to_str().unwrap(), &script.id, &version.id, " ", "", "", "manual-success", "", "").is_err());
+        assert!(record_manual_sql_run(root.to_str().unwrap(), &script.id, &version.id, &run_input(" ", "", "", "manual-success", "", "")).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -803,14 +811,14 @@ mod tests {
         let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let version = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
         let executor = "审计员".repeat(41);
-        assert!(record_manual_sql_run(root.to_str().unwrap(), &script.id, &version.id, "today", &executor, "", "manual-success", "", "").is_err());
+        assert!(record_manual_sql_run(root.to_str().unwrap(), &script.id, &version.id, &run_input("today", &executor, "", "manual-success", "", "")).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_manual_run_for_missing_script() {
         let root = project();
-        assert!(record_manual_sql_run(root.to_str().unwrap(), "missing", "missing-version", "today", "", "", "manual-success", "", "").is_err());
+        assert!(record_manual_sql_run(root.to_str().unwrap(), "missing", "missing-version", &run_input("today", "", "", "manual-success", "", "")).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -855,7 +863,7 @@ mod tests {
         let root = project();
         let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        let run = record_manual_sql_run(root.to_str().unwrap(), &script.id, &first.id, "2026-12-20", "", "", "manual-success", "完成", "").unwrap();
+        let run = record_manual_sql_run(root.to_str().unwrap(), &script.id, &first.id, &run_input("2026-12-20", "", "", "manual-success", "完成", "")).unwrap();
         create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "后续编辑").unwrap();
         let history = list_manual_sql_runs(root.to_str().unwrap(), &script.id).unwrap();
         assert_eq!(history[0].id, run.id);
