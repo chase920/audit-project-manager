@@ -556,6 +556,146 @@ pub fn import_assets_from_directory(
     })
 }
 
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetDuplicateReference {
+    pub id: String,
+    pub asset_id: String,
+    pub source_name: String,
+    pub source_path: String,
+    pub sha256: String,
+    pub created_at: String,
+}
+
+fn hash_source_file(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|e| format!("无法读取重复资料：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    let mut size = 0_u64;
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| format!("读取重复资料失败：{e}"))?;
+        if count == 0 {
+            break;
+        }
+        size = size.checked_add(count as u64).ok_or("文件大小溢出。")?;
+        if size > MAX_IMPORT_BYTES {
+            return Err("重复资料超过 512 MiB 校验上限。".into());
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+pub fn create_duplicate_reference(
+    project_path: &str,
+    asset_id: &str,
+    source_path: &str,
+    expected_sha256: &str,
+) -> Result<AssetDuplicateReference, String> {
+    let root = project_root(project_path)?;
+    let source = Path::new(source_path);
+    let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取重复资料来源：{e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("重复资料引用来源必须是普通文件。".into());
+    }
+    let canonical_source = source
+        .canonicalize()
+        .map_err(|e| format!("无法解析重复资料来源：{e}"))?;
+    let source_name = source
+        .file_name()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.trim().is_empty())
+        .ok_or("无法识别重复资料文件名。")?
+        .to_string();
+    let actual_hash = hash_source_file(&canonical_source)?;
+    if actual_hash != expected_sha256 {
+        return Err("重复资料内容在校验期间发生变化，未建立引用。".into());
+    }
+    let connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    let stored_hash: String = connection
+        .query_row(
+            "SELECT sha256 FROM assets WHERE id = ?1 AND deleted_at IS NULL",
+            [asset_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("读取目标资料失败：{e}"))?
+        .ok_or_else(|| "引用目标资料不存在或已删除。".to_string())?;
+    if stored_hash != actual_hash {
+        return Err("来源文件与目标资料的当前内容哈希不一致，拒绝建立引用。".into());
+    }
+    let timestamp = now();
+    let id = format!(
+        "asset-ref-{}-{}",
+        std::process::id(),
+        NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed)
+    );
+    connection
+        .execute(
+            "INSERT OR IGNORE INTO asset_duplicate_references
+             (id, asset_id, source_name, source_path, sha256, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                id,
+                asset_id,
+                source_name,
+                canonical_source.to_string_lossy(),
+                actual_hash,
+                timestamp
+            ],
+        )
+        .map_err(|e| format!("保存重复资料引用失败：{e}"))?;
+    let record = connection
+        .query_row(
+            "SELECT id, asset_id, source_name, source_path, sha256, created_at
+             FROM asset_duplicate_references WHERE asset_id = ?1 AND source_path = ?2",
+            params![asset_id, canonical_source.to_string_lossy()],
+            |row| {
+                Ok(AssetDuplicateReference {
+                    id: row.get(0)?,
+                    asset_id: row.get(1)?,
+                    source_name: row.get(2)?,
+                    source_path: row.get(3)?,
+                    sha256: row.get(4)?,
+                    created_at: row.get(5)?,
+                })
+            },
+        )
+        .map_err(|e| format!("读取重复资料引用结果失败：{e}"))?;
+    Ok(record)
+}
+
+pub fn list_duplicate_references(
+    project_path: &str,
+    asset_id: &str,
+) -> Result<Vec<AssetDuplicateReference>, String> {
+    let root = project_root(project_path)?;
+    let connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, asset_id, source_name, source_path, sha256, created_at
+             FROM asset_duplicate_references WHERE asset_id = ?1 ORDER BY created_at DESC, id DESC",
+        )
+        .map_err(|e| format!("准备重复资料引用查询失败：{e}"))?;
+    let rows = statement
+        .query_map([asset_id], |row| {
+            Ok(AssetDuplicateReference {
+                id: row.get(0)?,
+                asset_id: row.get(1)?,
+                source_name: row.get(2)?,
+                source_path: row.get(3)?,
+                sha256: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })
+        .map_err(|e| format!("查询重复资料引用失败：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取重复资料引用失败：{e}"))
+}
+
 pub fn import_asset(
     project_path: &str,
     source_path: &str,
