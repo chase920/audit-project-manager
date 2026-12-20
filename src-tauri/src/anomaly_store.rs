@@ -608,4 +608,78 @@ mod tests {
         assert!(reopened.closed_at.is_none());
         fs::remove_dir_all(path).unwrap();
     }
+    #[test]
+    fn rejects_transition_skipping_required_verification_stage() {
+        let path = project();
+        let item = create_anomaly(path.to_str().unwrap(), &input("YC-026")).unwrap();
+        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("待整改")).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_transition_from_waiting_review_back_to_verification() {
+        let path = project();
+        let item = create_anomaly(path.to_str().unwrap(), &input("YC-027")).unwrap();
+        for status in ["核实中", "待整改", "整改中", "待复核"] {
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status)).unwrap();
+        }
+        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中")).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn records_evidence_reference_to_existing_log() {
+        let path = project();
+        let item = create_anomaly(path.to_str().unwrap(), &input("YC-028")).unwrap();
+        let log = crate::audit_log_store::create_audit_log(
+            path.to_str().unwrap(),
+            &crate::audit_log_store::AuditLogInput {
+                log_date: "2026-12-20".into(), title: "现场核查".into(), category: "日常检查".into(),
+                tags: vec![], body_markdown: "核查记录".into(),
+            },
+        ).unwrap();
+        assert_eq!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "log", &log.id, "context").unwrap().target_type, "log");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn records_evidence_reference_to_existing_sql_script() {
+        let path = project();
+        let item = create_anomaly(path.to_str().unwrap(), &input("YC-029")).unwrap();
+        let script = crate::sql_store::create_sql_script(path.to_str().unwrap(), "核查脚本", "MySQL", "", "SELECT 1;").unwrap();
+        assert_eq!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "sql", &script.id, "supports").unwrap().target_type, "sql");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn records_evidence_reference_to_manual_sql_run() {
+        let path = project();
+        let item = create_anomaly(path.to_str().unwrap(), &input("YC-030")).unwrap();
+        let script = crate::sql_store::create_sql_script(path.to_str().unwrap(), "核查脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let version = crate::sql_store::list_sql_script_versions(path.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let run = crate::sql_store::record_manual_sql_run(
+            path.to_str().unwrap(), &script.id, &version.id,
+            &crate::sql_store::SqlManualRunInput {
+                run_at: "2026-12-20".into(), executor: "审计员".into(), environment: "外部环境".into(),
+                outcome: "manual-success".into(), summary: "已人工核对".into(), note: "".into(),
+            },
+        ).unwrap();
+        assert_eq!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "sql_run", &run.id, "supports").unwrap().target_type, "sql_run");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_empty_resolution_and_review_before_close() {
+        let path = project();
+        let item = create_anomaly(path.to_str().unwrap(), &input("YC-031")).unwrap();
+        for status in ["核实中", "待整改", "整改中", "待复核"] {
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status)).unwrap();
+        }
+        let mut fields = update();
+        fields.review_note.clear();
+        update_anomaly(path.to_str().unwrap(), &item.id, &fields).unwrap();
+        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭")).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
