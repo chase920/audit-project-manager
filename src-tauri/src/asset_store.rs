@@ -1843,7 +1843,7 @@ mod tests {
         drop(connection);
         let updated = bulk_update_asset_metadata(
             root.to_str().unwrap(),
-            &vec!["asset-a".into(), "asset-b".into()],
+            &["asset-a".into(), "asset-b".into()],
             "公共",
             &["重点".into(), "银行".into()],
         )
@@ -1869,7 +1869,7 @@ mod tests {
         assert_eq!(
             bulk_update_asset_metadata(
                 root.to_str().unwrap(),
-                &vec!["asset-a".into(), "asset-a".into()],
+                &["asset-a".into(), "asset-a".into()],
                 "公共",
                 &[]
             )
@@ -1891,7 +1891,7 @@ mod tests {
         drop(connection);
         assert!(bulk_update_asset_metadata(
             root.to_str().unwrap(),
-            &vec!["asset-a".into(), "missing".into()],
+            &["asset-a".into(), "missing".into()],
             "公共",
             &[]
         )
@@ -1919,16 +1919,16 @@ mod tests {
         let (root, _) = fixture();
         assert!(bulk_update_asset_metadata(
             root.to_str().unwrap(),
-            &vec!["asset-a".into()],
+            &["asset-a".into()],
             "公共",
             &[" ".into()]
         )
         .is_err());
         assert!(bulk_update_asset_metadata(
             root.to_str().unwrap(),
-            &vec!["asset-a".into()],
+            &["asset-a".into()],
             "公共",
-            &vec!["t".repeat(41)]
+            &["t".repeat(41)]
         )
         .is_err());
         fs::remove_dir_all(root).unwrap();
@@ -1939,7 +1939,7 @@ mod tests {
         let (root, _) = fixture();
         assert!(bulk_update_asset_metadata(
             root.to_str().unwrap(),
-            &vec!["asset-a".into()],
+            &["asset-a".into()],
             "未知分类",
             &[]
         )
