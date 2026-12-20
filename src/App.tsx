@@ -13,9 +13,9 @@ type Project = { id: string; name: string; updated: string; folderPath?: string;
 type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
 type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
-type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number };
+type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number; duplicateReferenceCount: number };
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
-type AssetBatchResult = { total: number; imported: number; duplicates: number; failed: number; items: { sourcePath: string; error: string | null }[] };
+type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -29,6 +29,7 @@ export default function App() {
   const [folderPath, setFolderPath] = useState("");
   const [notice, setNotice] = useState("");
   const [assetCategory, setAssetCategory] = useState("未分类");
+  const [duplicatePolicy, setDuplicatePolicy] = useState<"skip" | "reference">("skip");
   const [importingAssets, setImportingAssets] = useState(false);
   const [assetImportSummary, setAssetImportSummary] = useState("");
   const [assets, setAssets] = useState<AssetRecord[]>([]);
@@ -169,6 +170,7 @@ export default function App() {
       setImportingAssets(true);
       let imported = 0;
       let duplicates = 0;
+      let referenced = 0;
       const failures: string[] = [];
       for (const sourcePath of paths) {
         try {
@@ -178,12 +180,23 @@ export default function App() {
             category: assetCategory,
           });
           if (result.status === "imported") imported += 1;
-          else duplicates += 1;
+          else {
+            duplicates += 1;
+            if (duplicatePolicy === "reference" && result.duplicateAssetId) {
+              await invoke("create_duplicate_reference", {
+                projectPath: active.folderPath,
+                assetId: result.duplicateAssetId,
+                sourcePath,
+                sha256: result.sha256,
+              });
+              referenced += 1;
+            }
+          }
         } catch (error) {
           failures.push(sourcePath.split(/[\\/]/).pop() + "：" + String(error));
         }
       }
-      const summary = `导入完成：新增 ${imported} 份，重复 ${duplicates} 份，失败 ${failures.length} 份。`;
+      const summary = `导入完成：新增 ${imported} 份，重复 ${duplicates} 份，建立引用 ${referenced} 条，失败 ${failures.length} 份。`;
       setAssetImportSummary(failures.length ? summary + " " + failures.slice(0, 3).join("；") : summary);
       const catalog = await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath });
       setAssets(catalog);
@@ -208,10 +221,11 @@ export default function App() {
         projectPath: active.folderPath,
         sourceDirectory: selected,
         category: assetCategory,
+        duplicatePolicy,
       });
       const failures = report.items.filter(item => item.error).slice(0, 3);
       setAssetImportSummary(
-        `目录导入完成：扫描 ${report.total} 个文件，新增 ${report.imported} 份，重复 ${report.duplicates} 份，失败 ${report.failed} 份。` +
+        `目录导入完成：扫描 ${report.total} 个文件，新增 ${report.imported} 份，重复 ${report.duplicates} 份，建立引用 ${report.referenced} 条，失败 ${report.failed} 份。` +
         (failures.length ? " 失败示例：" + failures.map(item => (item.sourcePath || "目录项") + "：" + item.error).join("；") : ""),
       );
       setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
@@ -387,6 +401,7 @@ export default function App() {
           </section><section className="workspace-settings asset-import-panel">
             <div><strong>审计资料导入</strong><p>原始文件按 SHA-256 保存；相同内容会识别为重复资料，不会重复复制。</p></div>
             <label>资料分类<select value={assetCategory} onChange={event => setAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select></label>
+            <label>重复资料处理<select value={duplicatePolicy} onChange={event => setDuplicatePolicy(event.target.value as "skip" | "reference")}><option value="skip">跳过重复资料</option><option value="reference">建立来源引用（不复制文件）</option></select></label>
             <div className="asset-import-actions">
               <button type="button" className="outline-button" onClick={() => void importAssets()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "选择文件导入"}</button>
               <button type="button" className="outline-button" onClick={() => void importAssetDirectory()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "批量导入目录"}</button>
@@ -398,7 +413,7 @@ export default function App() {
             {assets.length === 0 ? <p className="asset-empty">{loadingAssets ? "正在加载资料…" : "尚无导入资料。导入后将在此显示原件信息和版本数量。"}</p> :
               <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}>
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
-                <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本</span>
+                <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用</span>
                 <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
                 <button type="button" className="outline-button asset-version-open" onClick={() => void openAssetVersions(asset)}>版本管理</button>
               </article>)}</div>}
