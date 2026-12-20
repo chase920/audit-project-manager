@@ -121,7 +121,7 @@ pub fn validate_sql_text(content: &str) -> Result<SqlValidationResult, String> {
         let current = chars[index];
         let next = chars.get(index + 1).copied();
         if line_comment {
-            if current == '\\n' {
+            if current == '\n' {
                 line_comment = false;
             }
             index += 1;
@@ -143,7 +143,7 @@ pub fn validate_sql_text(content: &str) -> Result<SqlValidationResult, String> {
                     continue;
                 }
                 quote = None;
-            } else if current == '\\\\' && next.is_some() {
+            } else if current == '\\' && next.is_some() {
                 index += 2;
                 continue;
             }
