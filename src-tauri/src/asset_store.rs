@@ -315,7 +315,6 @@ pub fn update_asset_metadata(
     parse_asset_metadata(category, &serialized)
 }
 
-
 pub fn bulk_update_asset_metadata(
     project_path: &str,
     asset_ids: &[String],
@@ -326,7 +325,11 @@ pub fn bulk_update_asset_metadata(
         return Err("批量更新必须选择 1 至 500 份资料。".into());
     }
     let category_value = category(category_value)?.to_string();
-    if tags.len() > 30 || tags.iter().any(|tag| tag.trim().is_empty() || tag.chars().count() > 40) {
+    if tags.len() > 30
+        || tags
+            .iter()
+            .any(|tag| tag.trim().is_empty() || tag.chars().count() > 40)
+    {
         return Err("批量标签最多 30 个，且每个标签须为 1 至 40 个字符。".into());
     }
     let unique_tags: std::collections::BTreeSet<String> =
@@ -334,26 +337,37 @@ pub fn bulk_update_asset_metadata(
     let root = project_root(project_path)?;
     let mut connection = Connection::open(root.join(".audit").join("project.db"))
         .map_err(|error| format!("打开项目数据库失败：{error}"))?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| format!("启动批量元数据事务失败：{error}"))?;
     let mut unique_ids = std::collections::BTreeSet::new();
     for asset_id in asset_ids {
         if !unique_ids.insert(asset_id) {
             continue;
         }
-        let existing: String = transaction.query_row(
-            "SELECT metadata_json FROM assets WHERE id = ?1 AND deleted_at IS NULL",
-            [asset_id],
-            |row| row.get(0),
-        ).optional().map_err(|error| format!("读取资料元数据失败：{error}"))?
-          .ok_or_else(|| format!("资料不存在或已删除：{asset_id}"))?;
+        let existing: String = transaction
+            .query_row(
+                "SELECT metadata_json FROM assets WHERE id = ?1 AND deleted_at IS NULL",
+                [asset_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("读取资料元数据失败：{error}"))?
+            .ok_or_else(|| format!("资料不存在或已删除：{asset_id}"))?;
         let mut metadata: serde_json::Value = serde_json::from_str(&existing)
             .map_err(|error| format!("资料元数据损坏，已取消全部批量更新：{error}"))?;
-        let object = metadata.as_object_mut()
+        let object = metadata
+            .as_object_mut()
             .ok_or_else(|| "资料元数据必须为 JSON 对象，已取消全部批量更新。".to_string())?;
         object.insert(
             "tags".into(),
-            serde_json::Value::Array(unique_tags.iter().cloned().map(serde_json::Value::String).collect()),
+            serde_json::Value::Array(
+                unique_tags
+                    .iter()
+                    .cloned()
+                    .map(serde_json::Value::String)
+                    .collect(),
+            ),
         );
         let serialized = serde_json::to_string(&metadata).map_err(|error| error.to_string())?;
         transaction.execute(
@@ -362,7 +376,9 @@ pub fn bulk_update_asset_metadata(
         ).map_err(|error| format!("批量更新资料元数据失败：{error}"))?;
     }
     let updated = unique_ids.len();
-    transaction.commit().map_err(|error| format!("提交批量元数据事务失败：{error}"))?;
+    transaction
+        .commit()
+        .map_err(|error| format!("提交批量元数据事务失败：{error}"))?;
     Ok(updated)
 }
 
@@ -398,7 +414,8 @@ pub fn export_asset_manifest(project_path: &str) -> Result<String, String> {
             "payloadSha256": digest,
         },
         "payload": payload,
-    })).map_err(|error| format!("生成资料清单导出失败：{error}"))
+    }))
+    .map_err(|error| format!("生成资料清单导出失败：{error}"))
 }
 
 pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
@@ -1668,7 +1685,8 @@ mod tests {
             &vec!["asset-a".into(), "asset-b".into()],
             "公共",
             &["重点".into(), "银行".into()],
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(updated, 2);
         let first = get_asset_metadata(root.to_str().unwrap(), "asset-a").unwrap();
         assert_eq!(first.category, "公共");
@@ -1687,7 +1705,16 @@ mod tests {
             ["a".repeat(64)],
         ).unwrap();
         drop(connection);
-        assert_eq!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into(), "asset-a".into()], "公共", &[]).unwrap(), 1);
+        assert_eq!(
+            bulk_update_asset_metadata(
+                root.to_str().unwrap(),
+                &vec!["asset-a".into(), "asset-a".into()],
+                "公共",
+                &[]
+            )
+            .unwrap(),
+            1
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1701,8 +1728,19 @@ mod tests {
             ["a".repeat(64)],
         ).unwrap();
         drop(connection);
-        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into(), "missing".into()], "公共", &[]).is_err());
-        assert_eq!(get_asset_metadata(root.to_str().unwrap(), "asset-a").unwrap().category, "未分类");
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &vec!["asset-a".into(), "missing".into()],
+            "公共",
+            &[]
+        )
+        .is_err());
+        assert_eq!(
+            get_asset_metadata(root.to_str().unwrap(), "asset-a")
+                .unwrap()
+                .category,
+            "未分类"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1718,28 +1756,52 @@ mod tests {
     #[test]
     fn bulk_metadata_rejects_invalid_tags() {
         let (root, _) = fixture();
-        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into()], "公共", &[" ".into()]).is_err());
-        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into()], "公共", &vec!["t".repeat(41)]).is_err());
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &vec!["asset-a".into()],
+            "公共",
+            &[" ".into()]
+        )
+        .is_err());
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &vec!["asset-a".into()],
+            "公共",
+            &vec!["t".repeat(41)]
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn bulk_metadata_rejects_invalid_category() {
         let (root, _) = fixture();
-        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into()], "未知分类", &[]).is_err());
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &vec!["asset-a".into()],
+            "未知分类",
+            &[]
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn exports_asset_manifest_with_versions_metadata_and_sha256() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let manifest = export_asset_manifest(root.to_str().unwrap()).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&manifest).unwrap();
         assert_eq!(parsed["manifest"]["assetCount"], 1);
-        assert_eq!(parsed["manifest"]["payloadSha256"].as_str().unwrap().len(), 64);
-        assert_eq!(parsed["payload"]["assets"][0]["asset"]["id"], imported.asset_id.unwrap());
+        assert_eq!(
+            parsed["manifest"]["payloadSha256"].as_str().unwrap().len(),
+            64
+        );
+        assert_eq!(
+            parsed["payload"]["assets"][0]["asset"]["id"],
+            imported.asset_id.unwrap()
+        );
         fs::remove_dir_all(root).unwrap();
     }
-
 }
