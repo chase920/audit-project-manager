@@ -139,6 +139,49 @@ fn now() -> String {
         .to_string()
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetRecord {
+    pub id: String,
+    pub original_name: String,
+    pub relative_path: String,
+    pub media_type: Option<String>,
+    pub size_bytes: u64,
+    pub sha256: String,
+    pub category: String,
+    pub imported_at: String,
+    pub version_count: u32,
+}
+
+pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
+    let root = project_root(project_path)?;
+    let database = root.join(".audit").join("project.db");
+    let connection = Connection::open(database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    connection.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    let mut statement = connection.prepare(
+        "SELECT a.id, a.original_name, a.relative_path, a.media_type, a.size_bytes,
+                a.sha256, a.category, a.imported_at, COUNT(v.id)
+         FROM assets a LEFT JOIN asset_versions v ON v.asset_id = a.id
+         WHERE a.deleted_at IS NULL
+         GROUP BY a.id
+         ORDER BY a.imported_at DESC, a.id DESC"
+    ).map_err(|e| format!("准备资料列表查询失败：{e}"))?;
+    let rows = statement.query_map([], |row| {
+        Ok(AssetRecord {
+            id: row.get(0)?,
+            original_name: row.get(1)?,
+            relative_path: row.get(2)?,
+            media_type: row.get(3)?,
+            size_bytes: row.get::<_, i64>(4)?.max(0) as u64,
+            sha256: row.get(5)?,
+            category: row.get(6)?,
+            imported_at: row.get(7)?,
+            version_count: row.get::<_, i64>(8)?.max(0) as u32,
+        })
+    }).map_err(|e| format!("查询资料列表失败：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| format!("读取资料列表失败：{e}"))
+}
+
 pub fn import_asset(
     project_path: &str,
     source_path: &str,
@@ -250,6 +293,15 @@ pub fn import_asset(
     ) {
         let _ = fs::remove_file(&destination);
         return Err(format!("保存资料元数据失败，原始文件已回滚：{error}"));
+    }
+    let version_id = format!("{id}-v1");
+    if let Err(error) = transaction.execute(
+        "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+         VALUES (?1, ?2, 1, ?3, ?4, ?5, '初始导入', ?6)",
+        params![version_id, id, relative_path, size as i64, hash, timestamp],
+    ) {
+        let _ = fs::remove_file(&destination);
+        return Err(format!("保存资料初始版本失败，原始文件已回滚：{error}"));
     }
     transaction.commit().map_err(|e| {
         let _ = fs::remove_file(&destination);
