@@ -1098,6 +1098,17 @@ pub fn import_assets_from_directory_with_progress(
                                                 result: Some(result),
                                                 error: Some(error),
                                             });
+                                            processed += 1;
+                                            on_progress(AssetImportProgress {
+                                                batch_id: batch_id.to_string(),
+                                                total,
+                                                processed,
+                                                imported,
+                                                duplicates,
+                                                referenced,
+                                                failed,
+                                                cancelled: cancelled.load(Ordering::Relaxed),
+                                            });
                                             continue;
                                         }
                                     }
@@ -1134,6 +1145,16 @@ pub fn import_assets_from_directory_with_progress(
         });
     }
     let was_cancelled = cancelled.load(Ordering::Relaxed);
+    on_progress(AssetImportProgress {
+        batch_id: batch_id.to_string(),
+        total,
+        processed,
+        imported,
+        duplicates,
+        referenced,
+        failed,
+        cancelled: was_cancelled,
+    });
     Ok(AssetBatchResult {
         total,
         processed,
