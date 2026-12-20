@@ -430,7 +430,6 @@ pub fn restore_asset_version(
     )
 }
 
-
 const MAX_DIRECTORY_FILES: usize = 5000;
 const MAX_DIRECTORY_DEPTH: usize = 32;
 
@@ -458,7 +457,9 @@ fn collect_directory_files(
     files: &mut Vec<Result<PathBuf, String>>,
 ) -> Result<(), String> {
     if depth > MAX_DIRECTORY_DEPTH {
-        return Err(format!("目录层级超过 {MAX_DIRECTORY_DEPTH} 层，已停止递归。"));
+        return Err(format!(
+            "目录层级超过 {MAX_DIRECTORY_DEPTH} 层，已停止递归。"
+        ));
     }
     let mut entries = fs::read_dir(directory)
         .map_err(|e| format!("读取目录失败 {}：{e}", directory.display()))?
@@ -492,8 +493,7 @@ pub fn import_assets_from_directory(
 ) -> Result<AssetBatchResult, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_directory);
-    let metadata = fs::symlink_metadata(source)
-        .map_err(|e| format!("无法读取待导入目录：{e}"))?;
+    let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取待导入目录：{e}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("批量导入来源必须是普通目录，不能是符号链接。".into());
     }
@@ -859,7 +859,11 @@ mod tests {
         let batch = root.with_extension("batch");
         fs::create_dir_all(batch.join("nested")).unwrap();
         fs::write(batch.join("one.csv"), b"account,amount\\nA,10\\n").unwrap();
-        fs::write(batch.join("nested").join("two.csv"), b"account,amount\\nB,20\\n").unwrap();
+        fs::write(
+            batch.join("nested").join("two.csv"),
+            b"account,amount\\nB,20\\n",
+        )
+        .unwrap();
         fs::write(batch.join("ignored.exe"), b"MZ").unwrap();
         let report =
             import_assets_from_directory(root.to_str().unwrap(), batch.to_str().unwrap(), "公共")
@@ -896,12 +900,9 @@ mod tests {
         let batch = root.with_extension("batch");
         fs::create_dir_all(&batch).unwrap();
         symlink(&source, batch.join("linked.csv")).unwrap();
-        let report = import_assets_from_directory(
-            root.to_str().unwrap(),
-            batch.to_str().unwrap(),
-            "公共",
-        )
-        .unwrap();
+        let report =
+            import_assets_from_directory(root.to_str().unwrap(), batch.to_str().unwrap(), "公共")
+                .unwrap();
         assert_eq!(report.total, 1);
         assert_eq!(report.failed, 1);
         assert!(report.items[0]
