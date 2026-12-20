@@ -1447,6 +1447,7 @@ mod tests {
             )
             .unwrap();
         assert!(raw.contains("legacyField"));
+        drop(connection);
         fs::remove_file(source).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
