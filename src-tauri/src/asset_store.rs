@@ -1,5 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
@@ -152,6 +152,167 @@ pub struct AssetRecord {
     pub imported_at: String,
     pub version_count: u32,
     pub duplicate_reference_count: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetMetadataUpdate {
+    pub category: String,
+    pub tags: Vec<String>,
+    pub source: String,
+    pub source_date: String,
+    pub responsible: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetMetadataRecord {
+    pub category: String,
+    pub tags: Vec<String>,
+    pub source: String,
+    pub source_date: String,
+    pub responsible: String,
+    pub note: String,
+}
+
+fn parse_asset_metadata(category: String, raw: &str) -> Result<AssetMetadataRecord, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(raw).map_err(|error| format!("资料元数据损坏：{error}"))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| "资料元数据必须是 JSON 对象。".to_string())?;
+    let read_text = |key: &str| {
+        object
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let tags = object
+        .get("tags")
+        .and_then(serde_json::Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(AssetMetadataRecord {
+        category,
+        tags,
+        source: read_text("source"),
+        source_date: read_text("sourceDate"),
+        responsible: read_text("responsible"),
+        note: read_text("note"),
+    })
+}
+
+pub fn get_asset_metadata(
+    project_path: &str,
+    asset_id: &str,
+) -> Result<AssetMetadataRecord, String> {
+    let root = project_root(project_path)?;
+    let connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    let (category, metadata): (String, String) = connection
+        .query_row(
+            "SELECT category, metadata_json FROM assets
+             WHERE id = ?1 AND deleted_at IS NULL",
+            [asset_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|error| format!("读取资料元数据失败：{error}"))?
+        .ok_or_else(|| "资料不存在或已删除。".to_string())?;
+    parse_asset_metadata(category, &metadata)
+}
+
+pub fn update_asset_metadata(
+    project_path: &str,
+    asset_id: &str,
+    update: &AssetMetadataUpdate,
+) -> Result<AssetMetadataRecord, String> {
+    let category = category(&update.category)?.to_string();
+    if update.tags.len() > 30
+        || update
+            .tags
+            .iter()
+            .any(|tag| tag.trim().is_empty() || tag.chars().count() > 40)
+        || update.source.chars().count() > 160
+        || update.source_date.chars().count() > 40
+        || update.responsible.chars().count() > 120
+        || update.note.chars().count() > 2000
+    {
+        return Err("资料标签或来源、日期、责任人、备注字段超出长度限制。".into());
+    }
+    let unique_tags: std::collections::BTreeSet<String> = update
+        .tags
+        .iter()
+        .map(|tag| tag.trim().to_string())
+        .collect();
+
+    let root = project_root(project_path)?;
+    let database = root.join(".audit").join("project.db");
+    let mut connection =
+        Connection::open(database).map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| format!("启动资料元数据事务失败：{error}"))?;
+    let existing: String = transaction
+        .query_row(
+            "SELECT metadata_json FROM assets WHERE id = ?1 AND deleted_at IS NULL",
+            [asset_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| format!("读取原资料元数据失败：{error}"))?
+        .ok_or_else(|| "资料不存在或已删除。".to_string())?;
+    let mut metadata: serde_json::Value =
+        serde_json::from_str(&existing).map_err(|error| format!("原资料元数据损坏：{error}"))?;
+    let object = metadata
+        .as_object_mut()
+        .ok_or_else(|| "原资料元数据必须是 JSON 对象，拒绝覆盖。".to_string())?;
+    object.insert(
+        "tags".into(),
+        serde_json::Value::Array(
+            unique_tags
+                .iter()
+                .map(|tag| serde_json::Value::String(tag.clone()))
+                .collect(),
+        ),
+    );
+    object.insert(
+        "source".into(),
+        serde_json::Value::String(update.source.trim().into()),
+    );
+    object.insert(
+        "sourceDate".into(),
+        serde_json::Value::String(update.source_date.trim().into()),
+    );
+    object.insert(
+        "responsible".into(),
+        serde_json::Value::String(update.responsible.trim().into()),
+    );
+    object.insert(
+        "note".into(),
+        serde_json::Value::String(update.note.trim().into()),
+    );
+    let serialized = serde_json::to_string(&metadata)
+        .map_err(|error| format!("序列化资料元数据失败：{error}"))?;
+    transaction
+        .execute(
+            "UPDATE assets SET category = ?1, metadata_json = ?2
+             WHERE id = ?3 AND deleted_at IS NULL",
+            params![category, serialized, asset_id],
+        )
+        .map_err(|error| format!("更新资料元数据失败：{error}"))?;
+    transaction
+        .commit()
+        .map_err(|error| format!("提交资料元数据事务失败：{error}"))?;
+    parse_asset_metadata(category, &serialized)
 }
 
 pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
@@ -914,6 +1075,24 @@ mod tests {
     };
     static NEXT: AtomicU64 = AtomicU64::new(1);
 
+    fn metadata_update(
+        category: &str,
+        tags: Vec<String>,
+        source: &str,
+        source_date: &str,
+        responsible: &str,
+        note: &str,
+    ) -> AssetMetadataUpdate {
+        AssetMetadataUpdate {
+            category: category.into(),
+            tags,
+            source: source.into(),
+            source_date: source_date.into(),
+            responsible: responsible.into(),
+            note: note.into(),
+        }
+    }
+
     fn fixture() -> (PathBuf, PathBuf) {
         let root = std::env::temp_dir().join(format!(
             "apm-asset-{}-{}",
@@ -1202,6 +1381,104 @@ mod tests {
             &imported.sha256,
         )
         .is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_metadata_round_trips_tags_source_and_note() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let saved = update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            &metadata_update(
+                "专门",
+                vec!["重点".into(), "资金".into()],
+                "银行提供",
+                "2026-12-20",
+                "张三",
+                "核对原件",
+            ),
+        )
+        .unwrap();
+        assert_eq!(saved.category, "专门资料");
+        assert_eq!(saved.tags, vec!["资金", "重点"]);
+        assert_eq!(saved.source, "银行提供");
+        assert_eq!(saved.source_date, "2026-12-20");
+        assert_eq!(saved.responsible, "张三");
+        assert_eq!(saved.note, "核对原件");
+        let loaded = get_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(loaded, saved);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_metadata_update_preserves_unknown_json_fields() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection
+            .execute(
+                "UPDATE assets SET metadata_json = '{\"legacyField\":\"keep\"}' WHERE id = ?1",
+                [imported.asset_id.as_deref().unwrap()],
+            )
+            .unwrap();
+        drop(connection);
+        update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            &metadata_update("公共", vec![], "", "", "", ""),
+        )
+        .unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        let raw: String = connection
+            .query_row(
+                "SELECT metadata_json FROM assets WHERE id = ?1",
+                [imported.asset_id.as_deref().unwrap()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(raw.contains("legacyField"));
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_metadata_rejects_invalid_category_and_excessive_tags() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        assert!(update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            &metadata_update("../escape", vec![], "", "", "", ""),
+        )
+        .is_err());
+        let tags = (0..31)
+            .map(|index| format!("tag-{index}"))
+            .collect::<Vec<_>>();
+        assert!(update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            &metadata_update("公共", tags, "", "", "", ""),
+        )
+        .is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_metadata_rejects_missing_asset() {
+        let (root, source) = fixture();
+        assert!(get_asset_metadata(root.to_str().unwrap(), "missing").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
