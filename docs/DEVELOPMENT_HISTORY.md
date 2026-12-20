@@ -542,3 +542,11 @@
 - `52ad097d890a26d9d4e2dc20ef6a0e17ec192de4` — 增加 4 项当前项目恢复策略测试（SQLite 优先、缓存回退、最近项目回退、空工作区）。
 - `2c2397879194494aadcb37de2e87cb46e7431ceb` — 前端启动恢复逻辑改用已测试的纯函数。
 - 当前支线仍待合入 PR #47 并通过全量 CI；本节不代表 B-02 已验收。
+
+
+### 第一轮收尾验收 — 2026-12-20
+- PR [#47](https://github.com/chase920/audit-project-manager/pull/47) 已合并至 `develop`，合并提交：`5fd7940003984c9bd4a9109a914def23ec69897c`。
+- 合并前对应 Actions run [50584109379](https://github.com/chase920/audit-project-manager/actions/runs/50584109379)：Frontend and Rust quality gates = success；Build Windows installers = success。
+- Windows 安装产物：NSIS `审计项目管理器_0.2.0-2_x64-setup.exe`；MSI `审计项目管理器_0.2.0-2_x64_zh-CN.msi`。构建步骤完成非空验证、SHA-256 计算并上传 Actions artifact [17349540857](https://github.com/chase920/audit-project-manager/actions/runs/50584109379/artifacts/17349540857)（保留期 14 天）。
+- CI 构建产物哈希：NSIS `2C354EC3331DEEBF83D9485E465B91B71B401B052B05267BA1BB3FDBFF1FB60B`；MSI `7E938C7151914DD21A9B72B6E4DE2E8344130EB3FD9BE51C4BD537C032383E5B`。
+- Windows 实机验收仍未完成：当前没有真实 Windows 10/11 设备安装、升级、启动、业务操作和卸载的测试证据；因此本轮标记为 CODE-MERGED / CI-PASS / PACKAGE-BUILT / DEVICE-VERIFY-PENDING，而非稳定正式版。
