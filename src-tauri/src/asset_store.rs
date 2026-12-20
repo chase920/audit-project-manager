@@ -567,11 +567,14 @@ pub fn restore_asset_version(
     let root = project_root(project_path)?;
     let connection = Connection::open(root.join(".audit").join("project.db"))
         .map_err(|e| format!("打开项目数据库失败：{e}"))?;
-    let relative_path: String = connection
+    let (relative_path, original_name): (String, String) = connection
         .query_row(
-            "SELECT relative_path FROM asset_versions WHERE asset_id = ?1 AND version_no = ?2",
+            "SELECT v.relative_path, a.original_name
+             FROM asset_versions v
+             JOIN assets a ON a.id = v.asset_id
+             WHERE v.asset_id = ?1 AND v.version_no = ?2",
             params![asset_id, version_no],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .map_err(|e| format!("查询待恢复版本失败：{e}"))?
@@ -586,12 +589,44 @@ pub fn restore_asset_version(
         return Err("资料版本记录路径无效，拒绝恢复。".into());
     }
     let source = root.join(relative);
-    create_asset_version(
+    let source_metadata =
+        fs::symlink_metadata(&source).map_err(|e| format!("无法读取历史版本文件：{e}"))?;
+    if source_metadata.file_type().is_symlink() || !source_metadata.is_file() {
+        return Err("历史版本文件无效，拒绝恢复。".into());
+    }
+    let extension = Path::new(&original_name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .ok_or("原始资料文件扩展名无效，无法恢复。")?;
+    let temp_id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+    let temporary = root.join(".audit").join(format!(
+        ".restore-{}-{temp_id}.{extension}",
+        std::process::id()
+    ));
+    let mut source_file = File::open(&source).map_err(|e| format!("打开历史版本文件失败：{e}"))?;
+    let mut temporary_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|e| format!("安全创建恢复临时文件失败：{e}"))?;
+    if let Err(error) = std::io::copy(&mut source_file, &mut temporary_file) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("准备历史版本恢复文件失败：{error}"));
+    }
+    if let Err(error) = temporary_file.sync_all() {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("刷新历史版本恢复文件失败：{error}"));
+    }
+    drop(temporary_file);
+    let result = create_asset_version(
         project_path,
         asset_id,
-        source.to_str().ok_or("版本文件路径编码无效。")?,
+        temporary.to_str().ok_or("恢复临时文件路径编码无效。")?,
         &format!("恢复自版本 {version_no}"),
-    )
+    );
+    let _ = fs::remove_file(&temporary);
+    result
 }
 
 const MAX_DIRECTORY_FILES: usize = 5000;
