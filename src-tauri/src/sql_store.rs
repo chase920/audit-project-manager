@@ -110,31 +110,6 @@ pub struct SqlRunRecord {
     pub note: String,
 }
 
-fn version_record(
-    connection: &Connection,
-    script_id: &str,
-    version_id: &str,
-) -> Result<SqlScriptVersionRecord, String> {
-    connection
-        .query_row(
-            "SELECT id, script_id, version_no, content, content_sha256,
-                    change_note, created_at
-             FROM sql_script_versions WHERE script_id = ?1 AND id = ?2",
-            params![script_id, version_id],
-            |row| {
-                Ok(SqlScriptVersionRecord {
-                    id: row.get(0)?,
-                    script_id: row.get(1)?,
-                    version_no: row.get::<_, i64>(2)?.max(0) as u32,
-                    content: row.get(3)?,
-                    content_sha256: row.get(4)?,
-                    change_note: row.get(5)?,
-                    created_at: row.get(6)?,
-                })
-            },
-        )
-        .map_err(|error| format!("读取 SQL 脚本版本失败：{error}"))
-}
 
 pub fn create_sql_script(
     project_path: &str,
@@ -270,8 +245,8 @@ pub fn create_sql_script_version(
         .map_err(|error| format!("启动 SQL 版本事务失败：{error}"))?;
     let current: Option<i64> = transaction
         .query_row(
-            "SELECT COALESCE(MAX(version_no), 0) FROM sql_script_versions
-             WHERE script_id = ?1",
+            "SELECT MAX(version_no) FROM sql_script_versions
+             WHERE script_id = ?1 HAVING COUNT(*) > 0",
             [script_id],
             |row| row.get(0),
         )
