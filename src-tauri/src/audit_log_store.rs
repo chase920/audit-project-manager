@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -343,7 +343,7 @@ pub fn list_log_links(project_path: &str, log_id: &str) -> Result<Vec<LogLinkRec
         "SELECT source_type, source_id, target_type, target_id, relation_type, created_at
          FROM evidence_links WHERE source_type = 'log' AND source_id = ?1 ORDER BY created_at, target_type, target_id"
     ).map_err(|error| error.to_string())?;
-    statement
+    let records = statement
         .query_map([log_id], |row| {
             Ok(LogLinkRecord {
                 source_type: row.get(0)?,
@@ -356,7 +356,8 @@ pub fn list_log_links(project_path: &str, log_id: &str) -> Result<Vec<LogLinkRec
         })
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(records)
 }
 
 pub fn list_log_backlinks(
@@ -375,7 +376,7 @@ pub fn list_log_backlinks(
          ORDER BY created_at DESC",
         )
         .map_err(|error| error.to_string())?;
-    statement
+    let records = statement
         .query_map(params![target_type, target_id], |row| {
             Ok(LogLinkRecord {
                 source_type: row.get(0)?,
@@ -388,7 +389,8 @@ pub fn list_log_backlinks(
         })
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(records)
 }
 
 #[cfg(test)]
