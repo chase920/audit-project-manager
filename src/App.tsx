@@ -341,7 +341,7 @@ export default function App() {
       setSqlRuns(items => [record, ...items]);
       setSqlRunSummary("");
       setSqlRunNote("");
-      setNotice("已登记人工运行结果，并绑定到版本 " + sqlVersions[0].versionNo + "。");
+      setNotice("已登记人工运行结果，并绑定到所选脚本版本。");
     } catch (error) { setNotice("登记 SQL 运行结果失败：" + String(error)); }
     finally { setSqlBusy(false); }
   }
