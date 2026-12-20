@@ -332,12 +332,14 @@ export default function App() {
         projectPath: active.folderPath,
         scriptId: selectedSqlScriptId,
         scriptVersionId: selectedSqlVersionId,
-        runAt: sqlRunAt,
-        executor: sqlExecutor,
-        environment: sqlEnvironment,
-        outcome: sqlOutcome,
-        summary: sqlRunSummary,
-        note: sqlRunNote,
+        input: {
+          runAt: sqlRunAt,
+          executor: sqlExecutor,
+          environment: sqlEnvironment,
+          outcome: sqlOutcome,
+          summary: sqlRunSummary,
+          note: sqlRunNote,
+        },
       });
       setSqlRuns(items => [record, ...items]);
       setSqlRunSummary("");
