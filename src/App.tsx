@@ -20,6 +20,7 @@ type AssetBatchResult = { total: number; imported: number; duplicates: number; r
 type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
 type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
 type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
+type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -59,6 +60,8 @@ export default function App() {
   const [sqlRunSummary, setSqlRunSummary] = useState("");
   const [sqlRunNote, setSqlRunNote] = useState("");
   const [sqlBusy, setSqlBusy] = useState(false);
+  const [sqlValidation, setSqlValidation] = useState<SqlValidationResult | null>(null);
+  const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -264,6 +267,16 @@ export default function App() {
     } finally {
       setImportingAssets(false);
     }
+  }
+
+  async function validateSqlDraft() {
+    if (validatingSql) return;
+    setValidatingSql(true);
+    try {
+      const result = await invoke<SqlValidationResult>("validate_sql_text", { content: sqlContent });
+      setSqlValidation(result);
+    } catch (error) { setNotice("SQL 静态检查失败：" + String(error)); }
+    finally { setValidatingSql(false); }
   }
 
   async function createSqlScript() {
@@ -569,6 +582,8 @@ export default function App() {
               <label>脚本分类<input value={sqlCategory} onChange={event => setSqlCategory(event.target.value)} placeholder="例如：收入、往来、资金" maxLength={40} /></label>
             </div>
             <textarea className="sql-content-editor" value={sqlContent} onChange={event => setSqlContent(event.target.value)} placeholder="在此粘贴或编写 SQL 脚本。保存只会存储文本，不会执行。" rows={8} />
+            <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void validateSqlDraft()} disabled={validatingSql || !sqlContent.trim()}>{validatingSql ? "正在检查…" : "离线静态检查"}</button><span className="sql-validation-note">仅检查引号、注释和括号平衡，不连接数据库、不执行 SQL，也不替代数据库方言解析器。</span></div>
+            {sqlValidation && <div className={"sql-validation-result " + (sqlValidation.valid ? "valid" : "invalid")} role="status">{sqlValidation.valid ? "基础词法检查通过" : "发现需要检查的问题"} · 已检查 {sqlValidation.checkedBytes} 字节{sqlValidation.issues.map((issue, index) => <p key={index}>{issue}</p>)}</div>}
             <div className="asset-import-actions">
               <button type="button" className="outline-button" onClick={() => void createSqlScript()} disabled={sqlBusy || !active.folderPath || !sqlTitle.trim() || !sqlContent.trim()}>保存为新脚本</button>
               <button type="button" className="outline-button" onClick={() => void saveSqlVersion()} disabled={sqlBusy || !selectedSqlScriptId || !sqlContent.trim()}>保存新版本</button>
