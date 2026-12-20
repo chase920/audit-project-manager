@@ -315,6 +315,88 @@ pub fn update_asset_metadata(
     parse_asset_metadata(category, &serialized)
 }
 
+
+pub fn bulk_update_asset_metadata(
+    project_path: &str,
+    asset_ids: &[String],
+    category_value: &str,
+    tags: &[String],
+) -> Result<usize, String> {
+    if asset_ids.is_empty() || asset_ids.len() > 500 {
+        return Err("批量更新必须选择 1 至 500 份资料。".into());
+    }
+    let category_value = category(category_value)?.to_string();
+    if tags.len() > 30 || tags.iter().any(|tag| tag.trim().is_empty() || tag.chars().count() > 40) {
+        return Err("批量标签最多 30 个，且每个标签须为 1 至 40 个字符。".into());
+    }
+    let unique_tags: std::collections::BTreeSet<String> =
+        tags.iter().map(|tag| tag.trim().to_string()).collect();
+    let root = project_root(project_path)?;
+    let mut connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| format!("启动批量元数据事务失败：{error}"))?;
+    let mut unique_ids = std::collections::BTreeSet::new();
+    for asset_id in asset_ids {
+        if !unique_ids.insert(asset_id) {
+            continue;
+        }
+        let existing: String = transaction.query_row(
+            "SELECT metadata_json FROM assets WHERE id = ?1 AND deleted_at IS NULL",
+            [asset_id],
+            |row| row.get(0),
+        ).optional().map_err(|error| format!("读取资料元数据失败：{error}"))?
+          .ok_or_else(|| format!("资料不存在或已删除：{asset_id}"))?;
+        let mut metadata: serde_json::Value = serde_json::from_str(&existing)
+            .map_err(|error| format!("资料元数据损坏，已取消全部批量更新：{error}"))?;
+        let object = metadata.as_object_mut()
+            .ok_or_else(|| "资料元数据必须为 JSON 对象，已取消全部批量更新。".to_string())?;
+        object.insert(
+            "tags".into(),
+            serde_json::Value::Array(unique_tags.iter().cloned().map(serde_json::Value::String).collect()),
+        );
+        let serialized = serde_json::to_string(&metadata).map_err(|error| error.to_string())?;
+        transaction.execute(
+            "UPDATE assets SET category = ?1, metadata_json = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            params![category_value, serialized, asset_id],
+        ).map_err(|error| format!("批量更新资料元数据失败：{error}"))?;
+    }
+    let updated = unique_ids.len();
+    transaction.commit().map_err(|error| format!("提交批量元数据事务失败：{error}"))?;
+    Ok(updated)
+}
+
+pub fn export_asset_manifest(project_path: &str) -> Result<String, String> {
+    let assets = list_assets(project_path)?;
+    let mut entries = Vec::with_capacity(assets.len());
+    for asset in assets {
+        entries.push(serde_json::json!({
+            "asset": asset,
+            "metadata": get_asset_metadata(project_path, &asset.id)?,
+            "versions": list_asset_versions(project_path, &asset.id)?,
+            "duplicateReferences": list_duplicate_references(project_path, &asset.id)?,
+        }));
+    }
+    let exported_at = now();
+    let payload = serde_json::json!({
+        "schemaVersion": 1,
+        "exportedAt": exported_at,
+        "assetCount": entries.len(),
+        "assets": entries,
+    });
+    let bytes = serde_json::to_vec(&payload).map_err(|error| error.to_string())?;
+    let digest = format!("{:x}", Sha256::digest(&bytes));
+    serde_json::to_string_pretty(&serde_json::json!({
+        "manifest": {
+            "schemaVersion": 1,
+            "exportedAt": exported_at,
+            "assetCount": entries.len(),
+            "payloadSha256": digest,
+        },
+        "payload": payload,
+    })).map_err(|error| format!("生成资料清单导出失败：{error}"))
+}
+
 pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
     let root = project_root(project_path)?;
     let database = root.join(".audit").join("project.db");
