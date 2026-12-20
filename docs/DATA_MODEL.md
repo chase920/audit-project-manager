@@ -112,3 +112,10 @@ outcome、summary、executor、environment 均由用户手工录入；外部结�
 - 日志通过 Markdown 原文保存；内部链接语法 `[[asset:id|label]]`、`[[sql:id]]`、`[[log:id]]`。
 - `evidence_links` 记录日志作为 source 的引用关系，支持出链与反向链接查询；链接目标由应用层按类型校验。
 - 日志更新和链接重建在同一 SQLite Immediate 事务内完成。
+
+
+### 异常事项与证据链（schema v5）
+- `anomalies` 扩展 occurrence_date、assigned_to、resolution、review_note、closed_at。
+- `anomaly_status_history` 记录每次状态迁移的前后状态、操作人、说明和时间。
+- `evidence_links` 使用 source_type='anomaly' 关联 asset/log/sql/sql_run，relation_type 区分 supports/contradicts/context/remediation。
+- 状态机和关闭前置条件由 Rust 服务端强制执行，前端状态选择不能绕过业务约束。
