@@ -1,5 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
@@ -154,6 +154,17 @@ pub struct AssetRecord {
     pub duplicate_reference_count: u32,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetMetadataUpdate {
+    pub category: String,
+    pub tags: Vec<String>,
+    pub source: String,
+    pub source_date: String,
+    pub responsible: String,
+    pub note: String,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetMetadataRecord {
@@ -222,27 +233,23 @@ pub fn get_asset_metadata(
 pub fn update_asset_metadata(
     project_path: &str,
     asset_id: &str,
-    requested_category: &str,
-    tags: &[String],
-    source: &str,
-    source_date: &str,
-    responsible: &str,
-    note: &str,
+    update: &AssetMetadataUpdate,
 ) -> Result<AssetMetadataRecord, String> {
-    let category = category(requested_category)?.to_string();
-    if tags.len() > 30
-        || tags
+    let category = category(&update.category)?.to_string();
+    if update.tags.len() > 30
+        || update
+            .tags
             .iter()
             .any(|tag| tag.trim().is_empty() || tag.chars().count() > 40)
-        || source.chars().count() > 160
-        || source_date.chars().count() > 40
-        || responsible.chars().count() > 120
-        || note.chars().count() > 2000
+        || update.source.chars().count() > 160
+        || update.source_date.chars().count() > 40
+        || update.responsible.chars().count() > 120
+        || update.note.chars().count() > 2000
     {
         return Err("资料标签或来源、日期、责任人、备注字段超出长度限制。".into());
     }
     let unique_tags: std::collections::BTreeSet<String> =
-        tags.iter().map(|tag| tag.trim().to_string()).collect();
+        update.tags.iter().map(|tag| tag.trim().to_string()).collect();
 
     let root = project_root(project_path)?;
     let database = root.join(".audit").join("project.db");
@@ -276,17 +283,17 @@ pub fn update_asset_metadata(
     );
     object.insert(
         "source".into(),
-        serde_json::Value::String(source.trim().into()),
+        serde_json::Value::String(update.source.trim().into()),
     );
     object.insert(
         "sourceDate".into(),
-        serde_json::Value::String(source_date.trim().into()),
+        serde_json::Value::String(update.source_date.trim().into()),
     );
     object.insert(
         "responsible".into(),
-        serde_json::Value::String(responsible.trim().into()),
+        serde_json::Value::String(update.responsible.trim().into()),
     );
-    object.insert("note".into(), serde_json::Value::String(note.trim().into()));
+    object.insert("note".into(), serde_json::Value::String(update.note.trim().into()));
     let serialized = serde_json::to_string(&metadata)
         .map_err(|error| format!("序列化资料元数据失败：{error}"))?;
     transaction
