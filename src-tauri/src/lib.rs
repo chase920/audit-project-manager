@@ -152,23 +152,9 @@ fn get_asset_metadata(
 fn update_asset_metadata(
     project_path: String,
     asset_id: String,
-    category: String,
-    tags: Vec<String>,
-    source: String,
-    source_date: String,
-    responsible: String,
-    note: String,
+    metadata: asset_store::AssetMetadataUpdate,
 ) -> Result<asset_store::AssetMetadataRecord, String> {
-    asset_store::update_asset_metadata(
-        &project_path,
-        &asset_id,
-        &category,
-        &tags,
-        &source,
-        &source_date,
-        &responsible,
-        &note,
-    )
+    asset_store::update_asset_metadata(&project_path, &asset_id, &metadata)
 }
 
 #[tauri::command]
