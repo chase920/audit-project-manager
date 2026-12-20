@@ -314,6 +314,7 @@ export default function App() {
         changeNote: sqlChangeNote,
       });
       setSqlVersions(items => [version, ...items]);
+      setSelectedSqlVersionId(version.id);
       setSqlScripts(items => items.map(item => item.id === selectedSqlScriptId
         ? { ...item, currentVersionId: version.id, currentVersionNo: version.versionNo, updatedAt: version.createdAt }
         : item));
