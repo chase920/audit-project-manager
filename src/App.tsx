@@ -15,6 +15,7 @@ type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod
 type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
 type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number };
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
+type AssetBatchResult = { total: number; imported: number; duplicates: number; failed: number; items: { sourcePath: string; error: string | null }[] };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -193,6 +194,34 @@ export default function App() {
     }
   }
 
+  async function importAssetDirectory() {
+    if (!active?.folderPath || importingAssets) return;
+    try {
+      const selected = await open({
+        multiple: false,
+        directory: true,
+        title: "选择需要批量导入的审计资料目录",
+      });
+      if (!selected || Array.isArray(selected)) return;
+      setImportingAssets(true);
+      const report = await invoke<AssetBatchResult>("import_assets_from_directory", {
+        projectPath: active.folderPath,
+        sourceDirectory: selected,
+        category: assetCategory,
+      });
+      const failures = report.items.filter(item => item.error).slice(0, 3);
+      setAssetImportSummary(
+        `目录导入完成：扫描 ${report.total} 个文件，新增 ${report.imported} 份，重复 ${report.duplicates} 份，失败 ${report.failed} 份。` +
+        (failures.length ? " 失败示例：" + failures.map(item => (item.sourcePath || "目录项") + "：" + item.error).join("；") : ""),
+      );
+      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+    } catch (error) {
+      setNotice("目录批量导入失败：" + String(error));
+    } finally {
+      setImportingAssets(false);
+    }
+  }
+
   async function openAssetVersions(asset: AssetRecord) {
     if (!active?.folderPath) return;
     setSelectedAssetId(asset.id);
@@ -358,7 +387,10 @@ export default function App() {
           </section><section className="workspace-settings asset-import-panel">
             <div><strong>审计资料导入</strong><p>原始文件按 SHA-256 保存；相同内容会识别为重复资料，不会重复复制。</p></div>
             <label>资料分类<select value={assetCategory} onChange={event => setAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select></label>
-            <button type="button" className="outline-button" onClick={() => void importAssets()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "选择并导入资料"}</button>
+            <div className="asset-import-actions">
+              <button type="button" className="outline-button" onClick={() => void importAssets()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "选择文件导入"}</button>
+              <button type="button" className="outline-button" onClick={() => void importAssetDirectory()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "批量导入目录"}</button>
+            </div>
             {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
           </section>
           <section className="workspace-settings asset-catalog">
