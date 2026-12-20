@@ -14,6 +14,7 @@ type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
 type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
 type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number; duplicateReferenceCount: number };
+type AssetMetadataRecord = { category: string; tags: string[]; source: string; sourceDate: string; responsible: string; note: string };
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
 type AssetDuplicateReference = { id: string; assetId: string; sourceName: string; sourcePath: string; sha256: string; createdAt: string };
 type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
@@ -41,6 +42,9 @@ export default function App() {
   const [loadingAssetVersions, setLoadingAssetVersions] = useState(false);
   const [addingAssetVersion, setAddingAssetVersion] = useState(false);
   const [assetVersionNote, setAssetVersionNote] = useState("");
+  const [assetMetadataId, setAssetMetadataId] = useState("");
+  const [assetMetadataDraft, setAssetMetadataDraft] = useState<AssetMetadataRecord>({ category: "未分类", tags: [], source: "", sourceDate: "", responsible: "", note: "" });
+  const [savingAssetMetadata, setSavingAssetMetadata] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -239,6 +243,39 @@ export default function App() {
     }
   }
 
+  async function openAssetMetadata(asset: AssetRecord) {
+    if (!active?.folderPath) return;
+    try {
+      const metadata = await invoke<AssetMetadataRecord>("get_asset_metadata", {
+        projectPath: active.folderPath,
+        assetId: asset.id,
+      });
+      setAssetMetadataId(asset.id);
+      setAssetMetadataDraft(metadata);
+    } catch (error) { setNotice("读取资料元数据失败：" + String(error)); }
+  }
+
+  async function saveAssetMetadata() {
+    if (!active?.folderPath || !assetMetadataId || savingAssetMetadata) return;
+    setSavingAssetMetadata(true);
+    try {
+      const saved = await invoke<AssetMetadataRecord>("update_asset_metadata", {
+        projectPath: active.folderPath,
+        assetId: assetMetadataId,
+        category: assetMetadataDraft.category,
+        tags: assetMetadataDraft.tags,
+        source: assetMetadataDraft.source,
+        sourceDate: assetMetadataDraft.sourceDate,
+        responsible: assetMetadataDraft.responsible,
+        note: assetMetadataDraft.note,
+      });
+      setAssetMetadataDraft(saved);
+      setAssets(items => items.map(item => item.id === assetMetadataId ? { ...item, category: saved.category } : item));
+      setNotice("资料分类、标签和来源信息已保存。");
+    } catch (error) { setNotice("保存资料元数据失败：" + String(error)); }
+    finally { setSavingAssetMetadata(false); }
+  }
+
   async function openAssetVersions(asset: AssetRecord) {
     if (!active?.folderPath) return;
     setSelectedAssetId(asset.id);
@@ -426,7 +463,7 @@ export default function App() {
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
                 <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用</span>
                 <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
-                <button type="button" className="outline-button asset-version-open" onClick={() => void openAssetVersions(asset)}>版本管理</button>
+                <button type="button" className="outline-button asset-version-open" onClick={() => void openAssetMetadata(asset)}>维护信息</button><button type="button" className="outline-button asset-version-open" onClick={() => void openAssetVersions(asset)}>版本管理</button>
               </article>)}</div>}
             {selectedAssetId && <div className="asset-version-panel">
               <div className="section-heading"><h4>版本历史：{assets.find(item => item.id === selectedAssetId)?.originalName || ""}</h4><button type="button" className="outline-button" onClick={() => { setSelectedAssetId(""); setAssetVersions([]); setAssetReferences([]); }}>收起</button></div>
@@ -442,6 +479,18 @@ export default function App() {
               <div className="asset-version-create"><input value={assetVersionNote} onChange={event => setAssetVersionNote(event.target.value)} placeholder="版本说明（例如：补充银行流水）" maxLength={200} /><button type="button" className="outline-button" onClick={() => void addAssetVersion()} disabled={addingAssetVersion}>{addingAssetVersion ? "正在保存…" : "选择文件并新增版本"}</button></div>
             </div>}
           </section>
+          {assetMetadataId && <section className="workspace-settings asset-metadata-panel">
+            <div className="section-heading"><h3>资料元数据维护</h3><button type="button" className="outline-button" onClick={() => setAssetMetadataId("")}>收起</button></div>
+            <div className="sql-editor-grid">
+              <label>资料分类<select value={assetMetadataDraft.category} onChange={event => setAssetMetadataDraft(value => ({ ...value, category: event.target.value }))}><option value="未分类">未分类</option><option value="公共资料">公共资料</option><option value="专门资料">专门资料</option></select></label>
+              <label>标签（逗号分隔）<input value={assetMetadataDraft.tags.join(", ")} onChange={event => setAssetMetadataDraft(value => ({ ...value, tags: event.target.value.split(/[，,]/).map(tag => tag.trim()).filter(Boolean) }))} placeholder="重点、资金、合同" /></label>
+              <label>资料来源<input value={assetMetadataDraft.source} onChange={event => setAssetMetadataDraft(value => ({ ...value, source: event.target.value }))} maxLength={160} placeholder="例如：被审计单位提供" /></label>
+              <label>来源日期<input value={assetMetadataDraft.sourceDate} onChange={event => setAssetMetadataDraft(value => ({ ...value, sourceDate: event.target.value }))} maxLength={40} placeholder="例如：2026-12-20" /></label>
+              <label>责任人<input value={assetMetadataDraft.responsible} onChange={event => setAssetMetadataDraft(value => ({ ...value, responsible: event.target.value }))} maxLength={120} /></label>
+            </div>
+            <label>备注<textarea value={assetMetadataDraft.note} onChange={event => setAssetMetadataDraft(value => ({ ...value, note: event.target.value }))} rows={3} maxLength={2000} /></label>
+            <button type="button" className="outline-button" onClick={() => void saveAssetMetadata()} disabled={savingAssetMetadata}>{savingAssetMetadata ? "正在保存…" : "保存资料元数据"}</button>
+          </section>}
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>本机已登记项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>已关联项目文件夹</span><strong>{linkedFolders}</strong><small>已配置本地工作目录</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待完成阶段任务</span><strong>{openTasks}</strong><small>按项目驾驶舱任务清单统计</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>已设置审计期间</span><strong>{scheduledProjects}</strong><small>已填写审计时间范围的项目</small></article></div>
