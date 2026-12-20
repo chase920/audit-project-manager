@@ -847,6 +847,66 @@ mod tests {
     }
 
     #[test]
+    fn recursively_imports_supported_files_and_reports_unsupported_files() {
+        let (root, source) = fixture();
+        let batch = root.with_extension("batch");
+        fs::create_dir_all(batch.join("nested")).unwrap();
+        fs::write(batch.join("one.csv"), b"account,amount\\nA,10\\n").unwrap();
+        fs::write(batch.join("nested").join("two.csv"), b"account,amount\\nB,20\\n").unwrap();
+        fs::write(batch.join("ignored.exe"), b"MZ").unwrap();
+        let report = import_assets_from_directory(
+            root.to_str().unwrap(),
+            batch.to_str().unwrap(),
+            "公共",
+        )
+        .unwrap();
+        assert_eq!(report.total, 3);
+        assert_eq!(report.imported, 2);
+        assert_eq!(report.duplicates, 0);
+        assert_eq!(report.failed, 1);
+        assert!(report.items.iter().any(|item| item.error.is_some()));
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(batch).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn refuses_project_internal_audit_directory_as_batch_source() {
+        let (root, source) = fixture();
+        let audit = root.join(".audit");
+        assert!(import_assets_from_directory(
+            root.to_str().unwrap(),
+            audit.to_str().unwrap(),
+            "公共",
+        )
+        .is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn batch_import_reports_and_skips_symlinks() {
+        use std::os::unix::fs::symlink;
+        let (root, source) = fixture();
+        let batch = root.with_extension("batch");
+        fs::create_dir_all(&batch).unwrap();
+        symlink(&source, batch.join("linked.csv")).unwrap();
+        let report = import_assets_from_directory(
+            root.to_str().unwrap(),
+            batch.to_str().unwrap(),
+            "公共",
+        )
+        .unwrap();
+        assert_eq!(report.total, 1);
+        assert_eq!(report.failed, 1);
+        assert!(report.items[0].error.as_deref().unwrap().contains("符号链接"));
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(batch).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn rejects_extension_signature_mismatch() {
         let (root, source) = fixture();
         let fake = root.with_extension("pdf");
