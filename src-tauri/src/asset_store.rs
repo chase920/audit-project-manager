@@ -239,6 +239,13 @@ fn create_asset_version(
     note: &str,
 ) -> Result<AssetVersionRecord, String> {
     let root = project_root(project_path)?;
+    if asset_id.is_empty()
+        || !asset_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        return Err("资料编号格式无效。".into());
+    }
     let source = Path::new(source_path);
     let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取版本源文件：{e}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -293,7 +300,9 @@ fn create_asset_version(
             return Err(error);
         }
     };
-    let version_no = latest_version + 1;
+    let version_no = latest_version
+        .checked_add(1)
+        .ok_or_else(|| "资料版本号已达到上限。".to_string())?;
     let version_root = root.join(".audit").join("asset-versions");
     match fs::symlink_metadata(&version_root) {
         Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
@@ -313,10 +322,21 @@ fn create_asset_version(
         }
     }
     let asset_version_root = version_root.join(asset_id);
-    if !asset_version_root.exists() {
-        if let Err(error) = fs::create_dir(&asset_version_root) {
+    match fs::symlink_metadata(&asset_version_root) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
             let _ = fs::remove_file(&staging);
-            return Err(format!("创建资料专属版本目录失败：{error}"));
+            return Err("资料专属版本目录无效。".into());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if let Err(error) = fs::create_dir(&asset_version_root) {
+                let _ = fs::remove_file(&staging);
+                return Err(format!("创建资料专属版本目录失败：{error}"));
+            }
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&staging);
+            return Err(format!("检查资料专属版本目录失败：{error}"));
         }
     }
     let relative_path = format!(".audit/asset-versions/{asset_id}/v{version_no}-{hash}");
@@ -388,7 +408,16 @@ pub fn restore_asset_version(
         .optional()
         .map_err(|e| format!("查询待恢复版本失败：{e}"))?
         .ok_or_else(|| "指定的资料版本不存在。".to_string())?;
-    let source = root.join(relative_path);
+    let relative = Path::new(&relative_path);
+    if relative.is_absolute()
+        || relative.components().any(|component| {
+            !matches!(component, std::path::Component::Normal(_))
+        })
+        || !relative.starts_with(".audit")
+    {
+        return Err("资料版本记录路径无效，拒绝恢复。".into());
+    }
+    let source = root.join(relative);
     create_asset_version(
         project_path,
         asset_id,
