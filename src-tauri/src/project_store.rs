@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 2;
+const CURRENT_SCHEMA_VERSION: i64 = 3;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -146,6 +146,20 @@ const MIGRATIONS: &[(i64, &str)] = &[
             status TEXT NOT NULL,
             manifest_json TEXT NOT NULL
         );",
+    ),
+    (
+        3,
+        "CREATE TABLE asset_duplicate_references (
+            id TEXT PRIMARY KEY NOT NULL,
+            asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+            source_name TEXT NOT NULL,
+            source_path TEXT NOT NULL,
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            created_at TEXT NOT NULL,
+            UNIQUE(asset_id, source_path)
+        );
+        CREATE INDEX idx_asset_duplicate_references_asset
+            ON asset_duplicate_references(asset_id, created_at);",
     ),
 ];
 
