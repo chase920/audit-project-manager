@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 5;
+const CURRENT_SCHEMA_VERSION: i64 = 6;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -186,6 +186,19 @@ const MIGRATIONS: &[(i64, &str)] = &[
         );
         CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
         CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
+    ),
+    (
+        6,
+        "CREATE TABLE anomaly_evidence_snapshots (
+            id TEXT PRIMARY KEY NOT NULL,
+            evidence_link_id TEXT NOT NULL UNIQUE REFERENCES evidence_links(id) ON DELETE RESTRICT,
+            source_version TEXT NOT NULL,
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            source_label TEXT NOT NULL,
+            captured_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_anomaly_evidence_snapshots_link
+            ON anomaly_evidence_snapshots(evidence_link_id);",
     ),
 ];
 
