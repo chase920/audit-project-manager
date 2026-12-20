@@ -81,6 +81,33 @@ fn list_assets(project_path: String) -> Result<Vec<asset_store::AssetRecord>, St
 }
 
 #[tauri::command]
+fn list_asset_versions(
+    project_path: String,
+    asset_id: String,
+) -> Result<Vec<asset_store::AssetVersionRecord>, String> {
+    asset_store::list_asset_versions(&project_path, &asset_id)
+}
+
+#[tauri::command]
+fn add_asset_version(
+    project_path: String,
+    asset_id: String,
+    source_path: String,
+    note: String,
+) -> Result<asset_store::AssetVersionRecord, String> {
+    asset_store::add_asset_version(&project_path, &asset_id, &source_path, &note)
+}
+
+#[tauri::command]
+fn restore_asset_version(
+    project_path: String,
+    asset_id: String,
+    version_no: u32,
+) -> Result<asset_store::AssetVersionRecord, String> {
+    asset_store::restore_asset_version(&project_path, &asset_id, version_no)
+}
+
+#[tauri::command]
 fn import_asset(
     project_path: String,
     source_path: String,
@@ -103,7 +130,10 @@ pub fn run() {
             get_active_project,
             set_active_project,
             import_asset,
-            list_assets
+            list_assets,
+            list_asset_versions,
+            add_asset_version,
+            restore_asset_version
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
