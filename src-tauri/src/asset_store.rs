@@ -274,7 +274,10 @@ pub fn update_asset_metadata(
                 .collect(),
         ),
     );
-    object.insert("source".into(), serde_json::Value::String(source.trim().into()));
+    object.insert(
+        "source".into(),
+        serde_json::Value::String(source.trim().into()),
+    );
     object.insert(
         "sourceDate".into(),
         serde_json::Value::String(source_date.trim().into()),
@@ -284,8 +287,8 @@ pub fn update_asset_metadata(
         serde_json::Value::String(responsible.trim().into()),
     );
     object.insert("note".into(), serde_json::Value::String(note.trim().into()));
-    let serialized =
-        serde_json::to_string(&metadata).map_err(|error| format!("序列化资料元数据失败：{error}"))?;
+    let serialized = serde_json::to_string(&metadata)
+        .map_err(|error| format!("序列化资料元数据失败：{error}"))?;
     transaction
         .execute(
             "UPDATE assets SET category = ?1, metadata_json = ?2
@@ -1319,7 +1322,8 @@ mod tests {
     #[test]
     fn asset_metadata_round_trips_tags_source_and_note() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let saved = update_asset_metadata(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1337,7 +1341,11 @@ mod tests {
         assert_eq!(saved.source_date, "2026-12-20");
         assert_eq!(saved.responsible, "张三");
         assert_eq!(saved.note, "核对原件");
-        let loaded = get_asset_metadata(root.to_str().unwrap(), imported.asset_id.as_deref().unwrap()).unwrap();
+        let loaded = get_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
         assert_eq!(loaded, saved);
         fs::remove_file(source).unwrap();
         fs::remove_dir_all(root).unwrap();
@@ -1346,12 +1354,15 @@ mod tests {
     #[test]
     fn asset_metadata_update_preserves_unknown_json_fields() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let connection = Connection::open(root.join(".audit/project.db")).unwrap();
-        connection.execute(
-            "UPDATE assets SET metadata_json = '{\"legacyField\":\"keep\"}' WHERE id = ?1",
-            [imported.asset_id.as_deref().unwrap()],
-        ).unwrap();
+        connection
+            .execute(
+                "UPDATE assets SET metadata_json = '{\"legacyField\":\"keep\"}' WHERE id = ?1",
+                [imported.asset_id.as_deref().unwrap()],
+            )
+            .unwrap();
         drop(connection);
         update_asset_metadata(
             root.to_str().unwrap(),
@@ -1362,13 +1373,16 @@ mod tests {
             "",
             "",
             "",
-        ).unwrap();
+        )
+        .unwrap();
         let connection = Connection::open(root.join(".audit/project.db")).unwrap();
-        let raw: String = connection.query_row(
-            "SELECT metadata_json FROM assets WHERE id = ?1",
-            [imported.asset_id.as_deref().unwrap()],
-            |row| row.get(0),
-        ).unwrap();
+        let raw: String = connection
+            .query_row(
+                "SELECT metadata_json FROM assets WHERE id = ?1",
+                [imported.asset_id.as_deref().unwrap()],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert!(raw.contains("legacyField"));
         fs::remove_file(source).unwrap();
         fs::remove_dir_all(root).unwrap();
@@ -1377,7 +1391,8 @@ mod tests {
     #[test]
     fn asset_metadata_rejects_invalid_category_and_excessive_tags() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         assert!(update_asset_metadata(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1387,8 +1402,11 @@ mod tests {
             "",
             "",
             "",
-        ).is_err());
-        let tags = (0..31).map(|index| format!("tag-{index}")).collect::<Vec<_>>();
+        )
+        .is_err());
+        let tags = (0..31)
+            .map(|index| format!("tag-{index}"))
+            .collect::<Vec<_>>();
         assert!(update_asset_metadata(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1398,7 +1416,8 @@ mod tests {
             "",
             "",
             "",
-        ).is_err());
+        )
+        .is_err());
         fs::remove_file(source).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
