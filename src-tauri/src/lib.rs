@@ -224,6 +224,41 @@ fn list_manual_sql_runs(
     sql_store::list_manual_sql_runs(&project_path, &script_id)
 }
 
+#[tauri::command]
+fn compare_sql_script_versions(
+    project_path: String,
+    script_id: String,
+    from_version_id: String,
+    to_version_id: String,
+) -> Result<sql_store::SqlVersionDiff, String> {
+    sql_store::compare_sql_script_versions(
+        &project_path,
+        &script_id,
+        &from_version_id,
+        &to_version_id,
+    )
+}
+
+#[tauri::command]
+fn restore_sql_script_version(
+    project_path: String,
+    script_id: String,
+    version_id: String,
+    change_note: String,
+) -> Result<sql_store::SqlScriptVersionRecord, String> {
+    sql_store::restore_sql_script_version(
+        &project_path,
+        &script_id,
+        &version_id,
+        &change_note,
+    )
+}
+
+#[tauri::command]
+fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<String, String> {
+    sql_store::export_sql_script_bundle(&project_path, &script_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -253,7 +288,10 @@ pub fn run() {
             create_sql_script_version,
             record_manual_sql_run,
             list_manual_sql_runs,
-            validate_sql_text
+            validate_sql_text,
+            compare_sql_script_versions,
+            restore_sql_script_version,
+            export_sql_script_bundle
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
