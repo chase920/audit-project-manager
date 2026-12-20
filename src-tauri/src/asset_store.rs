@@ -2190,4 +2190,71 @@ mod tests {
         assert_eq!(diff.from_size_bytes, 1048577);
         fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn directory_import_reports_progress_and_stops_after_cancel() {
+        let (root, _) = fixture();
+        let source_dir = root.with_extension("batch");
+        fs::create_dir_all(&source_dir).unwrap();
+        fs::write(source_dir.join("one.txt"), "one").unwrap();
+        fs::write(source_dir.join("two.txt"), "two").unwrap();
+        let cancelled = AtomicBool::new(false);
+        let mut progress = Vec::new();
+        let result = import_assets_from_directory_with_progress(
+            root.to_str().unwrap(),
+            source_dir.to_str().unwrap(),
+            "公共资料",
+            "skip",
+            "batch-1",
+            &cancelled,
+            |event| {
+                progress.push(event.clone());
+                if event.processed == 1 {
+                    cancelled.store(true, Ordering::Relaxed);
+                }
+            },
+        ).unwrap();
+        assert_eq!(result.total, 2);
+        assert_eq!(result.processed, 1);
+        assert!(result.cancelled);
+        assert_eq!(result.items.len(), 1);
+        assert!(progress.iter().any(|event| event.processed == 1));
+        fs::remove_dir_all(source_dir).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn directory_import_can_be_cancelled_before_first_file() {
+        let (root, _) = fixture();
+        let source_dir = root.with_extension("cancelled");
+        fs::create_dir_all(&source_dir).unwrap();
+        fs::write(source_dir.join("one.txt"), "one").unwrap();
+        let cancelled = AtomicBool::new(true);
+        let result = import_assets_from_directory_with_progress(
+            root.to_str().unwrap(),
+            source_dir.to_str().unwrap(),
+            "公共资料",
+            "skip",
+            "batch-2",
+            &cancelled,
+            |_| {},
+        ).unwrap();
+        assert_eq!(result.total, 1);
+        assert_eq!(result.processed, 0);
+        assert!(result.cancelled);
+        assert!(result.items.is_empty());
+        fs::remove_dir_all(source_dir).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn import_registry_rejects_duplicate_and_invalid_batch_ids() {
+        let flag = register_asset_import("batch-test-1").unwrap();
+        assert!(register_asset_import("batch-test-1").is_err());
+        assert!(register_asset_import("bad id").is_err());
+        assert!(cancel_asset_import("batch-test-1").unwrap());
+        assert!(flag.load(Ordering::Relaxed));
+        finish_asset_import("batch-test-1");
+        assert!(!cancel_asset_import("batch-test-1").unwrap());
+    }
+
 }
