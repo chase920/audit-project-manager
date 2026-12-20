@@ -22,6 +22,7 @@ type SqlScriptRecord = { id: string; title: string; dialect: string; category: s
 type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
 type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
 type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
+type SqlVersionDiff = { scriptId: string; fromVersionId: string; toVersionId: string; identical: boolean; addedLines: number; removedLines: number; preview: string[]; previewTruncated: boolean };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -66,6 +67,7 @@ export default function App() {
   const [sqlRunNote, setSqlRunNote] = useState("");
   const [sqlBusy, setSqlBusy] = useState(false);
   const [sqlValidation, setSqlValidation] = useState<SqlValidationResult | null>(null);
+  const [sqlVersionDiff, setSqlVersionDiff] = useState<SqlVersionDiff | null>(null);
   const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
@@ -313,6 +315,60 @@ export default function App() {
       setNotice("资料分类、标签和来源信息已保存。");
     } catch (error) { setNotice("保存资料元数据失败：" + String(error)); }
     finally { setSavingAssetMetadata(false); }
+  }
+
+  async function compareSqlVersion(versionId: string) {
+    if (!active?.folderPath || !selectedSqlScriptId) return;
+    const current = sqlScripts.find(script => script.id === selectedSqlScriptId);
+    if (!current?.currentVersionId) return;
+    try {
+      const diff = await invoke<SqlVersionDiff>("compare_sql_script_versions", {
+        projectPath: active.folderPath,
+        scriptId: selectedSqlScriptId,
+        fromVersionId: versionId,
+        toVersionId: current.currentVersionId,
+      });
+      setSqlVersionDiff(diff);
+    } catch (error) { setNotice("比较 SQL 版本失败：" + String(error)); }
+  }
+
+  async function restoreSqlVersion(version: SqlScriptVersionRecord) {
+    if (!active?.folderPath || !selectedSqlScriptId || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const restored = await invoke<SqlScriptVersionRecord>("restore_sql_script_version", {
+        projectPath: active.folderPath,
+        scriptId: selectedSqlScriptId,
+        versionId: version.id,
+        changeNote: "恢复自版本 " + version.versionNo,
+      });
+      const versions = await invoke<SqlScriptVersionRecord[]>("list_sql_script_versions", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
+      setSqlVersions(versions);
+      setSelectedSqlVersionId(restored.id);
+      setSqlContent(restored.content);
+      setSqlScripts(items => items.map(item => item.id === selectedSqlScriptId ? { ...item, currentVersionId: restored.id, currentVersionNo: restored.versionNo, updatedAt: restored.createdAt } : item));
+      setSqlVersionDiff(null);
+      setNotice("已将历史内容恢复为一个新的 SQL 版本，原版本及其运行记录未被覆盖。");
+    } catch (error) { setNotice("恢复 SQL 历史版本失败：" + String(error)); }
+    finally { setSqlBusy(false); }
+  }
+
+  async function exportSqlScript() {
+    if (!active?.folderPath || !selectedSqlScriptId) return;
+    try {
+      const bundle = await invoke<string>("export_sql_script_bundle", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
+      const script = sqlScripts.find(item => item.id === selectedSqlScriptId);
+      const safeName = (script?.title || "sql-script").replace(/[\\/:*?"<>|]/g, "_");
+      const url = URL.createObjectURL(new Blob([bundle], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = safeName + "-archive.json";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setNotice("SQL 脚本、不可变版本、人工运行记录和 SHA-256 manifest 已导出。");
+    } catch (error) { setNotice("导出 SQL 脚本归档失败：" + String(error)); }
   }
 
   async function createSqlScript() {
@@ -640,9 +696,11 @@ export default function App() {
               <button type="button" className="outline-button" onClick={() => void saveSqlVersion()} disabled={sqlBusy || !selectedSqlScriptId || !sqlContent.trim()}>保存新版本</button>
               <input value={sqlChangeNote} onChange={event => setSqlChangeNote(event.target.value)} placeholder="版本说明" maxLength={500} />
             </div>
+            <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void exportSqlScript()} disabled={!selectedSqlScriptId}>导出脚本归档（JSON）</button><span className="sql-validation-note">包含脚本版本、人工运行记录和 SHA-256 manifest。</span></div>
             <label>选择脚本<select value={selectedSqlScriptId} onChange={event => setSelectedSqlScriptId(event.target.value)}><option value="">请选择</option>{sqlScripts.map(script => <option key={script.id} value={script.id}>{script.title} · {script.dialect} · v{script.currentVersionNo}</option>)}</select></label>
+            {sqlVersionDiff && <div className="sql-version-diff"><div className="section-heading"><b>版本差异</b><button type="button" className="text-button" onClick={() => setSqlVersionDiff(null)}>关闭</button></div><small>{sqlVersionDiff.identical ? "两个版本内容相同" : "新增 " + sqlVersionDiff.addedLines + " 行 · 删除 " + sqlVersionDiff.removedLines + " 行"}</small>{sqlVersionDiff.preview.map((line, index) => <pre key={index}>{line}</pre>)}{sqlVersionDiff.previewTruncated && <small>差异预览已截断，完整统计仍保留。</small>}</div>}
             {selectedSqlScriptId && <div className="sql-history">
-              <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+              <div><b>版本历史</b>{sqlVersions.map(version => <div className="sql-version-actions" key={version.id}><button type="button" className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button><button type="button" className="text-button" onClick={() => void compareSqlVersion(version.id)}>比较</button><button type="button" className="text-button" onClick={() => void restoreSqlVersion(version)} disabled={sqlBusy}>恢复为新版本</button></div>)}</div>
               <div className="sql-run-form"><b>人工运行结果登记（不执行 SQL）</b>
                 <div className="sql-editor-grid">
                   <label>运行时间<input value={sqlRunAt} onChange={event => setSqlRunAt(event.target.value)} /></label>
