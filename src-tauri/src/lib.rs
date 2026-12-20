@@ -190,23 +190,13 @@ fn record_manual_sql_run(
     project_path: String,
     script_id: String,
     script_version_id: String,
-    run_at: String,
-    executor: String,
-    environment: String,
-    outcome: String,
-    summary: String,
-    note: String,
+    input: sql_store::SqlManualRunInput,
 ) -> Result<sql_store::SqlRunRecord, String> {
     sql_store::record_manual_sql_run(
         &project_path,
         &script_id,
         &script_version_id,
-        &run_at,
-        &executor,
-        &environment,
-        &outcome,
-        &summary,
-        &note,
+        &input,
     )
 }
 
