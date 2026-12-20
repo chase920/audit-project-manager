@@ -678,7 +678,8 @@ mod tests {
     #[test]
     fn restoring_old_version_creates_a_new_version_without_overwriting_history() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let original_hash = imported.sha256;
         fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
         add_asset_version(
@@ -710,7 +711,8 @@ mod tests {
     #[test]
     fn refuses_version_with_different_media_type() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let other = root.with_extension("txt");
         fs::write(&other, b"not csv").unwrap();
         assert!(add_asset_version(
