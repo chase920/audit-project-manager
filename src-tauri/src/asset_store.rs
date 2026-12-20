@@ -587,7 +587,6 @@ pub fn import_assets_from_directory(
     })
 }
 
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetDuplicateReference {
@@ -1039,14 +1038,13 @@ mod tests {
         )
         .unwrap();
         fs::write(batch.join("ignored.exe"), b"MZ").unwrap();
-        let report =
-            import_assets_from_directory(
-                root.to_str().unwrap(),
-                batch.to_str().unwrap(),
-                "公共",
-                "skip",
-            )
-            .unwrap();
+        let report = import_assets_from_directory(
+            root.to_str().unwrap(),
+            batch.to_str().unwrap(),
+            "公共",
+            "skip",
+        )
+        .unwrap();
         assert_eq!(report.total, 3);
         assert_eq!(report.imported, 2);
         assert_eq!(report.duplicates, 0);
