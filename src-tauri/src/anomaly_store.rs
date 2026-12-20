@@ -754,4 +754,27 @@ mod tests {
         fs::remove_dir_all(path).unwrap();
     }
 
+    #[test]
+    fn evidence_snapshot_keeps_original_hash_after_source_changes() {
+        let path = project();
+        let item = create_anomaly(path.to_str().unwrap(), &input("YC-032")).unwrap();
+        let connection = project_db(path.to_str().unwrap()).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-snapshot', 'assets/snapshot.txt', 'snapshot.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        drop(connection);
+        let linked = link_anomaly_evidence(path.to_str().unwrap(), &item.id, "asset", "asset-snapshot", "supports").unwrap();
+        assert_eq!(linked.sha256, "a".repeat(64));
+        assert_eq!(linked.source_version, "original");
+        let connection = project_db(path.to_str().unwrap()).unwrap();
+        connection.execute("UPDATE assets SET sha256 = ?1 WHERE id = 'asset-snapshot'", ["b".repeat(64)]).unwrap();
+        drop(connection);
+        let saved = list_anomaly_evidence(path.to_str().unwrap(), &item.id).unwrap();
+        assert_eq!(saved[0].sha256, "a".repeat(64));
+        assert_eq!(saved[0].source_label, "snapshot.txt");
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
