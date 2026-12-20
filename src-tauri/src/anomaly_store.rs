@@ -194,6 +194,62 @@ pub fn list_anomalies(project_path: &str, query: &str, category: &str, status: &
     ids.iter().map(|anomaly_id| read_anomaly(&connection, anomaly_id)).collect()
 }
 
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AnomalyCountRecord {
+    pub label: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AnomalyDashboardStats {
+    pub total: u32,
+    pub active: u32,
+    pub closed: u32,
+    pub paused: u32,
+    pub by_status: Vec<AnomalyCountRecord>,
+    pub by_category: Vec<AnomalyCountRecord>,
+}
+
+pub fn get_anomaly_dashboard_stats(project_path: &str) -> Result<AnomalyDashboardStats, String> {
+    let connection = project_db(project_path)?;
+    let total: u32 = connection.query_row("SELECT COUNT(*) FROM anomalies", [], |row| row.get(0))
+        .map_err(|error| format!("统计异常事项总数失败：{error}"))?;
+    let closed: u32 = connection.query_row("SELECT COUNT(*) FROM anomalies WHERE status = '已关闭'", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    let paused: u32 = connection.query_row("SELECT COUNT(*) FROM anomalies WHERE status = '暂缓'", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    let mut status_statement = connection.prepare(
+        "SELECT status, COUNT(*) FROM anomalies GROUP BY status ORDER BY status",
+    ).map_err(|error| error.to_string())?;
+    let by_status = status_statement.query_map([], |row| Ok(AnomalyCountRecord {
+        label: row.get(0)?,
+        count: row.get::<_, i64>(1)?.max(0) as u32,
+    })).map_err(|error| error.to_string())?
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(|error| error.to_string())?;
+    drop(status_statement);
+    let mut category_statement = connection.prepare(
+        "SELECT category, COUNT(*) FROM anomalies GROUP BY category ORDER BY COUNT(*) DESC, category",
+    ).map_err(|error| error.to_string())?;
+    let by_category = category_statement.query_map([], |row| Ok(AnomalyCountRecord {
+        label: row.get(0)?,
+        count: row.get::<_, i64>(1)?.max(0) as u32,
+    })).map_err(|error| error.to_string())?
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(|error| error.to_string())?;
+    Ok(AnomalyDashboardStats {
+        total,
+        active: total.saturating_sub(closed).saturating_sub(paused),
+        closed,
+        paused,
+        by_status,
+        by_category,
+    })
+}
+
 pub fn update_anomaly(project_path: &str, anomaly_id: &str, update: &AnomalyUpdate) -> Result<AnomalyRecord, String> {
     validate_input("valid-id", &update.title, &update.category, &update.description, &update.occurrence_date, &update.assigned_to)?;
     if update.resolution.len() > 16 * 1024 || update.review_note.len() > 16 * 1024 {
