@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -12,34 +12,47 @@ const MAX_TAGS: usize = 20;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 fn now() -> String {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs().to_string()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .to_string()
 }
 
 fn id() -> String {
-    format!("log-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed))
+    format!(
+        "log-{}-{}",
+        std::process::id(),
+        NEXT_ID.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 fn project_db(project_path: &str) -> Result<Connection, String> {
     // open_project validates the project root and applies all pending schema migrations.
     crate::project_store::open_project(project_path)?;
     let root = Path::new(project_path);
-    let metadata = std::fs::symlink_metadata(root)
-        .map_err(|error| format!("无法读取项目目录：{error}"))?;
+    let metadata =
+        std::fs::symlink_metadata(root).map_err(|error| format!("无法读取项目目录：{error}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("项目目录必须是普通目录，不能是符号链接。".into());
     }
-    let database = root.canonicalize().map_err(|error| error.to_string())?
-        .join(".audit").join("project.db");
+    let database = root
+        .canonicalize()
+        .map_err(|error| error.to_string())?
+        .join(".audit")
+        .join("project.db");
     let metadata = std::fs::symlink_metadata(&database)
         .map_err(|error| format!("无法读取项目数据库：{error}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err("项目数据库必须是普通文件。".into());
     }
-    let connection = Connection::open(database)
-        .map_err(|error| format!("打开项目数据库失败：{error}"))?;
-    connection.pragma_update(None, "foreign_keys", "ON")
+    let connection =
+        Connection::open(database).map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
         .map_err(|error| format!("启用 SQLite 外键失败：{error}"))?;
-    connection.busy_timeout(std::time::Duration::from_secs(5))
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|error| format!("设置数据库等待时间失败：{error}"))?;
     Ok(connection)
 }
@@ -95,18 +108,24 @@ fn parse_links(markdown: &str) -> Result<Vec<ParsedLink>, String> {
         };
         let raw = &markdown[content_start..content_start + end];
         let target = raw.split('|').next().unwrap_or("").trim();
-        let (target_type, target_id) = target.split_once(':')
+        let (target_type, target_id) = target
+            .split_once(':')
             .ok_or("内部链接格式无效，应使用 [[asset:标识]]、[[sql:标识]] 或 [[log:标识]]。")?;
         let target_type = target_type.trim();
         let target_id = target_id.trim();
         if !matches!(target_type, "asset" | "sql" | "log")
             || target_id.is_empty()
             || target_id.len() > 128
-            || !target_id.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+            || !target_id.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '-' | '_')
+            })
         {
             return Err(format!("不支持的内部链接目标：{target}"));
         }
-        let link = ParsedLink { target_type: target_type.to_string(), target_id: target_id.to_string() };
+        let link = ParsedLink {
+            target_type: target_type.to_string(),
+            target_id: target_id.to_string(),
+        };
         if seen.insert(link.clone()) {
             links.push(link);
         }
@@ -144,76 +163,124 @@ fn validate_input(input: &AuditLogInput) -> Result<Vec<String>, String> {
     Ok(tags)
 }
 
-fn target_exists(connection: &Connection, target_type: &str, target_id: &str) -> Result<bool, String> {
+fn target_exists(
+    connection: &Connection,
+    target_type: &str,
+    target_id: &str,
+) -> Result<bool, String> {
     let table = match target_type {
         "asset" => "assets",
         "sql" => "sql_scripts",
         "log" => "audit_logs",
         _ => return Err("内部链接目标类型无效。".into()),
     };
-    connection.query_row(
-        &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ?1)"),
-        [target_id],
-        |row| row.get(0),
-    ).map_err(|error| format!("校验内部链接目标失败：{error}"))
+    connection
+        .query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ?1)"),
+            [target_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| format!("校验内部链接目标失败：{error}"))
 }
 
 fn read_log(connection: &Connection, log_id: &str) -> Result<AuditLogRecord, String> {
-    connection.query_row(
-        "SELECT id, log_date, title, category, tags_json, body_markdown, created_at, updated_at
+    connection
+        .query_row(
+            "SELECT id, log_date, title, category, tags_json, body_markdown, created_at, updated_at
          FROM audit_logs WHERE id = ?1",
-        [log_id],
-        |row| {
-            let tags_json: String = row.get(4)?;
-            let tags = serde_json::from_str(&tags_json).map_err(|error| {
-                rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(error))
-            })?;
-            Ok(AuditLogRecord {
-                id: row.get(0)?, log_date: row.get(1)?, title: row.get(2)?,
-                category: row.get(3)?, tags, body_markdown: row.get(5)?,
-                created_at: row.get(6)?, updated_at: row.get(7)?,
-            })
-        },
-    ).map_err(|error| format!("读取检查日志失败：{error}"))
+            [log_id],
+            |row| {
+                let tags_json: String = row.get(4)?;
+                let tags = serde_json::from_str(&tags_json).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        4,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })?;
+                Ok(AuditLogRecord {
+                    id: row.get(0)?,
+                    log_date: row.get(1)?,
+                    title: row.get(2)?,
+                    category: row.get(3)?,
+                    tags,
+                    body_markdown: row.get(5)?,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            },
+        )
+        .map_err(|error| format!("读取检查日志失败：{error}"))
 }
 
-pub fn create_audit_log(project_path: &str, input: &AuditLogInput) -> Result<AuditLogRecord, String> {
+pub fn create_audit_log(
+    project_path: &str,
+    input: &AuditLogInput,
+) -> Result<AuditLogRecord, String> {
     save_audit_log(project_path, None, input)
 }
 
-pub fn update_audit_log(project_path: &str, log_id: &str, input: &AuditLogInput) -> Result<AuditLogRecord, String> {
+pub fn update_audit_log(
+    project_path: &str,
+    log_id: &str,
+    input: &AuditLogInput,
+) -> Result<AuditLogRecord, String> {
     save_audit_log(project_path, Some(log_id), input)
 }
 
-fn save_audit_log(project_path: &str, existing_id: Option<&str>, input: &AuditLogInput) -> Result<AuditLogRecord, String> {
+fn save_audit_log(
+    project_path: &str,
+    existing_id: Option<&str>,
+    input: &AuditLogInput,
+) -> Result<AuditLogRecord, String> {
     let tags = validate_input(input)?;
     let links = parse_links(&input.body_markdown)?;
     let mut connection = project_db(project_path)?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| format!("启动日志保存事务失败：{error}"))?;
     let log_id = existing_id.map(str::to_string).unwrap_or_else(id);
     let timestamp = now();
     if let Some(existing_id) = existing_id {
-        let exists: bool = transaction.query_row(
-            "SELECT EXISTS(SELECT 1 FROM audit_logs WHERE id = ?1)", [existing_id], |row| row.get(0)
-        ).map_err(|error| error.to_string())?;
-        if !exists { return Err("待编辑的检查日志不存在。".into()); }
+        let exists: bool = transaction
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM audit_logs WHERE id = ?1)",
+                [existing_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        if !exists {
+            return Err("待编辑的检查日志不存在。".into());
+        }
     }
     for link in &links {
         if link.target_type == "log" && link.target_id == log_id {
             return Err("检查日志不能链接到自身。".into());
         }
         if !target_exists(&transaction, &link.target_type, &link.target_id)? {
-            return Err(format!("内部链接目标不存在：{}:{}", link.target_type, link.target_id));
+            return Err(format!(
+                "内部链接目标不存在：{}:{}",
+                link.target_type, link.target_id
+            ));
         }
     }
     let tags_json = serde_json::to_string(&tags).map_err(|error| error.to_string())?;
     if existing_id.is_some() {
-        transaction.execute(
-            "UPDATE audit_logs SET log_date = ?2, title = ?3, category = ?4, tags_json = ?5,
+        transaction
+            .execute(
+                "UPDATE audit_logs SET log_date = ?2, title = ?3, category = ?4, tags_json = ?5,
              body_markdown = ?6, updated_at = ?7 WHERE id = ?1",
-            params![log_id, input.log_date.trim(), input.title.trim(), input.category.trim(), tags_json, input.body_markdown, timestamp],
-        ).map_err(|error| format!("更新检查日志失败：{error}"))?;
+                params![
+                    log_id,
+                    input.log_date.trim(),
+                    input.title.trim(),
+                    input.category.trim(),
+                    tags_json,
+                    input.body_markdown,
+                    timestamp
+                ],
+            )
+            .map_err(|error| format!("更新检查日志失败：{error}"))?;
     } else {
         transaction.execute(
             "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at)
@@ -221,9 +288,12 @@ fn save_audit_log(project_path: &str, existing_id: Option<&str>, input: &AuditLo
             params![log_id, input.log_date.trim(), input.title.trim(), input.category.trim(), tags_json, input.body_markdown, timestamp],
         ).map_err(|error| format!("创建检查日志失败：{error}"))?;
     }
-    transaction.execute(
-        "DELETE FROM evidence_links WHERE source_type = 'log' AND source_id = ?1", [&log_id]
-    ).map_err(|error| format!("更新日志链接失败：{error}"))?;
+    transaction
+        .execute(
+            "DELETE FROM evidence_links WHERE source_type = 'log' AND source_id = ?1",
+            [&log_id],
+        )
+        .map_err(|error| format!("更新日志链接失败：{error}"))?;
     for link in links {
         transaction.execute(
             "INSERT INTO evidence_links (id, source_type, source_id, target_type, target_id, relation_type, created_at)
@@ -231,7 +301,9 @@ fn save_audit_log(project_path: &str, existing_id: Option<&str>, input: &AuditLo
             params![format!("link-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)), log_id, link.target_type, link.target_id, timestamp],
         ).map_err(|error| format!("保存日志链接失败：{error}"))?;
     }
-    transaction.commit().map_err(|error| format!("提交检查日志失败：{error}"))?;
+    transaction
+        .commit()
+        .map_err(|error| format!("提交检查日志失败：{error}"))?;
     let connection = project_db(project_path)?;
     read_log(&connection, &log_id)
 }
@@ -241,7 +313,11 @@ pub fn get_audit_log(project_path: &str, log_id: &str) -> Result<AuditLogRecord,
     read_log(&connection, log_id)
 }
 
-pub fn list_audit_logs(project_path: &str, query: &str, category: &str) -> Result<Vec<AuditLogRecord>, String> {
+pub fn list_audit_logs(
+    project_path: &str,
+    query: &str,
+    category: &str,
+) -> Result<Vec<AuditLogRecord>, String> {
     let connection = project_db(project_path)?;
     let mut statement = connection.prepare(
         "SELECT id FROM audit_logs
@@ -249,10 +325,16 @@ pub fn list_audit_logs(project_path: &str, query: &str, category: &str) -> Resul
            AND (?2 = '' OR category = ?2)
          ORDER BY log_date DESC, updated_at DESC"
     ).map_err(|error| format!("准备日志列表查询失败：{error}"))?;
-    let ids = statement.query_map(params![query.trim(), category.trim()], |row| row.get::<_, String>(0))
+    let ids = statement
+        .query_map(params![query.trim(), category.trim()], |row| {
+            row.get::<_, String>(0)
+        })
         .map_err(|error| error.to_string())?
-        .collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
-    ids.iter().map(|log_id| read_log(&connection, log_id)).collect()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    ids.iter()
+        .map(|log_id| read_log(&connection, log_id))
+        .collect()
 }
 
 pub fn list_log_links(project_path: &str, log_id: &str) -> Result<Vec<LogLinkRecord>, String> {
@@ -261,28 +343,54 @@ pub fn list_log_links(project_path: &str, log_id: &str) -> Result<Vec<LogLinkRec
         "SELECT source_type, source_id, target_type, target_id, relation_type, created_at
          FROM evidence_links WHERE source_type = 'log' AND source_id = ?1 ORDER BY created_at, target_type, target_id"
     ).map_err(|error| error.to_string())?;
-    statement.query_map([log_id], |row| Ok(LogLinkRecord {
-        source_type: row.get(0)?, source_id: row.get(1)?, target_type: row.get(2)?,
-        target_id: row.get(3)?, relation_type: row.get(4)?, created_at: row.get(5)?,
-    })).map_err(|error| error.to_string())?
-      .collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    let records = statement
+        .query_map([log_id], |row| {
+            Ok(LogLinkRecord {
+                source_type: row.get(0)?,
+                source_id: row.get(1)?,
+                target_type: row.get(2)?,
+                target_id: row.get(3)?,
+                relation_type: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(records)
 }
 
-pub fn list_log_backlinks(project_path: &str, target_type: &str, target_id: &str) -> Result<Vec<LogLinkRecord>, String> {
+pub fn list_log_backlinks(
+    project_path: &str,
+    target_type: &str,
+    target_id: &str,
+) -> Result<Vec<LogLinkRecord>, String> {
     if !matches!(target_type, "asset" | "sql" | "log") {
         return Err("反向链接目标类型无效。".into());
     }
     let connection = project_db(project_path)?;
-    let mut statement = connection.prepare(
-        "SELECT source_type, source_id, target_type, target_id, relation_type, created_at
+    let mut statement = connection
+        .prepare(
+            "SELECT source_type, source_id, target_type, target_id, relation_type, created_at
          FROM evidence_links WHERE source_type = 'log' AND target_type = ?1 AND target_id = ?2
-         ORDER BY created_at DESC"
-    ).map_err(|error| error.to_string())?;
-    statement.query_map(params![target_type, target_id], |row| Ok(LogLinkRecord {
-        source_type: row.get(0)?, source_id: row.get(1)?, target_type: row.get(2)?,
-        target_id: row.get(3)?, relation_type: row.get(4)?, created_at: row.get(5)?,
-    })).map_err(|error| error.to_string())?
-      .collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+         ORDER BY created_at DESC",
+        )
+        .map_err(|error| error.to_string())?;
+    let records = statement
+        .query_map(params![target_type, target_id], |row| {
+            Ok(LogLinkRecord {
+                source_type: row.get(0)?,
+                source_id: row.get(1)?,
+                target_type: row.get(2)?,
+                target_id: row.get(3)?,
+                relation_type: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(records)
 }
 
 #[cfg(test)]
@@ -293,14 +401,32 @@ mod tests {
     static NEXT_TEST: AtomicU64 = AtomicU64::new(1);
 
     fn project() -> PathBuf {
-        let path = std::env::temp_dir().join(format!("apm-log-test-{}-{}", std::process::id(), NEXT_TEST.fetch_add(1, Ordering::Relaxed)));
+        let path = std::env::temp_dir().join(format!(
+            "apm-log-test-{}-{}",
+            std::process::id(),
+            NEXT_TEST.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir_all(&path).unwrap();
-        crate::project_store::initialize_project(path.to_str().unwrap(), "log-test", "日志测试项目", None, "标准 SQL", &[]).unwrap();
+        crate::project_store::initialize_project(
+            path.to_str().unwrap(),
+            "log-test",
+            "日志测试项目",
+            None,
+            "标准 SQL",
+            &[],
+        )
+        .unwrap();
         path
     }
 
     fn input(body: &str) -> AuditLogInput {
-        AuditLogInput { log_date: "2026-12-20".into(), title: "资金检查".into(), category: "资金检查".into(), tags: vec!["银行".into(), "重点".into()], body_markdown: body.into() }
+        AuditLogInput {
+            log_date: "2026-12-20".into(),
+            title: "资金检查".into(),
+            category: "资金检查".into(),
+            tags: vec!["银行".into(), "重点".into()],
+            body_markdown: body.into(),
+        }
     }
 
     #[test]
@@ -309,7 +435,10 @@ mod tests {
         let record = create_audit_log(path.to_str().unwrap(), &input("# 检查\n发现差异")).unwrap();
         assert_eq!(record.title, "资金检查");
         assert_eq!(record.tags.len(), 2);
-        assert_eq!(get_audit_log(path.to_str().unwrap(), &record.id).unwrap(), record);
+        assert_eq!(
+            get_audit_log(path.to_str().unwrap(), &record.id).unwrap(),
+            record
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -317,7 +446,8 @@ mod tests {
     fn updates_log_without_changing_its_identity() {
         let path = project();
         let created = create_audit_log(path.to_str().unwrap(), &input("初稿")).unwrap();
-        let updated = update_audit_log(path.to_str().unwrap(), &created.id, &input("复核后内容")).unwrap();
+        let updated =
+            update_audit_log(path.to_str().unwrap(), &created.id, &input("复核后内容")).unwrap();
         assert_eq!(updated.id, created.id);
         assert_ne!(updated.updated_at, "");
         assert_eq!(updated.body_markdown, "复核后内容");
@@ -331,8 +461,18 @@ mod tests {
         let mut second = input("银行流水核对");
         second.category = "银行".into();
         create_audit_log(path.to_str().unwrap(), &second).unwrap();
-        assert_eq!(list_audit_logs(path.to_str().unwrap(), "流水", "").unwrap().len(), 1);
-        assert_eq!(list_audit_logs(path.to_str().unwrap(), "", "银行").unwrap().len(), 1);
+        assert_eq!(
+            list_audit_logs(path.to_str().unwrap(), "流水", "")
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            list_audit_logs(path.to_str().unwrap(), "", "银行")
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -370,9 +510,23 @@ mod tests {
             ["a".repeat(64)],
         ).unwrap();
         drop(connection);
-        let record = create_audit_log(path.to_str().unwrap(), &input("[[asset:asset-1|原始资料]] [[asset:asset-1]]")).unwrap();
-        assert_eq!(list_log_links(path.to_str().unwrap(), &record.id).unwrap().len(), 1);
-        assert_eq!(list_log_backlinks(path.to_str().unwrap(), "asset", "asset-1").unwrap().len(), 1);
+        let record = create_audit_log(
+            path.to_str().unwrap(),
+            &input("[[asset:asset-1|原始资料]] [[asset:asset-1]]"),
+        )
+        .unwrap();
+        assert_eq!(
+            list_log_links(path.to_str().unwrap(), &record.id)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            list_log_backlinks(path.to_str().unwrap(), "asset", "asset-1")
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -380,7 +534,12 @@ mod tests {
     fn rejects_self_referencing_log_links() {
         let path = project();
         let record = create_audit_log(path.to_str().unwrap(), &input("普通日志")).unwrap();
-        assert!(update_audit_log(path.to_str().unwrap(), &record.id, &input(&format!("[[log:{}]]", record.id))).is_err());
+        assert!(update_audit_log(
+            path.to_str().unwrap(),
+            &record.id,
+            &input(&format!("[[log:{}]]", record.id))
+        )
+        .is_err());
         fs::remove_dir_all(path).unwrap();
     }
     #[test]
@@ -400,7 +559,12 @@ mod tests {
 
     #[test]
     fn deduplicates_repeated_links_in_markdown_parser() {
-        assert_eq!(parse_links("[[asset:a]] [[asset:a|同一资料]]").unwrap().len(), 1);
+        assert_eq!(
+            parse_links("[[asset:a]] [[asset:a|同一资料]]")
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -430,12 +594,18 @@ mod tests {
 
     #[test]
     fn accepts_underscore_link_identifier() {
-        assert_eq!(parse_links("[[sql:script_01]]").unwrap()[0].target_id, "script_01");
+        assert_eq!(
+            parse_links("[[sql:script_01]]").unwrap()[0].target_id,
+            "script_01"
+        );
     }
 
     #[test]
     fn accepts_hyphen_link_identifier() {
-        assert_eq!(parse_links("[[log:daily-log-01]]").unwrap()[0].target_id, "daily-log-01");
+        assert_eq!(
+            parse_links("[[log:daily-log-01]]").unwrap()[0].target_id,
+            "daily-log-01"
+        );
     }
 
     #[test]
@@ -516,12 +686,22 @@ mod tests {
             ["b".repeat(64)],
         ).unwrap();
         drop(connection);
-        let created = create_audit_log(path.to_str().unwrap(), &input("[[asset:asset-old]]")).unwrap();
-        update_audit_log(path.to_str().unwrap(), &created.id, &input("[[asset:asset-new]]")).unwrap();
+        let created =
+            create_audit_log(path.to_str().unwrap(), &input("[[asset:asset-old]]")).unwrap();
+        update_audit_log(
+            path.to_str().unwrap(),
+            &created.id,
+            &input("[[asset:asset-new]]"),
+        )
+        .unwrap();
         let links = list_log_links(path.to_str().unwrap(), &created.id).unwrap();
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].target_id, "asset-new");
-        assert!(list_log_backlinks(path.to_str().unwrap(), "asset", "asset-old").unwrap().is_empty());
+        assert!(
+            list_log_backlinks(path.to_str().unwrap(), "asset", "asset-old")
+                .unwrap()
+                .is_empty()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -535,19 +715,49 @@ mod tests {
             ["c".repeat(64)],
         ).unwrap();
         drop(connection);
-        let created = create_audit_log(path.to_str().unwrap(), &input("[[asset:asset-ok]]")).unwrap();
-        assert!(update_audit_log(path.to_str().unwrap(), &created.id, &input("[[asset:missing]]")).is_err());
-        assert_eq!(get_audit_log(path.to_str().unwrap(), &created.id).unwrap().body_markdown, "[[asset:asset-ok]]");
-        assert_eq!(list_log_links(path.to_str().unwrap(), &created.id).unwrap().len(), 1);
+        let created =
+            create_audit_log(path.to_str().unwrap(), &input("[[asset:asset-ok]]")).unwrap();
+        assert!(update_audit_log(
+            path.to_str().unwrap(),
+            &created.id,
+            &input("[[asset:missing]]")
+        )
+        .is_err());
+        assert_eq!(
+            get_audit_log(path.to_str().unwrap(), &created.id)
+                .unwrap()
+                .body_markdown,
+            "[[asset:asset-ok]]"
+        );
+        assert_eq!(
+            list_log_links(path.to_str().unwrap(), &created.id)
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
     #[test]
     fn links_to_existing_sql_scripts_are_recorded() {
         let path = project();
-        let script = crate::sql_store::create_sql_script(path.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let record = create_audit_log(path.to_str().unwrap(), &input(&format!("[[sql:{}]]", script.id))).unwrap();
-        assert_eq!(list_log_links(path.to_str().unwrap(), &record.id).unwrap()[0].target_type, "sql");
+        let script = crate::sql_store::create_sql_script(
+            path.to_str().unwrap(),
+            "脚本",
+            "MySQL",
+            "",
+            "SELECT 1;",
+        )
+        .unwrap();
+        let record = create_audit_log(
+            path.to_str().unwrap(),
+            &input(&format!("[[sql:{}]]", script.id)),
+        )
+        .unwrap();
+        assert_eq!(
+            list_log_links(path.to_str().unwrap(), &record.id).unwrap()[0].target_type,
+            "sql"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -555,7 +765,11 @@ mod tests {
     fn links_to_existing_logs_are_recorded_and_backlinked() {
         let path = project();
         let first = create_audit_log(path.to_str().unwrap(), &input("原始日志")).unwrap();
-        let second = create_audit_log(path.to_str().unwrap(), &input(&format!("[[log:{}]]", first.id))).unwrap();
+        let second = create_audit_log(
+            path.to_str().unwrap(),
+            &input(&format!("[[log:{}]]", first.id)),
+        )
+        .unwrap();
         let backlinks = list_log_backlinks(path.to_str().unwrap(), "log", &first.id).unwrap();
         assert_eq!(backlinks.len(), 1);
         assert_eq!(backlinks[0].source_id, second.id);
@@ -578,8 +792,18 @@ mod tests {
         let mut b = input("银行余额记录");
         b.category = "资金".into();
         create_audit_log(path.to_str().unwrap(), &b).unwrap();
-        assert_eq!(list_audit_logs(path.to_str().unwrap(), "合同", "").unwrap().len(), 1);
-        assert_eq!(list_audit_logs(path.to_str().unwrap(), "", "资金").unwrap().len(), 1);
+        assert_eq!(
+            list_audit_logs(path.to_str().unwrap(), "合同", "")
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            list_audit_logs(path.to_str().unwrap(), "", "资金")
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -601,5 +825,4 @@ mod tests {
         assert!(create_audit_log(path.to_str().unwrap(), &value).is_err());
         fs::remove_dir_all(path).unwrap();
     }
-
 }
