@@ -224,6 +224,21 @@ fn list_manual_sql_runs(
     sql_store::list_manual_sql_runs(&project_path, &script_id)
 }
 
+#[tauri::command]
+fn bulk_update_asset_metadata(
+    project_path: String,
+    asset_ids: Vec<String>,
+    category: String,
+    tags: Vec<String>,
+) -> Result<usize, String> {
+    asset_store::bulk_update_asset_metadata(&project_path, &asset_ids, &category, &tags)
+}
+
+#[tauri::command]
+fn export_asset_manifest(project_path: String) -> Result<String, String> {
+    asset_store::export_asset_manifest(&project_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -247,6 +262,8 @@ pub fn run() {
             list_duplicate_references,
             get_asset_metadata,
             update_asset_metadata,
+            bulk_update_asset_metadata,
+            export_asset_manifest,
             create_sql_script,
             list_sql_scripts,
             list_sql_script_versions,
