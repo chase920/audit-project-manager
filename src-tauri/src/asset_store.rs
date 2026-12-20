@@ -151,6 +151,7 @@ pub struct AssetRecord {
     pub category: String,
     pub imported_at: String,
     pub version_count: u32,
+    pub duplicate_reference_count: u32,
 }
 
 pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
@@ -163,7 +164,8 @@ pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
     let mut statement = connection
         .prepare(
             "SELECT a.id, a.original_name, a.relative_path, a.media_type, a.size_bytes,
-                a.sha256, a.category, a.imported_at, COUNT(v.id)
+                a.sha256, a.category, a.imported_at, COUNT(v.id),
+                (SELECT COUNT(*) FROM asset_duplicate_references r WHERE r.asset_id = a.id)
          FROM assets a LEFT JOIN asset_versions v ON v.asset_id = a.id
          WHERE a.deleted_at IS NULL
          GROUP BY a.id
@@ -182,6 +184,7 @@ pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
                 category: row.get(6)?,
                 imported_at: row.get(7)?,
                 version_count: row.get::<_, i64>(8)?.max(0) as u32,
+                duplicate_reference_count: row.get::<_, i64>(9)?.max(0) as u32,
             })
         })
         .map_err(|e| format!("查询资料列表失败：{e}"))?;
