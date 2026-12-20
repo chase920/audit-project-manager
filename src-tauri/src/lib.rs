@@ -141,6 +141,37 @@ fn list_duplicate_references(
 }
 
 #[tauri::command]
+fn get_asset_metadata(
+    project_path: String,
+    asset_id: String,
+) -> Result<asset_store::AssetMetadataRecord, String> {
+    asset_store::get_asset_metadata(&project_path, &asset_id)
+}
+
+#[tauri::command]
+fn update_asset_metadata(
+    project_path: String,
+    asset_id: String,
+    category: String,
+    tags: Vec<String>,
+    source: String,
+    source_date: String,
+    responsible: String,
+    note: String,
+) -> Result<asset_store::AssetMetadataRecord, String> {
+    asset_store::update_asset_metadata(
+        &project_path,
+        &asset_id,
+        &category,
+        &tags,
+        &source,
+        &source_date,
+        &responsible,
+        &note,
+    )
+}
+
+#[tauri::command]
 fn import_asset(
     project_path: String,
     source_path: String,
@@ -169,7 +200,9 @@ pub fn run() {
             restore_asset_version,
             import_assets_from_directory,
             create_duplicate_reference,
-            list_duplicate_references
+            list_duplicate_references,
+            get_asset_metadata,
+            update_asset_metadata
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
