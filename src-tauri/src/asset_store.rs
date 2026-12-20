@@ -433,7 +433,6 @@ pub fn restore_asset_version(
     )
 }
 
-
 const MAX_DIRECTORY_FILES: usize = 5000;
 const MAX_DIRECTORY_DEPTH: usize = 32;
 
@@ -462,7 +461,9 @@ fn collect_directory_files(
     files: &mut Vec<Result<PathBuf, String>>,
 ) -> Result<(), String> {
     if depth > MAX_DIRECTORY_DEPTH {
-        return Err(format!("目录层级超过 {MAX_DIRECTORY_DEPTH} 层，已停止递归。"));
+        return Err(format!(
+            "目录层级超过 {MAX_DIRECTORY_DEPTH} 层，已停止递归。"
+        ));
     }
     let mut entries = fs::read_dir(directory)
         .map_err(|e| format!("读取目录失败 {}：{e}", directory.display()))?
@@ -497,8 +498,7 @@ pub fn import_assets_from_directory(
 ) -> Result<AssetBatchResult, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_directory);
-    let metadata = fs::symlink_metadata(source)
-        .map_err(|e| format!("无法读取待导入目录：{e}"))?;
+    let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取待导入目录：{e}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("批量导入来源必须是普通目录，不能是符号链接。".into());
     }
@@ -605,7 +605,9 @@ fn hash_source_file(path: &Path) -> Result<String, String> {
     let mut buffer = [0_u8; 64 * 1024];
     let mut size = 0_u64;
     loop {
-        let count = file.read(&mut buffer).map_err(|e| format!("读取重复资料失败：{e}"))?;
+        let count = file
+            .read(&mut buffer)
+            .map_err(|e| format!("读取重复资料失败：{e}"))?;
         if count == 0 {
             break;
         }
@@ -626,7 +628,8 @@ pub fn create_duplicate_reference(
 ) -> Result<AssetDuplicateReference, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_path);
-    let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取重复资料来源：{e}"))?;
+    let metadata =
+        fs::symlink_metadata(source).map_err(|e| format!("无法读取重复资料来源：{e}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err("重复资料引用来源必须是普通文件。".into());
     }
@@ -1030,7 +1033,11 @@ mod tests {
         let batch = root.with_extension("batch");
         fs::create_dir_all(batch.join("nested")).unwrap();
         fs::write(batch.join("one.csv"), b"account,amount\\nA,10\\n").unwrap();
-        fs::write(batch.join("nested").join("two.csv"), b"account,amount\\nB,20\\n").unwrap();
+        fs::write(
+            batch.join("nested").join("two.csv"),
+            b"account,amount\\nB,20\\n",
+        )
+        .unwrap();
         fs::write(batch.join("ignored.exe"), b"MZ").unwrap();
         let report =
             import_assets_from_directory(
@@ -1095,7 +1102,8 @@ mod tests {
     #[test]
     fn creates_verified_duplicate_reference_without_copying_file() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let reference = create_duplicate_reference(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1103,7 +1111,10 @@ mod tests {
             &imported.sha256,
         )
         .unwrap();
-        assert_eq!(reference.source_name, source.file_name().unwrap().to_string_lossy());
+        assert_eq!(
+            reference.source_name,
+            source.file_name().unwrap().to_string_lossy()
+        );
         let references = list_duplicate_references(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1118,7 +1129,8 @@ mod tests {
     #[test]
     fn duplicate_reference_is_idempotent_for_same_source_path() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let first = create_duplicate_reference(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1147,7 +1159,8 @@ mod tests {
     #[test]
     fn refuses_duplicate_reference_when_source_hash_changed() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         fs::write(&source, b"different content").unwrap();
         assert!(create_duplicate_reference(
             root.to_str().unwrap(),
