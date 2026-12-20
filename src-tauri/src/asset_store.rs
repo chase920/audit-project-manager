@@ -189,7 +189,6 @@ pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
         .map_err(|e| format!("读取资料列表失败：{e}"))
 }
 
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetVersionRecord {
@@ -261,8 +260,11 @@ fn create_asset_version(
     let media_type = detect_media_type(source, &prefix[..prefix_len])?.to_string();
 
     let database = root.join(".audit").join("project.db");
-    let mut connection = Connection::open(database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
-    connection.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    let mut connection =
+        Connection::open(database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| format!("启动版本事务失败：{e}"))?;
@@ -284,11 +286,13 @@ fn create_asset_version(
 
     let assets_dir = root.join(".audit").join("assets");
     match fs::symlink_metadata(&assets_dir) {
-        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() =>
-            return Err("资料存储目录无效。".into()),
-        Ok(_) => {},
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound =>
-            fs::create_dir(&assets_dir).map_err(|e| format!("创建资料存储目录失败：{e}"))?,
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            return Err("资料存储目录无效。".into())
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir(&assets_dir).map_err(|e| format!("创建资料存储目录失败：{e}"))?
+        }
         Err(error) => return Err(format!("检查资料存储目录失败：{error}")),
     }
     let temp_id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
@@ -410,9 +414,9 @@ pub fn restore_asset_version(
         .ok_or_else(|| "指定的资料版本不存在。".to_string())?;
     let relative = Path::new(&relative_path);
     if relative.is_absolute()
-        || relative.components().any(|component| {
-            !matches!(component, std::path::Component::Normal(_))
-        })
+        || relative
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
         || !relative.starts_with(".audit")
     {
         return Err("资料版本记录路径无效，拒绝恢复。".into());
@@ -647,7 +651,8 @@ mod tests {
     #[test]
     fn creates_immutable_versions_and_lists_them_newest_first() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
         let second = add_asset_version(
             root.to_str().unwrap(),
