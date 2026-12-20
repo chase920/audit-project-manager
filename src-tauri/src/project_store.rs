@@ -915,6 +915,8 @@ mod tests {
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                INSERT INTO audit_logs (id, log_date, title, body_markdown, created_at, updated_at)
+                    VALUES ('log-1', '2026-12-20', '历史日志', '保留内容', 'created', 'updated');
                 CREATE TABLE assets (
                     id TEXT PRIMARY KEY NOT NULL,
                     relative_path TEXT NOT NULL UNIQUE,
@@ -941,14 +943,15 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
-        let log_category: String = connection
+        let (log_category, log_body): (String, String) = connection
             .query_row(
-                "SELECT category FROM audit_logs WHERE id = 'none'",
+                "SELECT category, body_markdown FROM audit_logs WHERE id = 'log-1'",
                 [],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .unwrap_or_else(|_| "日常检查".into());
+            .unwrap();
         assert_eq!(log_category, "日常检查");
+        assert_eq!(log_body, "保留内容");
         let asset_name: String = connection
             .query_row(
                 "SELECT original_name FROM assets WHERE id = 'asset-1'",
