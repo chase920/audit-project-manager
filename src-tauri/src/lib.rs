@@ -150,7 +150,6 @@ fn import_asset(
     asset_store::import_asset(&project_path, &source_path, &category)
 }
 
-
 #[tauri::command]
 fn create_sql_script(
     project_path: String,
@@ -192,12 +191,7 @@ fn record_manual_sql_run(
     script_version_id: String,
     input: sql_store::SqlManualRunInput,
 ) -> Result<sql_store::SqlRunRecord, String> {
-    sql_store::record_manual_sql_run(
-        &project_path,
-        &script_id,
-        &script_version_id,
-        &input,
-    )
+    sql_store::record_manual_sql_run(&project_path, &script_id, &script_version_id, &input)
 }
 
 #[tauri::command]
