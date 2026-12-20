@@ -13,6 +13,7 @@ type Project = { id: string; name: string; updated: string; folderPath?: string;
 type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
 type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
+type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -28,6 +29,8 @@ export default function App() {
   const [assetCategory, setAssetCategory] = useState("未分类");
   const [importingAssets, setImportingAssets] = useState(false);
   const [assetImportSummary, setAssetImportSummary] = useState("");
+  const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [loadingAssets, setLoadingAssets] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -114,6 +117,17 @@ export default function App() {
   }, []);
 
 
+  useEffect(() => {
+    if (!active?.folderPath) { setAssets([]); return; }
+    let cancelled = false;
+    setLoadingAssets(true);
+    invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath })
+      .then(items => { if (!cancelled) setAssets(items); })
+      .catch(error => { if (!cancelled) setNotice("读取资料清单失败：" + String(error)); })
+      .finally(() => { if (!cancelled) setLoadingAssets(false); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
+
   async function chooseFolder() {
     try { const selected = await open({ directory: true, multiple: false, title: "选择审计项目文件夹" }); if (typeof selected === "string") setFolderPath(selected); }
     catch (error) { setNotice("文件夹选择失败：" + String(error)); }
@@ -162,6 +176,8 @@ export default function App() {
       }
       const summary = `导入完成：新增 ${imported} 份，重复 ${duplicates} 份，失败 ${failures.length} 份。`;
       setAssetImportSummary(failures.length ? summary + " " + failures.slice(0, 3).join("；") : summary);
+      const catalog = await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath });
+      setAssets(catalog);
     } catch (error) {
       setNotice("选择或导入资料失败：" + String(error));
     } finally {
@@ -272,7 +288,17 @@ export default function App() {
             <label>资料分类<select value={assetCategory} onChange={event => setAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select></label>
             <button type="button" className="outline-button" onClick={() => void importAssets()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "选择并导入资料"}</button>
             {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
-          </section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
+          </section>
+          <section className="workspace-settings asset-catalog">
+            <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
+            {assets.length === 0 ? <p className="asset-empty">{loadingAssets ? "正在加载资料…" : "尚无导入资料。导入后将在此显示原件信息和版本数量。"}</p> :
+              <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}>
+                <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
+                <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本</span>
+                <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
+              </article>)}</div>}
+          </section>
+          <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>本机已登记项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>已关联项目文件夹</span><strong>{linkedFolders}</strong><small>已配置本地工作目录</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待完成阶段任务</span><strong>{openTasks}</strong><small>按项目驾驶舱任务清单统计</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>已设置审计期间</span><strong>{scheduledProjects}</strong><small>已填写审计时间范围的项目</small></article></div>
           <div className="section-heading recent-heading"><h2>最近项目</h2><button className="text-button" onClick={() => setShowCreate(true)}>创建第一个项目 <ArrowDownToLine size={14} /></button></div>
