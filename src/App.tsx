@@ -124,6 +124,8 @@ export default function App() {
 
 
   useEffect(() => {
+    setSelectedAssetId("");
+    setAssetVersions([]);
     if (!active?.folderPath) { setAssets([]); return; }
     let cancelled = false;
     setLoadingAssets(true);
