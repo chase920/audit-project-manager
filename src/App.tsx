@@ -24,6 +24,9 @@ type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; run
 type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
 type AuditLogRecord = { id: string; logDate: string; title: string; category: string; tags: string[]; bodyMarkdown: string; createdAt: string; updatedAt: string };
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
+type AnomalyRecord = { id: string; issueNumber: string; title: string; category: string; status: string; description: string; occurrenceDate: string; assignedTo: string; resolution: string; reviewNote: string; createdAt: string; updatedAt: string; closedAt: string | null };
+type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string; toStatus: string; actor: string; note: string; changedAt: string };
+type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -78,6 +81,26 @@ export default function App() {
   const [logSearch, setLogSearch] = useState("");
   const [logLinks, setLogLinks] = useState<LogLinkRecord[]>([]);
   const [logBacklinks, setLogBacklinks] = useState<LogLinkRecord[]>([]);
+  const [anomalies, setAnomalies] = useState<AnomalyRecord[]>([]);
+  const [selectedAnomalyId, setSelectedAnomalyId] = useState("");
+  const [anomalyNumber, setAnomalyNumber] = useState("");
+  const [anomalyTitle, setAnomalyTitle] = useState("");
+  const [anomalyCategory, setAnomalyCategory] = useState("资金");
+  const [anomalyDescription, setAnomalyDescription] = useState("");
+  const [anomalyDate, setAnomalyDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [anomalyAssignee, setAnomalyAssignee] = useState("");
+  const [anomalyResolution, setAnomalyResolution] = useState("");
+  const [anomalyReviewNote, setAnomalyReviewNote] = useState("");
+  const [anomalySearch, setAnomalySearch] = useState("");
+  const [anomalyStatusFilter, setAnomalyStatusFilter] = useState("");
+  const [anomalyNextStatus, setAnomalyNextStatus] = useState("核实中");
+  const [anomalyTransitionNote, setAnomalyTransitionNote] = useState("");
+  const [anomalyEvidenceType, setAnomalyEvidenceType] = useState("asset");
+  const [anomalyEvidenceId, setAnomalyEvidenceId] = useState("");
+  const [anomalyEvidenceRelation, setAnomalyEvidenceRelation] = useState("supports");
+  const [anomalyHistory, setAnomalyHistory] = useState<AnomalyHistoryRecord[]>([]);
+  const [anomalyEvidence, setAnomalyEvidence] = useState<AnomalyEvidenceRecord[]>([]);
+  const [anomalyBusy, setAnomalyBusy] = useState(false);
   const [logBusy, setLogBusy] = useState(false);
   const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
@@ -183,6 +206,19 @@ export default function App() {
     }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
     return () => { cancelled = true; };
   }, [active?.folderPath, selectedSqlScriptId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) { setAnomalies([]); setSelectedAnomalyId(""); return; }
+    invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter })
+      .then(records => {
+        if (cancelled) return;
+        setAnomalies(records);
+        if (selectedAnomalyId && !records.some(record => record.id === selectedAnomalyId)) setSelectedAnomalyId("");
+      })
+      .catch(error => { if (!cancelled) setNotice("读取异常事项失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath, anomalySearch, anomalyStatusFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -390,6 +426,93 @@ export default function App() {
       setNotice("检查日志已保存，内部链接已校验并更新反向引用。");
     } catch (error) { setNotice("保存检查日志失败：" + String(error)); }
     finally { setLogBusy(false); }
+  }
+
+  async function selectAnomaly(item: AnomalyRecord) {
+    if (!active?.folderPath) return;
+    setSelectedAnomalyId(item.id);
+    setAnomalyNumber(item.issueNumber);
+    setAnomalyTitle(item.title);
+    setAnomalyCategory(item.category);
+    setAnomalyDescription(item.description);
+    setAnomalyDate(item.occurrenceDate);
+    setAnomalyAssignee(item.assignedTo);
+    setAnomalyResolution(item.resolution);
+    setAnomalyReviewNote(item.reviewNote);
+    try {
+      const [history, evidence] = await Promise.all([
+        invoke<AnomalyHistoryRecord[]>("list_anomaly_history", { projectPath: active.folderPath, anomalyId: item.id }),
+        invoke<AnomalyEvidenceRecord[]>("list_anomaly_evidence", { projectPath: active.folderPath, anomalyId: item.id }),
+      ]);
+      setAnomalyHistory(history);
+      setAnomalyEvidence(evidence);
+      setAnomalyNextStatus(item.status === "待核实" ? "核实中" : item.status === "核实中" ? "待整改" : item.status === "待整改" ? "整改中" : item.status === "整改中" ? "待复核" : item.status === "待复核" ? "已关闭" : "核实中");
+    } catch (error) { setNotice("读取异常事项历史或证据失败：" + String(error)); }
+  }
+
+  function resetAnomalyDraft() {
+    setSelectedAnomalyId("");
+    setAnomalyNumber("");
+    setAnomalyTitle("");
+    setAnomalyCategory("资金");
+    setAnomalyDescription("");
+    setAnomalyDate(new Date().toISOString().slice(0, 10));
+    setAnomalyAssignee(profile.name || "");
+    setAnomalyResolution("");
+    setAnomalyReviewNote("");
+    setAnomalyHistory([]);
+    setAnomalyEvidence([]);
+  }
+
+  async function saveAnomaly() {
+    if (!active?.folderPath || anomalyBusy) return;
+    setAnomalyBusy(true);
+    try {
+      const saved = selectedAnomalyId
+        ? await invoke<AnomalyRecord>("update_anomaly", { projectPath: active.folderPath, anomalyId: selectedAnomalyId, update: { title: anomalyTitle, category: anomalyCategory, description: anomalyDescription, occurrenceDate: anomalyDate, assignedTo: anomalyAssignee, resolution: anomalyResolution, reviewNote: anomalyReviewNote } })
+        : await invoke<AnomalyRecord>("create_anomaly", { projectPath: active.folderPath, input: { issueNumber: anomalyNumber, title: anomalyTitle, category: anomalyCategory, description: anomalyDescription, occurrenceDate: anomalyDate, assignedTo: anomalyAssignee } });
+      const records = await invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter });
+      setAnomalies(records);
+      await selectAnomaly(saved);
+      setNotice("异常事项已保存。状态变更将单独留痕。");
+    } catch (error) { setNotice("保存异常事项失败：" + String(error)); }
+    finally { setAnomalyBusy(false); }
+  }
+
+  async function transitionAnomaly() {
+    if (!active?.folderPath || !selectedAnomalyId || anomalyBusy) return;
+    setAnomalyBusy(true);
+    try {
+      const saved = await invoke<AnomalyRecord>("transition_anomaly_status", {
+        projectPath: active.folderPath,
+        anomalyId: selectedAnomalyId,
+        input: { toStatus: anomalyNextStatus, actor: profile.name || anomalyAssignee, note: anomalyTransitionNote },
+      });
+      const records = await invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter });
+      setAnomalies(records);
+      await selectAnomaly(saved);
+      setAnomalyTransitionNote("");
+      setNotice("异常事项状态已流转，操作人、前后状态和说明已写入历史。");
+    } catch (error) { setNotice("状态流转失败：" + String(error)); }
+    finally { setAnomalyBusy(false); }
+  }
+
+  async function linkAnomalyEvidence() {
+    if (!active?.folderPath || !selectedAnomalyId || !anomalyEvidenceId.trim() || anomalyBusy) return;
+    setAnomalyBusy(true);
+    try {
+      await invoke("link_anomaly_evidence", {
+        projectPath: active.folderPath,
+        anomalyId: selectedAnomalyId,
+        targetType: anomalyEvidenceType,
+        targetId: anomalyEvidenceId.trim(),
+        relationType: anomalyEvidenceRelation,
+      });
+      setAnomalyEvidence(await invoke<AnomalyEvidenceRecord[]>("list_anomaly_evidence", { projectPath: active.folderPath, anomalyId: selectedAnomalyId }));
+      setAnomalyEvidenceId("");
+      setNotice("证据关联已建立，系统已验证目标对象存在。");
+    } catch (error) { setNotice("建立证据关联失败：" + String(error)); }
+    finally { setAnomalyBusy(false); }
   }
 
   async function createSqlScript() {
@@ -760,6 +883,38 @@ export default function App() {
                   <div><b>引用本篇的日志（{logBacklinks.length}）</b>{logBacklinks.map(link => <small key={link.sourceId}>{link.sourceId}</small>)}</div>
                 </div>}
                 {logBody && <details className="log-preview"><summary>安全文本预览</summary><pre>{logBody}</pre></details>}
+              </div>
+            </div>
+          </section>
+          <section className="workspace-settings anomaly-workbench">
+            <div className="section-heading"><h3>异常事项与证据链</h3><span>{anomalies.length} 项 · 按项目隔离</span></div>
+            <div className="anomaly-layout">
+              <aside className="anomaly-index">
+                <input value={anomalySearch} onChange={event => setAnomalySearch(event.target.value)} placeholder="搜索编号、标题、描述或责任人" />
+                <select value={anomalyStatusFilter} onChange={event => setAnomalyStatusFilter(event.target.value)}><option value="">全部状态</option>{["待核实","核实中","待整改","整改中","待复核","已关闭","暂缓"].map(status => <option key={status}>{status}</option>)}</select>
+                <button type="button" className="outline-button" onClick={resetAnomalyDraft}>登记新异常</button>
+                {anomalies.map(item => <button type="button" key={item.id} className={"anomaly-index-item " + (selectedAnomalyId === item.id ? "active" : "")} onClick={() => void selectAnomaly(item)}><b>{item.issueNumber} · {item.title}</b><small>{item.status} · {item.assignedTo || "未分派"}</small><small>{item.occurrenceDate}</small></button>)}
+                {anomalies.length === 0 && <small className="asset-empty">暂无匹配异常事项</small>}
+              </aside>
+              <div className="anomaly-editor">
+                {!selectedAnomalyId && <label>事项编号<input value={anomalyNumber} onChange={event => setAnomalyNumber(event.target.value)} maxLength={40} placeholder="例如：YC-2026-001" /></label>}
+                <div className="sql-editor-grid">
+                  <label>事项标题<input value={anomalyTitle} onChange={event => setAnomalyTitle(event.target.value)} maxLength={160} /></label>
+                  <label>事项分类<select value={anomalyCategory} onChange={event => setAnomalyCategory(event.target.value)}><option>资金</option><option>收入</option><option>成本费用</option><option>往来</option><option>资产</option><option>合规</option><option>其他</option></select></label>
+                  <label>发生日期<input value={anomalyDate} onChange={event => setAnomalyDate(event.target.value)} maxLength={40} placeholder="YYYY-MM-DD" /></label>
+                  <label>责任人<input value={anomalyAssignee} onChange={event => setAnomalyAssignee(event.target.value)} maxLength={120} /></label>
+                </div>
+                <label>异常描述<textarea value={anomalyDescription} onChange={event => setAnomalyDescription(event.target.value)} rows={3} maxLength={32768} /></label>
+                {selectedAnomalyId && <>
+                  <label>整改情况<textarea value={anomalyResolution} onChange={event => setAnomalyResolution(event.target.value)} rows={2} maxLength={16384} /></label>
+                  <label>复核意见<textarea value={anomalyReviewNote} onChange={event => setAnomalyReviewNote(event.target.value)} rows={2} maxLength={16384} /></label>
+                </>}
+                <button type="button" className="outline-button" onClick={() => void saveAnomaly()} disabled={anomalyBusy || !anomalyTitle.trim() || (!selectedAnomalyId && !anomalyNumber.trim())}>{anomalyBusy ? "正在保存…" : selectedAnomalyId ? "保存事项信息" : "登记异常事项"}</button>
+                {selectedAnomalyId && <>
+                  <div className="anomaly-transition"><b>状态流转：当前 {anomalies.find(item => item.id === selectedAnomalyId)?.status}</b><div className="sql-editor-grid"><label>目标状态<select value={anomalyNextStatus} onChange={event => setAnomalyNextStatus(event.target.value)}>{["待核实","核实中","待整改","整改中","待复核","已关闭","暂缓"].map(status => <option key={status}>{status}</option>)}</select></label><label>流转说明<input value={anomalyTransitionNote} onChange={event => setAnomalyTransitionNote(event.target.value)} maxLength={2000} placeholder="核实依据、整改安排或复核意见" /></label></div><button type="button" className="outline-button" onClick={() => void transitionAnomaly()} disabled={anomalyBusy}>提交状态流转</button></div>
+                  <div className="anomaly-evidence"><b>证据关联</b><div className="sql-editor-grid"><label>证据类型<select value={anomalyEvidenceType} onChange={event => setAnomalyEvidenceType(event.target.value)}><option value="asset">资料</option><option value="log">检查日志</option><option value="sql">SQL 脚本</option><option value="sql_run">SQL 人工运行记录</option></select></label><label>关系类型<select value={anomalyEvidenceRelation} onChange={event => setAnomalyEvidenceRelation(event.target.value)}><option value="supports">支持证据</option><option value="contradicts">反向证据</option><option value="context">背景资料</option><option value="remediation">整改材料</option></select></label></div><label>目标对象 ID<input value={anomalyEvidenceId} onChange={event => setAnomalyEvidenceId(event.target.value)} placeholder="粘贴资料、日志、SQL 或运行记录 ID" /></label><button type="button" className="outline-button" onClick={() => void linkAnomalyEvidence()} disabled={anomalyBusy || !anomalyEvidenceId.trim()}>验证并关联证据</button>{anomalyEvidence.map(item => <small key={item.id}>{item.targetType} · {item.targetId} · {item.relationType}</small>)}</div>
+                  <div className="anomaly-history"><b>状态历史（{anomalyHistory.length}）</b>{anomalyHistory.map(item => <small key={item.id}>{item.fromStatus || "新建"} → {item.toStatus} · {item.actor || "未填写操作人"} · {item.note || "无说明"}</small>)}</div>
+                </>}
               </div>
             </div>
           </section>
