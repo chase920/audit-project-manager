@@ -1034,6 +1034,24 @@ mod tests {
     };
     static NEXT: AtomicU64 = AtomicU64::new(1);
 
+    fn metadata_update(
+        category: &str,
+        tags: Vec<String>,
+        source: &str,
+        source_date: &str,
+        responsible: &str,
+        note: &str,
+    ) -> AssetMetadataUpdate {
+        AssetMetadataUpdate {
+            category: category.into(),
+            tags,
+            source: source.into(),
+            source_date: source_date.into(),
+            responsible: responsible.into(),
+            note: note.into(),
+        }
+    }
+
     fn fixture() -> (PathBuf, PathBuf) {
         let root = std::env::temp_dir().join(format!(
             "apm-asset-{}-{}",
@@ -1334,12 +1352,14 @@ mod tests {
         let saved = update_asset_metadata(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
-            "专门",
-            &["重点".into(), "资金".into()],
-            "银行提供",
-            "2026-12-20",
-            "张三",
-            "核对原件",
+            &metadata_update(
+                "专门",
+                vec!["重点".into(), "资金".into()],
+                "银行提供",
+                "2026-12-20",
+                "张三",
+                "核对原件",
+            ),
         )
         .unwrap();
         assert_eq!(saved.category, "专门资料");
@@ -1374,12 +1394,7 @@ mod tests {
         update_asset_metadata(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
-            "公共",
-            &[],
-            "",
-            "",
-            "",
-            "",
+            &metadata_update("公共", vec![], "", "", "", ""),
         )
         .unwrap();
         let connection = Connection::open(root.join(".audit/project.db")).unwrap();
@@ -1403,12 +1418,7 @@ mod tests {
         assert!(update_asset_metadata(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
-            "../escape",
-            &[],
-            "",
-            "",
-            "",
-            "",
+            &metadata_update("../escape", vec![], "", "", "", ""),
         )
         .is_err());
         let tags = (0..31)
@@ -1417,12 +1427,7 @@ mod tests {
         assert!(update_asset_metadata(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
-            "公共",
-            &tags,
-            "",
-            "",
-            "",
-            "",
+            &metadata_update("公共", tags, "", "", "", ""),
         )
         .is_err());
         fs::remove_file(source).unwrap();
