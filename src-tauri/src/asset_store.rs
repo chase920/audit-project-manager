@@ -1317,6 +1317,101 @@ mod tests {
     }
 
     #[test]
+    fn asset_metadata_round_trips_tags_source_and_note() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let saved = update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            "专门",
+            &["重点".into(), "资金".into()],
+            "银行提供",
+            "2026-12-20",
+            "张三",
+            "核对原件",
+        )
+        .unwrap();
+        assert_eq!(saved.category, "专门资料");
+        assert_eq!(saved.tags, vec!["资金", "重点"]);
+        assert_eq!(saved.source, "银行提供");
+        assert_eq!(saved.source_date, "2026-12-20");
+        assert_eq!(saved.responsible, "张三");
+        assert_eq!(saved.note, "核对原件");
+        let loaded = get_asset_metadata(root.to_str().unwrap(), imported.asset_id.as_deref().unwrap()).unwrap();
+        assert_eq!(loaded, saved);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_metadata_update_preserves_unknown_json_fields() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "UPDATE assets SET metadata_json = '{\"legacyField\":\"keep\"}' WHERE id = ?1",
+            [imported.asset_id.as_deref().unwrap()],
+        ).unwrap();
+        drop(connection);
+        update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            "公共",
+            &[],
+            "",
+            "",
+            "",
+            "",
+        ).unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        let raw: String = connection.query_row(
+            "SELECT metadata_json FROM assets WHERE id = ?1",
+            [imported.asset_id.as_deref().unwrap()],
+            |row| row.get(0),
+        ).unwrap();
+        assert!(raw.contains("legacyField"));
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_metadata_rejects_invalid_category_and_excessive_tags() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        assert!(update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            "../escape",
+            &[],
+            "",
+            "",
+            "",
+            "",
+        ).is_err());
+        let tags = (0..31).map(|index| format!("tag-{index}")).collect::<Vec<_>>();
+        assert!(update_asset_metadata(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            "公共",
+            &tags,
+            "",
+            "",
+            "",
+            "",
+        ).is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn asset_metadata_rejects_missing_asset() {
+        let (root, source) = fixture();
+        assert!(get_asset_metadata(root.to_str().unwrap(), "missing").is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn rejects_extension_signature_mismatch() {
         let (root, source) = fixture();
         let fake = root.with_extension("pdf");
