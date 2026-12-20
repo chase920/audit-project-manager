@@ -355,7 +355,10 @@ pub fn link_anomaly_evidence(project_path: &str, anomaly_id: &str, target_type: 
     })
 }
 
-pub fn list_anomaly_evidence(project_path: &str, anomaly_id: &str) -> Result<Vec<AnomalyEvidenceRecord>, String> {
+pub fn list_anomaly_evidence(
+    project_path: &str,
+    anomaly_id: &str,
+) -> Result<Vec<AnomalyEvidenceRecord>, String> {
     let connection = project_db(project_path)?;
     let mut statement = connection.prepare(
         "SELECT e.id, e.source_id, e.target_type, e.target_id, e.relation_type,
@@ -363,26 +366,50 @@ pub fn list_anomaly_evidence(project_path: &str, anomaly_id: &str) -> Result<Vec
          FROM evidence_links e
          JOIN anomaly_evidence_snapshots s ON s.evidence_link_id = e.id
          WHERE e.source_type = 'anomaly' AND e.source_id = ?1
-         ORDER BY e.created_at, e.target_type, e.target_id"
+         ORDER BY e.created_at, e.target_type, e.target_id",
     ).map_err(|error| error.to_string())?;
-    statement.query_map([anomaly_id], |row| Ok(AnomalyEvidenceRecord {
-        id: row.get(0)?, anomaly_id: row.get(1)?, target_type: row.get(2)?,
-        target_id: row.get(3)?, relation_type: row.get(4)?,
-        source_version: row.get(5)?, sha256: row.get(6)?,
-        source_label: row.get(7)?, captured_at: row.get(8)?, created_at: row.get(9)?,
-    })).map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    let records = statement.query_map([anomaly_id], |row| {
+        Ok(AnomalyEvidenceRecord {
+            id: row.get(0)?,
+            anomaly_id: row.get(1)?,
+            target_type: row.get(2)?,
+            target_id: row.get(3)?,
+            relation_type: row.get(4)?,
+            source_version: row.get(5)?,
+            sha256: row.get(6)?,
+            source_label: row.get(7)?,
+            captured_at: row.get(8)?,
+            created_at: row.get(9)?,
+        })
+    }).map_err(|error| error.to_string())?
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(|error| error.to_string())?;
+    Ok(records)
 }
 
-pub fn list_anomaly_history(project_path: &str, anomaly_id: &str) -> Result<Vec<AnomalyHistoryRecord>, String> {
+pub fn list_anomaly_history(
+    project_path: &str,
+    anomaly_id: &str,
+) -> Result<Vec<AnomalyHistoryRecord>, String> {
     let connection = project_db(project_path)?;
     let mut statement = connection.prepare(
         "SELECT id, anomaly_id, from_status, to_status, actor, note, changed_at
-         FROM anomaly_status_history WHERE anomaly_id = ?1 ORDER BY rowid"
+         FROM anomaly_status_history WHERE anomaly_id = ?1 ORDER BY rowid",
     ).map_err(|error| error.to_string())?;
-    statement.query_map([anomaly_id], |row| Ok(AnomalyHistoryRecord {
-        id: row.get(0)?, anomaly_id: row.get(1)?, from_status: row.get(2)?,
-        to_status: row.get(3)?, actor: row.get(4)?, note: row.get(5)?, changed_at: row.get(6)?,
-    })).map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    let records = statement.query_map([anomaly_id], |row| {
+        Ok(AnomalyHistoryRecord {
+            id: row.get(0)?,
+            anomaly_id: row.get(1)?,
+            from_status: row.get(2)?,
+            to_status: row.get(3)?,
+            actor: row.get(4)?,
+            note: row.get(5)?,
+            changed_at: row.get(6)?,
+        })
+    }).map_err(|error| error.to_string())?
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(|error| error.to_string())?;
+    Ok(records)
 }
 
 #[cfg(test)]
