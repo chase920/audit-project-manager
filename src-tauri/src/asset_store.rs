@@ -315,6 +315,147 @@ pub fn update_asset_metadata(
     parse_asset_metadata(category, &serialized)
 }
 
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetVersionComparison {
+    pub asset_id: String,
+    pub from_version_no: u32,
+    pub to_version_no: u32,
+    pub same_content: bool,
+    pub from_sha256: String,
+    pub to_sha256: String,
+    pub from_size_bytes: u64,
+    pub to_size_bytes: u64,
+    pub added_lines: usize,
+    pub removed_lines: usize,
+    pub text_comparable: bool,
+    pub diff_preview: Vec<String>,
+    pub preview_truncated: bool,
+}
+
+fn resolve_managed_file(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
+    let relative = Path::new(relative_path);
+    if relative.is_absolute() || relative.components().any(|component| !matches!(component, std::path::Component::Normal(_))) {
+        return Err("资料版本相对路径无效。".into());
+    }
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        current.push(component.as_os_str());
+        let metadata = fs::symlink_metadata(&current)
+            .map_err(|error| format!("读取受管资料版本路径失败：{error}"))?;
+        if metadata.file_type().is_symlink() {
+            return Err("资料版本路径包含符号链接，拒绝读取。".into());
+        }
+    }
+    let metadata = fs::metadata(&current).map_err(|error| error.to_string())?;
+    if !metadata.is_file() {
+        return Err("资料版本路径不是普通文件。".into());
+    }
+    let canonical = current.canonicalize().map_err(|error| error.to_string())?;
+    if !canonical.starts_with(root) {
+        return Err("资料版本路径超出项目目录。".into());
+    }
+    Ok(canonical)
+}
+
+pub fn compare_asset_versions(
+    project_path: &str,
+    asset_id: &str,
+    from_version_no: u32,
+    to_version_no: u32,
+) -> Result<AssetVersionComparison, String> {
+    if from_version_no == 0 || to_version_no == 0 || from_version_no == to_version_no {
+        return Err("请选择两个不同且有效的资料版本。".into());
+    }
+    let root = project_root(project_path)?;
+    let connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    let load = |version_no: u32| -> Result<(String, u64, String), String> {
+        connection.query_row(
+            "SELECT relative_path, size_bytes, sha256 FROM asset_versions
+             WHERE asset_id = ?1 AND version_no = ?2",
+            params![asset_id, version_no],
+            |row| Ok((row.get(0)?, row.get::<_, i64>(1)?.max(0) as u64, row.get(2)?)),
+        ).optional().map_err(|error| error.to_string())?
+          .ok_or_else(|| format!("资料版本不存在：v{version_no}"))
+    };
+    let (from_path, from_size, from_sha) = load(from_version_no)?;
+    let (to_path, to_size, to_sha) = load(to_version_no)?;
+    drop(connection);
+    let same_content = from_sha == to_sha;
+    let mut result = AssetVersionComparison {
+        asset_id: asset_id.to_string(),
+        from_version_no,
+        to_version_no,
+        same_content,
+        from_sha256: from_sha,
+        to_sha256: to_sha,
+        from_size_bytes: from_size,
+        to_size_bytes: to_size,
+        added_lines: 0,
+        removed_lines: 0,
+        text_comparable: false,
+        diff_preview: Vec::new(),
+        preview_truncated: false,
+    };
+    if same_content || from_size > 1024 * 1024 || to_size > 1024 * 1024 {
+        return Ok(result);
+    }
+    let from_file = resolve_managed_file(&root, &from_path)?;
+    let to_file = resolve_managed_file(&root, &to_path)?;
+    let from_bytes = fs::read(from_file).map_err(|error| format!("读取旧版本失败：{error}"))?;
+    let to_bytes = fs::read(to_file).map_err(|error| format!("读取新版本失败：{error}"))?;
+    let (Ok(from_text), Ok(to_text)) = (std::str::from_utf8(&from_bytes), std::str::from_utf8(&to_bytes)) else {
+        return Ok(result);
+    };
+    let old_lines: Vec<&str> = from_text.lines().collect();
+    let new_lines: Vec<&str> = to_text.lines().collect();
+    if old_lines.len().saturating_mul(new_lines.len()) > 250_000 {
+        return Ok(result);
+    }
+    let mut lcs = vec![vec![0_u32; new_lines.len() + 1]; old_lines.len() + 1];
+    for old_index in (0..old_lines.len()).rev() {
+        for new_index in (0..new_lines.len()).rev() {
+            lcs[old_index][new_index] = if old_lines[old_index] == new_lines[new_index] {
+                lcs[old_index + 1][new_index + 1] + 1
+            } else {
+                lcs[old_index + 1][new_index].max(lcs[old_index][new_index + 1])
+            };
+        }
+    }
+    let (mut old_index, mut new_index) = (0, 0);
+    while old_index < old_lines.len() || new_index < new_lines.len() {
+        if old_index < old_lines.len() && new_index < new_lines.len()
+            && old_lines[old_index] == new_lines[new_index]
+        {
+            old_index += 1;
+            new_index += 1;
+        } else if new_index < new_lines.len()
+            && (old_index == old_lines.len()
+                || lcs[old_index][new_index + 1] >= lcs[old_index + 1][new_index])
+        {
+            result.added_lines += 1;
+            if result.diff_preview.len() < 100 {
+                result.diff_preview.push(format!("+ {}", new_lines[new_index]));
+            } else {
+                result.preview_truncated = true;
+            }
+            new_index += 1;
+        } else {
+            result.removed_lines += 1;
+            if result.diff_preview.len() < 100 {
+                result.diff_preview.push(format!("- {}", old_lines[old_index]));
+            } else {
+                result.preview_truncated = true;
+            }
+            old_index += 1;
+        }
+    }
+    result.text_comparable = true;
+    Ok(result)
+}
+
 pub fn bulk_update_asset_metadata(
     project_path: &str,
     asset_ids: &[String],
