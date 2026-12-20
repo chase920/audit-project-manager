@@ -377,7 +377,7 @@ pub fn list_anomaly_history(project_path: &str, anomaly_id: &str) -> Result<Vec<
     let connection = project_db(project_path)?;
     let mut statement = connection.prepare(
         "SELECT id, anomaly_id, from_status, to_status, actor, note, changed_at
-         FROM anomaly_status_history WHERE anomaly_id = ?1 ORDER BY changed_at, id"
+         FROM anomaly_status_history WHERE anomaly_id = ?1 ORDER BY rowid"
     ).map_err(|error| error.to_string())?;
     statement.query_map([anomaly_id], |row| Ok(AnomalyHistoryRecord {
         id: row.get(0)?, anomaly_id: row.get(1)?, from_status: row.get(2)?,
