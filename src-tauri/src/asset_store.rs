@@ -315,7 +315,6 @@ pub fn update_asset_metadata(
     parse_asset_metadata(category, &serialized)
 }
 
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetVersionComparison {
@@ -336,7 +335,11 @@ pub struct AssetVersionComparison {
 
 fn resolve_managed_file(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
     let relative = Path::new(relative_path);
-    if relative.is_absolute() || relative.components().any(|component| !matches!(component, std::path::Component::Normal(_))) {
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
+    {
         return Err("资料版本相对路径无效。".into());
     }
     let mut current = root.to_path_buf();
@@ -372,13 +375,22 @@ pub fn compare_asset_versions(
     let connection = Connection::open(root.join(".audit").join("project.db"))
         .map_err(|error| format!("打开项目数据库失败：{error}"))?;
     let load = |version_no: u32| -> Result<(String, u64, String), String> {
-        connection.query_row(
-            "SELECT relative_path, size_bytes, sha256 FROM asset_versions
+        connection
+            .query_row(
+                "SELECT relative_path, size_bytes, sha256 FROM asset_versions
              WHERE asset_id = ?1 AND version_no = ?2",
-            params![asset_id, version_no],
-            |row| Ok((row.get(0)?, row.get::<_, i64>(1)?.max(0) as u64, row.get(2)?)),
-        ).optional().map_err(|error| error.to_string())?
-          .ok_or_else(|| format!("资料版本不存在：v{version_no}"))
+                params![asset_id, version_no],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get::<_, i64>(1)?.max(0) as u64,
+                        row.get(2)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("资料版本不存在：v{version_no}"))
     };
     let (from_path, from_size, from_sha) = load(from_version_no)?;
     let (to_path, to_size, to_sha) = load(to_version_no)?;
@@ -406,7 +418,10 @@ pub fn compare_asset_versions(
     let to_file = resolve_managed_file(&root, &to_path)?;
     let from_bytes = fs::read(from_file).map_err(|error| format!("读取旧版本失败：{error}"))?;
     let to_bytes = fs::read(to_file).map_err(|error| format!("读取新版本失败：{error}"))?;
-    let (Ok(from_text), Ok(to_text)) = (std::str::from_utf8(&from_bytes), std::str::from_utf8(&to_bytes)) else {
+    let (Ok(from_text), Ok(to_text)) = (
+        std::str::from_utf8(&from_bytes),
+        std::str::from_utf8(&to_bytes),
+    ) else {
         return Ok(result);
     };
     let old_lines: Vec<&str> = from_text.lines().collect();
@@ -426,7 +441,8 @@ pub fn compare_asset_versions(
     }
     let (mut old_index, mut new_index) = (0, 0);
     while old_index < old_lines.len() || new_index < new_lines.len() {
-        if old_index < old_lines.len() && new_index < new_lines.len()
+        if old_index < old_lines.len()
+            && new_index < new_lines.len()
             && old_lines[old_index] == new_lines[new_index]
         {
             old_index += 1;
@@ -437,7 +453,9 @@ pub fn compare_asset_versions(
         {
             result.added_lines += 1;
             if result.diff_preview.len() < 100 {
-                result.diff_preview.push(format!("+ {}", new_lines[new_index]));
+                result
+                    .diff_preview
+                    .push(format!("+ {}", new_lines[new_index]));
             } else {
                 result.preview_truncated = true;
             }
@@ -445,7 +463,9 @@ pub fn compare_asset_versions(
         } else {
             result.removed_lines += 1;
             if result.diff_preview.len() < 100 {
-                result.diff_preview.push(format!("- {}", old_lines[old_index]));
+                result
+                    .diff_preview
+                    .push(format!("- {}", old_lines[old_index]));
             } else {
                 result.preview_truncated = true;
             }
@@ -1950,7 +1970,11 @@ mod tests {
         let (root, _) = fixture();
         fs::create_dir_all(root.join("versions")).unwrap();
         fs::write(root.join("versions/v1.txt"), "opening\n100\nclosing\n").unwrap();
-        fs::write(root.join("versions/v2.txt"), "opening\n120\nclosing\nreviewed\n").unwrap();
+        fs::write(
+            root.join("versions/v2.txt"),
+            "opening\n120\nclosing\nreviewed\n",
+        )
+        .unwrap();
         let connection = Connection::open(root.join(".audit/project.db")).unwrap();
         connection.execute(
             "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
@@ -2046,5 +2070,4 @@ mod tests {
         assert_eq!(diff.from_size_bytes, 1048577);
         fs::remove_dir_all(root).unwrap();
     }
-
 }
