@@ -189,6 +189,286 @@ pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
         .map_err(|e| format!("读取资料列表失败：{e}"))
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetVersionRecord {
+    pub id: String,
+    pub version_no: u32,
+    pub relative_path: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+    pub note: String,
+    pub created_at: String,
+}
+
+pub fn list_asset_versions(
+    project_path: &str,
+    asset_id: &str,
+) -> Result<Vec<AssetVersionRecord>, String> {
+    let root = project_root(project_path)?;
+    let connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, version_no, relative_path, size_bytes, sha256, note, created_at
+             FROM asset_versions WHERE asset_id = ?1 ORDER BY version_no DESC",
+        )
+        .map_err(|e| format!("准备资料版本查询失败：{e}"))?;
+    let rows = statement
+        .query_map([asset_id], |row| {
+            Ok(AssetVersionRecord {
+                id: row.get(0)?,
+                version_no: row.get::<_, i64>(1)?.max(0) as u32,
+                relative_path: row.get(2)?,
+                size_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+                sha256: row.get(4)?,
+                note: row.get(5)?,
+                created_at: row.get(6)?,
+            })
+        })
+        .map_err(|e| format!("查询资料版本失败：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取资料版本失败：{e}"))
+}
+
+fn create_asset_version(
+    project_path: &str,
+    asset_id: &str,
+    source_path: &str,
+    note: &str,
+) -> Result<AssetVersionRecord, String> {
+    let root = project_root(project_path)?;
+    if asset_id.is_empty()
+        || !asset_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        return Err("资料编号格式无效。".into());
+    }
+    let source = Path::new(source_path);
+    let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取版本源文件：{e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("版本源必须是普通文件，不能是符号链接或目录。".into());
+    }
+    let size = metadata.len();
+    if size == 0 || size > MAX_IMPORT_BYTES {
+        return Err("版本文件不能为空，且不得超过 512 MiB。".into());
+    }
+    let mut prefix = [0_u8; 8192];
+    let mut probe = File::open(source).map_err(|e| format!("无法读取版本源文件：{e}"))?;
+    let prefix_len = probe.read(&mut prefix).map_err(|e| e.to_string())?;
+    let media_type = detect_media_type(source, &prefix[..prefix_len])?.to_string();
+
+    let database = root.join(".audit").join("project.db");
+    let mut connection =
+        Connection::open(database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("启动版本事务失败：{e}"))?;
+    let asset: Option<(String, i64)> = transaction
+        .query_row(
+            "SELECT media_type, COALESCE(MAX(version_no), 0) FROM assets
+             LEFT JOIN asset_versions ON asset_versions.asset_id = assets.id
+             WHERE assets.id = ?1 AND assets.deleted_at IS NULL GROUP BY assets.id",
+            [asset_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| format!("读取资料信息失败：{e}"))?;
+    let (expected_media, latest_version) =
+        asset.ok_or_else(|| "资料不存在或已删除。".to_string())?;
+    if expected_media != media_type {
+        return Err("新版本文件类型必须与原资料一致。".into());
+    }
+
+    let assets_dir = root.join(".audit").join("assets");
+    match fs::symlink_metadata(&assets_dir) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            return Err("资料存储目录无效。".into())
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir(&assets_dir).map_err(|e| format!("创建资料存储目录失败：{e}"))?
+        }
+        Err(error) => return Err(format!("检查资料存储目录失败：{error}")),
+    }
+    let temp_id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+    let staging = assets_dir.join(format!(".version-{}-{temp_id}.tmp", std::process::id()));
+    let hash = match hash_and_stage(source, &staging, size) {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = fs::remove_file(&staging);
+            return Err(error);
+        }
+    };
+    let version_no = latest_version
+        .checked_add(1)
+        .ok_or_else(|| "资料版本号已达到上限。".to_string())?;
+    let version_root = root.join(".audit").join("asset-versions");
+    match fs::symlink_metadata(&version_root) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            let _ = fs::remove_file(&staging);
+            return Err("资料版本目录无效。".into());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if let Err(error) = fs::create_dir(&version_root) {
+                let _ = fs::remove_file(&staging);
+                return Err(format!("创建资料版本目录失败：{error}"));
+            }
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&staging);
+            return Err(format!("检查资料版本目录失败：{error}"));
+        }
+    }
+    let asset_version_root = version_root.join(asset_id);
+    match fs::symlink_metadata(&asset_version_root) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            let _ = fs::remove_file(&staging);
+            return Err("资料专属版本目录无效。".into());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if let Err(error) = fs::create_dir(&asset_version_root) {
+                let _ = fs::remove_file(&staging);
+                return Err(format!("创建资料专属版本目录失败：{error}"));
+            }
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&staging);
+            return Err(format!("检查资料专属版本目录失败：{error}"));
+        }
+    }
+    let relative_path = format!(".audit/asset-versions/{asset_id}/v{version_no}-{hash}");
+    let destination = root.join(&relative_path);
+    if destination.exists() {
+        let _ = fs::remove_file(&staging);
+        return Err("该版本内容路径已存在，拒绝覆盖。".into());
+    }
+    if let Err(error) = fs::rename(&staging, &destination) {
+        let _ = fs::remove_file(&staging);
+        return Err(format!("发布资料版本失败：{error}"));
+    }
+    let timestamp = now();
+    let version_id = format!("{asset_id}-v{version_no}");
+    let result = transaction.execute(
+        "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![version_id, asset_id, version_no, relative_path, size as i64, hash, note.trim(), timestamp],
+    );
+    if let Err(error) = result {
+        let _ = fs::remove_file(&destination);
+        return Err(format!("保存资料版本记录失败：{error}"));
+    }
+    if let Err(error) = transaction.execute(
+        "UPDATE assets SET relative_path = ?1, size_bytes = ?2, sha256 = ?3, imported_at = ?4 WHERE id = ?5",
+        params![relative_path, size as i64, hash, timestamp, asset_id],
+    ) {
+        let _ = fs::remove_file(&destination);
+        return Err(format!("更新资料当前版本失败：{error}"));
+    }
+    transaction.commit().map_err(|error| {
+        let _ = fs::remove_file(&destination);
+        format!("提交资料版本事务失败：{error}")
+    })?;
+    Ok(AssetVersionRecord {
+        id: version_id,
+        version_no: version_no as u32,
+        relative_path,
+        size_bytes: size,
+        sha256: hash,
+        note: note.trim().to_string(),
+        created_at: timestamp,
+    })
+}
+
+pub fn add_asset_version(
+    project_path: &str,
+    asset_id: &str,
+    source_path: &str,
+    note: &str,
+) -> Result<AssetVersionRecord, String> {
+    create_asset_version(project_path, asset_id, source_path, note)
+}
+
+pub fn restore_asset_version(
+    project_path: &str,
+    asset_id: &str,
+    version_no: u32,
+) -> Result<AssetVersionRecord, String> {
+    let root = project_root(project_path)?;
+    let connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    let (relative_path, original_name): (String, String) = connection
+        .query_row(
+            "SELECT v.relative_path, a.original_name
+             FROM asset_versions v
+             JOIN assets a ON a.id = v.asset_id
+             WHERE v.asset_id = ?1 AND v.version_no = ?2",
+            params![asset_id, version_no],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| format!("查询待恢复版本失败：{e}"))?
+        .ok_or_else(|| "指定的资料版本不存在。".to_string())?;
+    let relative = Path::new(&relative_path);
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
+        || !relative.starts_with(".audit")
+    {
+        return Err("资料版本记录路径无效，拒绝恢复。".into());
+    }
+    let source = root.join(relative);
+    let source_metadata =
+        fs::symlink_metadata(&source).map_err(|e| format!("无法读取历史版本文件：{e}"))?;
+    if source_metadata.file_type().is_symlink() || !source_metadata.is_file() {
+        return Err("历史版本文件无效，拒绝恢复。".into());
+    }
+
+    // Content-addressed storage paths intentionally omit extensions. Recreate a
+    // short-lived, extension-preserving copy so signature validation can use the
+    // original file type when a historical version is restored.
+    let extension = Path::new(&original_name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .ok_or("原始资料文件扩展名无效，无法恢复。")?;
+    let temp_id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+    let temporary = root.join(".audit").join(format!(
+        ".restore-{}-{temp_id}.{extension}",
+        std::process::id()
+    ));
+    let mut source_file = File::open(&source).map_err(|e| format!("打开历史版本文件失败：{e}"))?;
+    let mut temporary_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|e| format!("安全创建恢复临时文件失败：{e}"))?;
+    if let Err(error) = std::io::copy(&mut source_file, &mut temporary_file) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("准备历史版本恢复文件失败：{error}"));
+    }
+    if let Err(error) = temporary_file.sync_all() {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("刷新历史版本恢复文件失败：{error}"));
+    }
+    drop(temporary_file);
+    let result = create_asset_version(
+        project_path,
+        asset_id,
+        temporary.to_str().ok_or("恢复临时文件路径编码无效。")?,
+        &format!("恢复自版本 {version_no}"),
+    );
+    let _ = fs::remove_file(&temporary);
+    result
+}
+
 pub fn import_asset(
     project_path: &str,
     source_path: &str,
@@ -404,6 +684,85 @@ mod tests {
         let assets = list_assets(root.to_str().unwrap()).unwrap();
         assert!(assets.is_empty());
         fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn creates_immutable_versions_and_lists_them_newest_first() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
+        let second = add_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            "补充凭证",
+        )
+        .unwrap();
+        assert_eq!(second.version_no, 2);
+        let versions = list_asset_versions(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(versions.len(), 2);
+        assert_eq!(versions[0].version_no, 2);
+        assert_eq!(versions[0].note, "补充凭证");
+        assert_eq!(versions[1].version_no, 1);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn restoring_old_version_creates_a_new_version_without_overwriting_history() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let original_hash = imported.sha256;
+        fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
+        add_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            "更新",
+        )
+        .unwrap();
+        let restored = restore_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            1,
+        )
+        .unwrap();
+        assert_eq!(restored.version_no, 3);
+        assert_eq!(restored.sha256, original_hash);
+        assert_eq!(restored.note, "恢复自版本 1");
+        let versions = list_asset_versions(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(versions.len(), 3);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn refuses_version_with_different_media_type() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let other = root.with_extension("txt");
+        fs::write(&other, b"not csv").unwrap();
+        assert!(add_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            other.to_str().unwrap(),
+            "类型不匹配",
+        )
+        .is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_file(other).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
 
