@@ -276,6 +276,30 @@ fn list_log_backlinks(
     audit_log_store::list_log_backlinks(&project_path, &target_type, &target_id)
 }
 
+#[tauri::command]
+fn list_audit_log_templates(
+    project_path: String,
+) -> Result<Vec<audit_log_store::AuditLogTemplateRecord>, String> {
+    audit_log_store::list_audit_log_templates(&project_path)
+}
+
+#[tauri::command]
+fn save_audit_log_template(
+    project_path: String,
+    input: audit_log_store::AuditLogTemplateInput,
+) -> Result<audit_log_store::AuditLogTemplateRecord, String> {
+    audit_log_store::save_audit_log_template(&project_path, &input)
+}
+
+#[tauri::command]
+fn render_audit_log_template(
+    project_path: String,
+    template_id: String,
+    log_date: String,
+) -> Result<String, String> {
+    audit_log_store::render_audit_log_template(&project_path, &template_id, &log_date)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -311,7 +335,10 @@ pub fn run() {
             get_audit_log,
             list_audit_logs,
             list_log_links,
-            list_log_backlinks
+            list_log_backlinks,
+            list_audit_log_templates,
+            save_audit_log_template,
+            render_audit_log_template
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
