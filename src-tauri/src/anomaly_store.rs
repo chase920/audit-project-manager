@@ -860,4 +860,38 @@ mod tests {
         fs::remove_dir_all(path).unwrap();
     }
 
+    #[test]
+    fn dashboard_stats_count_open_closed_paused_and_categories() {
+        let path = project();
+        let first = create_anomaly(path.to_str().unwrap(), &input("YC-040")).unwrap();
+        let mut second_input = input("YC-041");
+        second_input.category = "收入".into();
+        let second = create_anomaly(path.to_str().unwrap(), &second_input).unwrap();
+        let third = create_anomaly(path.to_str().unwrap(), &input("YC-042")).unwrap();
+        transition_anomaly_status(path.to_str().unwrap(), &first.id, &transition("暂缓")).unwrap();
+        for status in ["核实中", "待整改", "整改中", "待复核"] {
+            transition_anomaly_status(path.to_str().unwrap(), &second.id, &transition(status)).unwrap();
+        }
+        update_anomaly(path.to_str().unwrap(), &second.id, &update()).unwrap();
+        transition_anomaly_status(path.to_str().unwrap(), &second.id, &transition("已关闭")).unwrap();
+        let stats = get_anomaly_dashboard_stats(path.to_str().unwrap()).unwrap();
+        assert_eq!(stats.total, 3);
+        assert_eq!(stats.active, 1);
+        assert_eq!(stats.closed, 1);
+        assert_eq!(stats.paused, 1);
+        assert_eq!(stats.by_category.len(), 2);
+        assert_eq!(stats.by_status.iter().map(|item| item.count).sum::<u32>(), 3);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn dashboard_stats_return_zero_counts_for_empty_project() {
+        let path = project();
+        let stats = get_anomaly_dashboard_stats(path.to_str().unwrap()).unwrap();
+        assert_eq!(stats.total, 0);
+        assert_eq!(stats.active, 0);
+        assert!(stats.by_status.is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
