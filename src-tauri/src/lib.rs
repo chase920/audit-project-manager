@@ -246,12 +246,7 @@ fn restore_sql_script_version(
     version_id: String,
     change_note: String,
 ) -> Result<sql_store::SqlScriptVersionRecord, String> {
-    sql_store::restore_sql_script_version(
-        &project_path,
-        &script_id,
-        &version_id,
-        &change_note,
-    )
+    sql_store::restore_sql_script_version(&project_path, &script_id, &version_id, &change_note)
 }
 
 #[tauri::command]
