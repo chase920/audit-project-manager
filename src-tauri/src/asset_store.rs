@@ -440,9 +440,10 @@ pub fn restore_asset_version(
         .filter(|value| !value.is_empty())
         .ok_or("原始资料文件扩展名无效，无法恢复。")?;
     let temp_id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
-    let temporary = root
-        .join(".audit")
-        .join(format!(".restore-{}-{temp_id}.{extension}", std::process::id()));
+    let temporary = root.join(".audit").join(format!(
+        ".restore-{}-{temp_id}.{extension}",
+        std::process::id()
+    ));
     fs::copy(&source, &temporary).map_err(|e| format!("准备历史版本恢复文件失败：{e}"))?;
     let result = create_asset_version(
         project_path,
