@@ -98,6 +98,102 @@ pub struct SqlScriptVersionRecord {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct SqlValidationResult {
+    pub valid: bool,
+    pub checked_bytes: usize,
+    pub issues: Vec<String>,
+}
+
+/// Performs offline lexical checks only. It never parses against or connects to a database.
+pub fn validate_sql_text(content: &str) -> Result<SqlValidationResult, String> {
+    if content.len() > MAX_SCRIPT_BYTES {
+        return Err("SQL 内容超过 1 MiB 静态检查上限。".into());
+    }
+    let chars: Vec<char> = content.chars().collect();
+    let mut issues = Vec::new();
+    let mut quote: Option<char> = None;
+    let mut line_comment = false;
+    let mut block_comment = false;
+    let mut depth = 0_i32;
+    let mut index = 0_usize;
+
+    while index < chars.len() {
+        let current = chars[index];
+        let next = chars.get(index + 1).copied();
+        if line_comment {
+            if current == '\\n' {
+                line_comment = false;
+            }
+            index += 1;
+            continue;
+        }
+        if block_comment {
+            if current == '*' && next == Some('/') {
+                block_comment = false;
+                index += 2;
+            } else {
+                index += 1;
+            }
+            continue;
+        }
+        if let Some(delimiter) = quote {
+            if current == delimiter {
+                if next == Some(delimiter) {
+                    index += 2;
+                    continue;
+                }
+                quote = None;
+            } else if current == '\\\\' && next.is_some() {
+                index += 2;
+                continue;
+            }
+            index += 1;
+            continue;
+        }
+        if current == '-' && next == Some('-') {
+            line_comment = true;
+            index += 2;
+            continue;
+        }
+        if current == '/' && next == Some('*') {
+            block_comment = true;
+            index += 2;
+            continue;
+        }
+        if matches!(current, '\'' | '"' | '`') {
+            quote = Some(current);
+        } else if current == '[' {
+            quote = Some(']');
+        } else if current == '(' {
+            depth += 1;
+        } else if current == ')' {
+            depth -= 1;
+            if depth < 0 {
+                issues.push("发现没有匹配左括号的右括号。".into());
+                depth = 0;
+            }
+        }
+        index += 1;
+    }
+
+    if let Some(delimiter) = quote {
+        issues.push(format!("字符串或标识符引号未闭合（{delimiter}）。"));
+    }
+    if block_comment {
+        issues.push("块注释未闭合。".into());
+    }
+    if depth > 0 {
+        issues.push(format!("存在 {depth} 个未闭合的左括号。"));
+    }
+    Ok(SqlValidationResult {
+        valid: issues.is_empty(),
+        checked_bytes: content.len(),
+        issues,
+    })
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct SqlRunRecord {
     pub id: String,
     pub script_id: String,
@@ -565,6 +661,37 @@ mod tests {
             root.to_str().unwrap(), &script.id, &version.id, "today", "", "", "execute", "", ""
         ).is_err());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn offline_validator_accepts_balanced_sql_and_comments() {
+        let result = validate_sql_text(
+            "SELECT ('a''b', [column]) FROM ledger; -- note\\n/* closed */"
+        ).unwrap();
+        assert!(result.valid);
+        assert_eq!(result.checked_bytes, "SELECT ('a''b', [column]) FROM ledger; -- note\\n/* closed */".len());
+    }
+
+    #[test]
+    fn offline_validator_reports_unclosed_string_and_block_comment() {
+        let result = validate_sql_text("SELECT 'unfinished /* unfinished").unwrap();
+        assert!(!result.valid);
+        assert!(result.issues.iter().any(|issue| issue.contains("引号未闭合")));
+        assert!(result.issues.iter().any(|issue| issue.contains("块注释未闭合")));
+    }
+
+    #[test]
+    fn offline_validator_reports_unbalanced_parentheses() {
+        let result = validate_sql_text("SELECT (amount FROM ledger))").unwrap();
+        assert!(!result.valid);
+        assert!(result.issues.iter().any(|issue| issue.contains("左括号")));
+        assert!(result.issues.iter().any(|issue| issue.contains("右括号")));
+    }
+
+    #[test]
+    fn offline_validator_ignores_parentheses_inside_strings_and_comments() {
+        let result = validate_sql_text("SELECT '(' -- )\\n/* ( */").unwrap();
+        assert!(result.valid);
     }
 
     #[test]
