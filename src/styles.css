@@ -66,3 +66,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.62}input:fo
 .asset-version-create{display:flex;gap:8px;margin-top:12px}
 .asset-version-create input{flex:1;min-width:0}
 @media(max-width:700px){.asset-version-create{flex-direction:column}.asset-version-row{align-items:flex-start}}
+
+
+.asset-import-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(max-width:520px){.asset-import-actions{width:100%}.asset-import-actions button{flex:1}}
