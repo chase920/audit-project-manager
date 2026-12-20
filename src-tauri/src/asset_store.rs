@@ -426,6 +426,132 @@ pub fn restore_asset_version(
     )
 }
 
+
+const MAX_DIRECTORY_FILES: usize = 5000;
+const MAX_DIRECTORY_DEPTH: usize = 32;
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetBatchItem {
+    pub source_path: String,
+    pub result: Option<AssetImportResult>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetBatchResult {
+    pub total: usize,
+    pub imported: usize,
+    pub duplicates: usize,
+    pub failed: usize,
+    pub items: Vec<AssetBatchItem>,
+}
+
+fn collect_directory_files(
+    directory: &Path,
+    depth: usize,
+    files: &mut Vec<Result<PathBuf, String>>,
+) -> Result<(), String> {
+    if depth > MAX_DIRECTORY_DEPTH {
+        return Err(format!("目录层级超过 {MAX_DIRECTORY_DEPTH} 层，已停止递归。"));
+    }
+    let mut entries = fs::read_dir(directory)
+        .map_err(|e| format!("读取目录失败 {}：{e}", directory.display()))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("枚举目录失败：{e}"))?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        if files.len() >= MAX_DIRECTORY_FILES {
+            return Err(format!("目录文件数量超过 {MAX_DIRECTORY_FILES} 个上限。"));
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path)
+            .map_err(|e| format!("读取文件属性失败 {}：{e}", path.display()))?;
+        if metadata.file_type().is_symlink() {
+            files.push(Err(format!("拒绝符号链接：{}", path.display())));
+        } else if metadata.is_dir() {
+            if entry.file_name() != ".audit" {
+                collect_directory_files(&path, depth + 1, files)?;
+            }
+        } else if metadata.is_file() {
+            files.push(Ok(path));
+        }
+    }
+    Ok(())
+}
+
+pub fn import_assets_from_directory(
+    project_path: &str,
+    source_directory: &str,
+    requested_category: &str,
+) -> Result<AssetBatchResult, String> {
+    let root = project_root(project_path)?;
+    let source = Path::new(source_directory);
+    let metadata = fs::symlink_metadata(source)
+        .map_err(|e| format!("无法读取待导入目录：{e}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("批量导入来源必须是普通目录，不能是符号链接。".into());
+    }
+    let source = source
+        .canonicalize()
+        .map_err(|e| format!("无法解析待导入目录：{e}"))?;
+    if source.starts_with(root.join(".audit")) {
+        return Err("不能将项目内部的 .audit 管理目录作为导入来源。".into());
+    }
+    let _ = category(requested_category)?;
+    let mut files = Vec::new();
+    collect_directory_files(&source, 0, &mut files)?;
+    let mut items = Vec::with_capacity(files.len());
+    let mut imported = 0;
+    let mut duplicates = 0;
+    let mut failed = 0;
+    for entry in files {
+        match entry {
+            Err(error) => {
+                failed += 1;
+                items.push(AssetBatchItem {
+                    source_path: String::new(),
+                    result: None,
+                    error: Some(error),
+                });
+            }
+            Ok(path) => {
+                let source_path = path.to_string_lossy().to_string();
+                match import_asset(project_path, &source_path, requested_category) {
+                    Ok(result) => {
+                        if result.status == "imported" {
+                            imported += 1;
+                        } else {
+                            duplicates += 1;
+                        }
+                        items.push(AssetBatchItem {
+                            source_path,
+                            result: Some(result),
+                            error: None,
+                        });
+                    }
+                    Err(error) => {
+                        failed += 1;
+                        items.push(AssetBatchItem {
+                            source_path,
+                            result: None,
+                            error: Some(error),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Ok(AssetBatchResult {
+        total: items.len(),
+        imported,
+        duplicates,
+        failed,
+        items,
+    })
+}
+
 pub fn import_asset(
     project_path: &str,
     source_path: &str,
