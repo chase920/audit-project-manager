@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, UserRound, SlidersHorizontal } from "lucide-react";
 import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "./lib/persistence.js";
@@ -18,7 +19,8 @@ type AssetMetadataRecord = { category: string; tags: string[]; source: string; s
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
 type AssetVersionComparison = { assetId: string; fromVersionNo: number; toVersionNo: number; sameContent: boolean; fromSha256: string; toSha256: string; fromSizeBytes: number; toSizeBytes: number; addedLines: number; removedLines: number; textComparable: boolean; diffPreview: string[]; previewTruncated: boolean };
 type AssetDuplicateReference = { id: string; assetId: string; sourceName: string; sourcePath: string; sha256: string; createdAt: string };
-type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
+type AssetImportProgress = { batchId: string; total: number; processed: number; imported: number; duplicates: number; referenced: number; failed: number; cancelled: boolean };
+type AssetBatchResult = { total: number; processed: number; imported: number; duplicates: number; referenced: number; failed: number; cancelled: boolean; items: { sourcePath: string; error: string | null }[] };
 type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
 type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
 type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
@@ -39,6 +41,9 @@ export default function App() {
   const [duplicatePolicy, setDuplicatePolicy] = useState<"skip" | "reference">("skip");
   const [importingAssets, setImportingAssets] = useState(false);
   const [assetImportSummary, setAssetImportSummary] = useState("");
+  const [assetImportBatchId, setAssetImportBatchId] = useState("");
+  const [assetImportProgress, setAssetImportProgress] = useState<AssetImportProgress | null>(null);
+  const [cancellingAssetImport, setCancellingAssetImport] = useState(false);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
   const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
   const [bulkAssetCategory, setBulkAssetCategory] = useState("未分类");
@@ -436,23 +441,51 @@ export default function App() {
         title: "选择需要批量导入的审计资料目录",
       });
       if (!selected || Array.isArray(selected)) return;
+      const batchId = crypto.randomUUID().replace(/-/g, "");
+      setAssetImportBatchId(batchId);
+      setAssetImportProgress(null);
+      setCancellingAssetImport(false);
       setImportingAssets(true);
-      const report = await invoke<AssetBatchResult>("import_assets_from_directory", {
-        projectPath: active.folderPath,
-        sourceDirectory: selected,
-        category: assetCategory,
-        duplicatePolicy,
+      const unlisten = await listen<AssetImportProgress>("asset-import-progress", event => {
+        if (event.payload.batchId === batchId) setAssetImportProgress(event.payload);
       });
-      const failures = report.items.filter(item => item.error).slice(0, 3);
-      setAssetImportSummary(
-        `目录导入完成：扫描 ${report.total} 个文件，新增 ${report.imported} 份，重复 ${report.duplicates} 份，建立引用 ${report.referenced} 条，失败 ${report.failed} 份。` +
-        (failures.length ? " 失败示例：" + failures.map(item => (item.sourcePath || "目录项") + "：" + item.error).join("；") : ""),
-      );
-      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+      try {
+        const report = await invoke<AssetBatchResult>("import_assets_from_directory", {
+          batchId,
+          projectPath: active.folderPath,
+          sourceDirectory: selected,
+          category: assetCategory,
+          duplicatePolicy,
+        });
+        const failures = report.items.filter(item => item.error).slice(0, 3);
+        setAssetImportSummary(
+          `目录导入${report.cancelled ? "已取消" : "完成"}：发现 ${report.total} 个文件，已处理 ${report.processed} 个，新增 ${report.imported} 份，重复 ${report.duplicates} 份，建立引用 ${report.referenced} 条，失败 ${report.failed} 份。` +
+          (failures.length ? " 失败示例：" + failures.map(item => (item.sourcePath || "目录项") + "：" + item.error).join("；") : ""),
+        );
+        setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+      } finally {
+        unlisten();
+        setAssetImportBatchId("");
+        setCancellingAssetImport(false);
+        setImportingAssets(false);
+      }
     } catch (error) {
       setNotice("目录批量导入失败：" + String(error));
-    } finally {
       setImportingAssets(false);
+      setAssetImportBatchId("");
+      setCancellingAssetImport(false);
+    }
+  }
+
+  async function cancelAssetDirectoryImport() {
+    if (!assetImportBatchId || cancellingAssetImport) return;
+    setCancellingAssetImport(true);
+    try {
+      const accepted = await invoke<boolean>("cancel_asset_directory_import", { batchId: assetImportBatchId });
+      setNotice(accepted ? "已发送目录导入取消请求，正在安全结束当前文件。" : "导入任务已结束或不存在。");
+    } catch (error) {
+      setNotice("取消目录导入失败：" + String(error));
+      setCancellingAssetImport(false);
     }
   }
 
@@ -647,7 +680,13 @@ export default function App() {
               <button type="button" className="outline-button" onClick={() => void importAssets()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "选择文件导入"}</button>
               <button type="button" className="outline-button" onClick={() => void importAssetDirectory()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "批量导入目录"}</button>
             </div>
-            {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
+            {assetImportBatchId && assetImportProgress && <div className="asset-import-progress">
+              <div><b>目录导入进度</b><span>{assetImportProgress.processed} / {assetImportProgress.total}</span></div>
+              <progress max={Math.max(assetImportProgress.total, 1)} value={assetImportProgress.processed} />
+              <small>新增 {assetImportProgress.imported} · 重复 {assetImportProgress.duplicates} · 引用 {assetImportProgress.referenced} · 失败 {assetImportProgress.failed}</small>
+              <button type="button" className="outline-button" onClick={() => void cancelAssetDirectoryImport()} disabled={cancellingAssetImport}>{cancellingAssetImport ? "正在取消…" : "取消目录导入"}</button>
+            </div>}
+                        {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
           </section>
           <section className="workspace-settings asset-catalog">
             <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
