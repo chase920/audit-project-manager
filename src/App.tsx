@@ -39,6 +39,10 @@ export default function App() {
   const [importingAssets, setImportingAssets] = useState(false);
   const [assetImportSummary, setAssetImportSummary] = useState("");
   const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
+  const [bulkAssetCategory, setBulkAssetCategory] = useState("未分类");
+  const [bulkAssetTags, setBulkAssetTags] = useState("");
+  const [bulkAssetBusy, setBulkAssetBusy] = useState(false);
   const [loadingAssets, setLoadingAssets] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState("");
   const [assetVersions, setAssetVersions] = useState<AssetVersionRecord[]>([]);
@@ -223,6 +227,46 @@ export default function App() {
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
+  function toggleAssetSelection(assetId: string, checked: boolean) {
+    setSelectedAssetIds(current => checked
+      ? (current.includes(assetId) ? current : [...current, assetId])
+      : current.filter(id => id !== assetId));
+  }
+
+  async function applyBulkAssetMetadata() {
+    if (!active?.folderPath || selectedAssetIds.length === 0 || bulkAssetBusy) return;
+    setBulkAssetBusy(true);
+    try {
+      const updated = await invoke<number>("bulk_update_asset_metadata", {
+        projectPath: active.folderPath,
+        assetIds: selectedAssetIds,
+        category: bulkAssetCategory,
+        tags: bulkAssetTags.split(/[，,]/).map(tag => tag.trim()).filter(Boolean),
+      });
+      const catalog = await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath });
+      setAssets(catalog);
+      setSelectedAssetIds([]);
+      setNotice("已批量更新 " + updated + " 份资料的分类和标签；其他元数据保持不变。");
+    } catch (error) { setNotice("批量更新资料元数据失败：" + String(error)); }
+    finally { setBulkAssetBusy(false); }
+  }
+
+  async function exportAssetCatalog() {
+    if (!active?.folderPath) return;
+    try {
+      const manifest = await invoke<string>("export_asset_manifest", { projectPath: active.folderPath });
+      const url = URL.createObjectURL(new Blob([manifest], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "audit-assets-manifest.json";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setNotice("资料清单、元数据、版本、重复引用及 SHA-256 manifest 已导出。");
+    } catch (error) { setNotice("导出资料清单失败：" + String(error)); }
+  }
+
   async function importAssets() {
     if (!active?.folderPath) {
       setNotice("当前项目尚未关联有效文件夹，无法导入资料。");
@@ -592,8 +636,16 @@ export default function App() {
           </section>
           <section className="workspace-settings asset-catalog">
             <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
+            <div className="asset-bulk-toolbar">
+              <span>已选 {selectedAssetIds.length} 份</span>
+              <select value={bulkAssetCategory} onChange={event => setBulkAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select>
+              <input value={bulkAssetTags} onChange={event => setBulkAssetTags(event.target.value)} placeholder="批量标签，逗号分隔" />
+              <button type="button" className="outline-button" onClick={() => void applyBulkAssetMetadata()} disabled={bulkAssetBusy || selectedAssetIds.length === 0}>{bulkAssetBusy ? "正在更新…" : "批量应用分类和标签"}</button>
+              <button type="button" className="outline-button" onClick={() => void exportAssetCatalog()} disabled={assets.length === 0}>导出资料清单 JSON</button>
+            </div>
             {assets.length === 0 ? <p className="asset-empty">{loadingAssets ? "正在加载资料…" : "尚无导入资料。导入后将在此显示原件信息和版本数量。"}</p> :
               <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}>
+                <input type="checkbox" aria-label={"选择资料 " + asset.originalName} checked={selectedAssetIds.includes(asset.id)} onChange={event => toggleAssetSelection(asset.id, event.target.checked)} />
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
                 <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用</span>
                 <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
