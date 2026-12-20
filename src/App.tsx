@@ -48,6 +48,7 @@ export default function App() {
   const [sqlScripts, setSqlScripts] = useState<SqlScriptRecord[]>([]);
   const [selectedSqlScriptId, setSelectedSqlScriptId] = useState("");
   const [sqlVersions, setSqlVersions] = useState<SqlScriptVersionRecord[]>([]);
+  const [selectedSqlVersionId, setSelectedSqlVersionId] = useState("");
   const [sqlRuns, setSqlRuns] = useState<SqlRunRecord[]>([]);
   const [sqlTitle, setSqlTitle] = useState("");
   const [sqlCategory, setSqlCategory] = useState("未分类");
@@ -158,7 +159,10 @@ export default function App() {
       if (cancelled) return;
       setSqlVersions(versions);
       setSqlRuns(runs);
-      if (versions[0]) setSqlContent(versions[0].content);
+      if (versions[0]) {
+        setSelectedSqlVersionId(versions[0].id);
+        setSqlContent(versions[0].content);
+      }
     }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
     return () => { cancelled = true; };
   }, [active?.folderPath, selectedSqlScriptId]);
@@ -320,13 +324,13 @@ export default function App() {
   }
 
   async function saveManualSqlRun() {
-    if (!active?.folderPath || !selectedSqlScriptId || !sqlVersions[0] || sqlBusy) return;
+    if (!active?.folderPath || !selectedSqlScriptId || !selectedSqlVersionId || sqlBusy) return;
     setSqlBusy(true);
     try {
       const record = await invoke<SqlRunRecord>("record_manual_sql_run", {
         projectPath: active.folderPath,
         scriptId: selectedSqlScriptId,
-        scriptVersionId: sqlVersions[0].id,
+        scriptVersionId: selectedSqlVersionId,
         runAt: sqlRunAt,
         executor: sqlExecutor,
         environment: sqlEnvironment,
@@ -591,7 +595,7 @@ export default function App() {
             </div>
             <label>选择脚本<select value={selectedSqlScriptId} onChange={event => setSelectedSqlScriptId(event.target.value)}><option value="">请选择</option>{sqlScripts.map(script => <option key={script.id} value={script.id}>{script.title} · {script.dialect} · v{script.currentVersionNo}</option>)}</select></label>
             {selectedSqlScriptId && <div className="sql-history">
-              <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => setSqlContent(version.content)}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+              <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
               <div className="sql-run-form"><b>人工运行结果登记（不执行 SQL）</b>
                 <div className="sql-editor-grid">
                   <label>运行时间<input value={sqlRunAt} onChange={event => setSqlRunAt(event.target.value)} /></label>
@@ -601,7 +605,7 @@ export default function App() {
                 </div>
                 <input value={sqlRunSummary} onChange={event => setSqlRunSummary(event.target.value)} placeholder="结果摘要" maxLength={2000} />
                 <textarea value={sqlRunNote} onChange={event => setSqlRunNote(event.target.value)} placeholder="运行备注" rows={2} maxLength={4000} />
-                <button type="button" className="outline-button" onClick={() => void saveManualSqlRun()} disabled={sqlBusy || !sqlVersions[0] || !sqlRunAt.trim()}>保存人工运行记录（绑定当前版本）</button>
+                <button type="button" className="outline-button" onClick={() => void saveManualSqlRun()} disabled={sqlBusy || !selectedSqlVersionId || !sqlRunAt.trim()}>保存人工运行记录（绑定所选版本）</button>
                 <div className="sql-run-list">{sqlRuns.map(run => <article key={run.id}><b>{run.runAt} · {run.outcome}</b><small>版本 {sqlVersions.find(version => version.id === run.scriptVersionId)?.versionNo ?? run.scriptVersionId} · {run.executor || "未填写执行人"} · {run.environment || "未填写环境"}</small><p>{run.summary || "无结果摘要"}</p></article>)}</div>
               </div>
             </div>}
