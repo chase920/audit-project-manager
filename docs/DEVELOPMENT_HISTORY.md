@@ -650,3 +650,13 @@
 - 使用 SQLite Immediate 事务，保留未知 JSON 字段；损坏/非对象元数据拒绝覆盖；字段长度和标签数量均校验。
 - 前端资料清单新增元数据维护面板；Rust 测试覆盖往返、未知字段保留、非法分类、标签上限和缺失资料。
 - 状态：CODE-DONE / CI-PENDING（本集成分支待完整门禁）。
+
+### 第四轮开发记录 — 日志知识库基础闭环
+- 分支：`round4/log-knowledge-base`；基线：`integration/round2-round3-core`。
+- 新增 `audit_log_store.rs`：日志 CRUD、分类/标签校验、256 KiB 正文上限、项目根目录与数据库符号链接防护、SQLite Immediate 事务。
+- schema v4 为 audit_logs 增加 category/tags_json，并建立分类/日期索引。
+- 新增 Markdown 内部链接语法：`[[asset:id|label]]`、`[[sql:id]]`、`[[log:id]]`；严格校验 ID、目标类型和目标存在性，拒绝自引用。
+- 保存时通过 evidence_links 原子替换出链，支持反向引用查询；失败时保留原日志和旧关系。
+- 新增 Tauri IPC 和 React 日志编辑器、搜索列表、分类标签、关联摘要及安全纯文本预览。
+- 新增 30+ 个日志存储、字段边界、链接解析、目标校验、更新回滚和反向引用测试场景。
+- 当前状态：CODE-DONE / CI-PENDING；尚未包括日志模板、附件、导出、全文索引和 Windows 实机验收。
