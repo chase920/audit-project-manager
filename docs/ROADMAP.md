@@ -28,9 +28,11 @@
 
 ## Milestone 3 — Knowledge and SQL workflow
 - [ ] Markdown editor, daily logs, wikilinks and backlinks
-- [ ] SQL script storage, organization, comments, dialect, highlighting and offline static validation
-- [ ] Immutable SQL versions and text diff
-- [ ] Manual SQL run records linked to exact script versions
+- [x] SQL script storage, organization, dialect and project-scoped list
+- [x] Immutable SQL version snapshots with SHA-256 and current-version pointer
+- [x] Manual SQL run records linked to exact script versions
+- [ ] Comments, highlighting and offline static validation
+- [ ] Version text diff and restore-as-new-version
 - [ ] Import original result attachments byte-for-byte
 - [ ] Run history search, filters and summaries
 - [ ] One-click local ZIP export with CSV, JSON manifest and original attachments
@@ -114,3 +116,10 @@
 - 单文件与目录导入可选择跳过重复文件或建立引用；建立引用前再次核验 SHA-256。
 - 资料列表和详情展示引用数量与来源路径。
 - 迁移、幂等和哈希一致性测试已加入，等待 CI。
+
+
+### 第三轮当前交付状态（2026-12-20）
+- 已开发（待 CI 验收）：SQL 脚本本地存储、方言/分类、SHA-256 不可变版本快照、版本列表、当前版本指针、人工运行结果登记、运行记录与精确脚本版本绑定、项目隔离 IPC 和工作台 UI。
+- 产品边界：SQL 工作台仅存储脚本文本和人工录入的运行结果；未实现数据库连接、SQL 执行器、凭据保存或自动化浏览器功能。
+- 尚未完成：注释/高亮、离线静态语法检查、版本差异、运行结果附件、筛选统计和一键归档导出。
+- 本轮质量门槛：TypeScript/Vite、Rust fmt/Clippy/check/test 全部通过；新增版本历史、跨脚本版本绑定、无效结果类型和项目路径安全测试。
