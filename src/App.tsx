@@ -15,6 +15,7 @@ type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod
 type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
 type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number; duplicateReferenceCount: number };
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
+type AssetDuplicateReference = { id: string; assetId: string; sourceName: string; sourcePath: string; sha256: string; createdAt: string };
 type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
@@ -36,6 +37,7 @@ export default function App() {
   const [loadingAssets, setLoadingAssets] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState("");
   const [assetVersions, setAssetVersions] = useState<AssetVersionRecord[]>([]);
+  const [assetReferences, setAssetReferences] = useState<AssetDuplicateReference[]>([]);
   const [loadingAssetVersions, setLoadingAssetVersions] = useState(false);
   const [addingAssetVersion, setAddingAssetVersion] = useState(false);
   const [assetVersionNote, setAssetVersionNote] = useState("");
@@ -128,6 +130,7 @@ export default function App() {
   useEffect(() => {
     setSelectedAssetId("");
     setAssetVersions([]);
+    setAssetReferences([]);
     if (!active?.folderPath) { setAssets([]); return; }
     let cancelled = false;
     setLoadingAssets(true);
@@ -241,14 +244,22 @@ export default function App() {
     setSelectedAssetId(asset.id);
     setLoadingAssetVersions(true);
     try {
-      const versions = await invoke<AssetVersionRecord[]>("list_asset_versions", {
-        projectPath: active.folderPath,
-        assetId: asset.id,
-      });
+      const [versions, references] = await Promise.all([
+        invoke<AssetVersionRecord[]>("list_asset_versions", {
+          projectPath: active.folderPath,
+          assetId: asset.id,
+        }),
+        invoke<AssetDuplicateReference[]>("list_duplicate_references", {
+          projectPath: active.folderPath,
+          assetId: asset.id,
+        }),
+      ]);
       setAssetVersions(versions);
+      setAssetReferences(references);
     } catch (error) {
       setNotice("读取资料版本失败：" + String(error));
       setAssetVersions([]);
+      setAssetReferences([]);
     } finally {
       setLoadingAssetVersions(false);
     }
@@ -418,12 +429,16 @@ export default function App() {
                 <button type="button" className="outline-button asset-version-open" onClick={() => void openAssetVersions(asset)}>版本管理</button>
               </article>)}</div>}
             {selectedAssetId && <div className="asset-version-panel">
-              <div className="section-heading"><h4>版本历史：{assets.find(item => item.id === selectedAssetId)?.originalName || ""}</h4><button type="button" className="outline-button" onClick={() => { setSelectedAssetId(""); setAssetVersions([]); }}>收起</button></div>
+              <div className="section-heading"><h4>版本历史：{assets.find(item => item.id === selectedAssetId)?.originalName || ""}</h4><button type="button" className="outline-button" onClick={() => { setSelectedAssetId(""); setAssetVersions([]); setAssetReferences([]); }}>收起</button></div>
               {loadingAssetVersions ? <p className="asset-empty">正在读取版本历史…</p> : assetVersions.length === 0 ? <p className="asset-empty">尚无版本记录。</p> :
                 <div className="asset-version-list">{assetVersions.map(version => <article className="asset-version-row" key={version.id}>
                   <div><b>版本 {version.versionNo}</b><small>{version.note || "无备注"} · {(version.sizeBytes / 1024).toFixed(1)} KB</small><small title={version.sha256}>SHA-256 {version.sha256.slice(0, 16)}…</small></div>
                   {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
                 </article>)}</div>}
+              {assetReferences.length > 0 && <div className="asset-reference-list">
+                <b>重复来源引用（不重复存储文件）</b>
+                {assetReferences.map(reference => <div key={reference.id}><span>{reference.sourceName}</span><small title={reference.sourcePath}>{reference.sourcePath}</small></div>)}
+              </div>}
               <div className="asset-version-create"><input value={assetVersionNote} onChange={event => setAssetVersionNote(event.target.value)} placeholder="版本说明（例如：补充银行流水）" maxLength={200} /><button type="button" className="outline-button" onClick={() => void addAssetVersion()} disabled={addingAssetVersion}>{addingAssetVersion ? "正在保存…" : "选择文件并新增版本"}</button></div>
             </div>}
           </section>
