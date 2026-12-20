@@ -14,6 +14,7 @@ type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
 type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
 type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number };
+type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -31,6 +32,11 @@ export default function App() {
   const [assetImportSummary, setAssetImportSummary] = useState("");
   const [assets, setAssets] = useState<AssetRecord[]>([]);
   const [loadingAssets, setLoadingAssets] = useState(false);
+  const [selectedAssetId, setSelectedAssetId] = useState("");
+  const [assetVersions, setAssetVersions] = useState<AssetVersionRecord[]>([]);
+  const [loadingAssetVersions, setLoadingAssetVersions] = useState(false);
+  const [addingAssetVersion, setAddingAssetVersion] = useState(false);
+  const [assetVersionNote, setAssetVersionNote] = useState("");
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -185,6 +191,70 @@ export default function App() {
     }
   }
 
+  async function openAssetVersions(asset: AssetRecord) {
+    if (!active?.folderPath) return;
+    setSelectedAssetId(asset.id);
+    setLoadingAssetVersions(true);
+    try {
+      const versions = await invoke<AssetVersionRecord[]>("list_asset_versions", {
+        projectPath: active.folderPath,
+        assetId: asset.id,
+      });
+      setAssetVersions(versions);
+    } catch (error) {
+      setNotice("读取资料版本失败：" + String(error));
+      setAssetVersions([]);
+    } finally {
+      setLoadingAssetVersions(false);
+    }
+  }
+
+  async function addAssetVersion() {
+    const asset = assets.find(item => item.id === selectedAssetId);
+    if (!asset || !active?.folderPath || addingAssetVersion) return;
+    try {
+      const selected = await open({
+        multiple: false,
+        directory: false,
+        title: "选择该资料的新版本文件",
+      });
+      if (!selected || Array.isArray(selected)) return;
+      setAddingAssetVersion(true);
+      await invoke<AssetVersionRecord>("add_asset_version", {
+        projectPath: active.folderPath,
+        assetId: asset.id,
+        sourcePath: selected,
+        note: assetVersionNote,
+      });
+      setAssetVersionNote("");
+      await openAssetVersions(asset);
+      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+      setAssetImportSummary("资料新版本已保存，历史版本保持不变。");
+    } catch (error) {
+      setNotice("新增资料版本失败：" + String(error));
+    } finally {
+      setAddingAssetVersion(false);
+    }
+  }
+
+  async function restoreAssetVersion(version: AssetVersionRecord) {
+    const asset = assets.find(item => item.id === selectedAssetId);
+    if (!asset || !active?.folderPath) return;
+    if (!window.confirm(`将版本 ${version.versionNo} 恢复为当前版本？系统会新增一个版本记录，不会覆盖历史版本。`)) return;
+    try {
+      await invoke<AssetVersionRecord>("restore_asset_version", {
+        projectPath: active.folderPath,
+        assetId: asset.id,
+        versionNo: version.versionNo,
+      });
+      await openAssetVersions(asset);
+      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+      setAssetImportSummary(`已从版本 ${version.versionNo} 创建新的恢复版本。`);
+    } catch (error) {
+      setNotice("恢复资料版本失败：" + String(error));
+    }
+  }
+
   async function toggleStageTask(project: Project, taskId: string, done: boolean) {
     const checklist = { ...(project.checklist || {}), [taskId]: !done };
     const updated = new Date().toLocaleDateString("zh-CN");
@@ -296,7 +366,17 @@ export default function App() {
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
                 <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本</span>
                 <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
+                <button type="button" className="outline-button asset-version-open" onClick={() => void openAssetVersions(asset)}>版本管理</button>
               </article>)}</div>}
+            {selectedAssetId && <div className="asset-version-panel">
+              <div className="section-heading"><h4>版本历史：{assets.find(item => item.id === selectedAssetId)?.originalName || ""}</h4><button type="button" className="outline-button" onClick={() => { setSelectedAssetId(""); setAssetVersions([]); }}>收起</button></div>
+              {loadingAssetVersions ? <p className="asset-empty">正在读取版本历史…</p> : assetVersions.length === 0 ? <p className="asset-empty">尚无版本记录。</p> :
+                <div className="asset-version-list">{assetVersions.map(version => <article className="asset-version-row" key={version.id}>
+                  <div><b>版本 {version.versionNo}</b><small>{version.note || "无备注"} · {(version.sizeBytes / 1024).toFixed(1)} KB</small><small title={version.sha256}>SHA-256 {version.sha256.slice(0, 16)}…</small></div>
+                  {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
+                </article>)}</div>}
+              <div className="asset-version-create"><input value={assetVersionNote} onChange={event => setAssetVersionNote(event.target.value)} placeholder="版本说明（例如：补充银行流水）" maxLength={200} /><button type="button" className="outline-button" onClick={() => void addAssetVersion()} disabled={addingAssetVersion}>{addingAssetVersion ? "正在保存…" : "选择文件并新增版本"}</button></div>
+            </div>}
           </section>
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
