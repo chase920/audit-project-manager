@@ -17,6 +17,9 @@ type AssetRecord = { id: string; originalName: string; relativePath: string; med
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
 type AssetDuplicateReference = { id: string; assetId: string; sourceName: string; sourcePath: string; sha256: string; createdAt: string };
 type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
+type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
+type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
+type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -41,6 +44,21 @@ export default function App() {
   const [loadingAssetVersions, setLoadingAssetVersions] = useState(false);
   const [addingAssetVersion, setAddingAssetVersion] = useState(false);
   const [assetVersionNote, setAssetVersionNote] = useState("");
+  const [sqlScripts, setSqlScripts] = useState<SqlScriptRecord[]>([]);
+  const [selectedSqlScriptId, setSelectedSqlScriptId] = useState("");
+  const [sqlVersions, setSqlVersions] = useState<SqlScriptVersionRecord[]>([]);
+  const [sqlRuns, setSqlRuns] = useState<SqlRunRecord[]>([]);
+  const [sqlTitle, setSqlTitle] = useState("");
+  const [sqlCategory, setSqlCategory] = useState("未分类");
+  const [sqlContent, setSqlContent] = useState("");
+  const [sqlChangeNote, setSqlChangeNote] = useState("");
+  const [sqlRunAt, setSqlRunAt] = useState(() => new Date().toISOString().slice(0, 16));
+  const [sqlExecutor, setSqlExecutor] = useState("");
+  const [sqlEnvironment, setSqlEnvironment] = useState("");
+  const [sqlOutcome, setSqlOutcome] = useState("manual-success");
+  const [sqlRunSummary, setSqlRunSummary] = useState("");
+  const [sqlRunNote, setSqlRunNote] = useState("");
+  const [sqlBusy, setSqlBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -103,6 +121,44 @@ export default function App() {
     invoke("set_active_project", { projectId: activeId })
       .catch(error => setNotice("保存当前项目选择失败：" + String(error)));
   }, [activeId, registryLoaded, registeredProjectIds]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) {
+      setSqlScripts([]);
+      setSelectedSqlScriptId("");
+      setSqlVersions([]);
+      setSqlRuns([]);
+      return;
+    }
+    invoke<SqlScriptRecord[]>("list_sql_scripts", { projectPath: active.folderPath })
+      .then(records => {
+        if (cancelled) return;
+        setSqlScripts(records);
+        setSelectedSqlScriptId(current => records.some(item => item.id === current) ? current : records[0]?.id || "");
+      })
+      .catch(error => { if (!cancelled) setNotice("读取 SQL 脚本库失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath || !selectedSqlScriptId) {
+      setSqlVersions([]);
+      setSqlRuns([]);
+      return;
+    }
+    Promise.all([
+      invoke<SqlScriptVersionRecord[]>("list_sql_script_versions", { projectPath: active.folderPath, scriptId: selectedSqlScriptId }),
+      invoke<SqlRunRecord[]>("list_manual_sql_runs", { projectPath: active.folderPath, scriptId: selectedSqlScriptId }),
+    ]).then(([versions, runs]) => {
+      if (cancelled) return;
+      setSqlVersions(versions);
+      setSqlRuns(runs);
+      if (versions[0]) setSqlContent(versions[0].content);
+    }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath, selectedSqlScriptId]);
 
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
@@ -208,6 +264,69 @@ export default function App() {
     } finally {
       setImportingAssets(false);
     }
+  }
+
+  async function createSqlScript() {
+    if (!active?.folderPath || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const record = await invoke<SqlScriptRecord>("create_sql_script", {
+        projectPath: active.folderPath,
+        title: sqlTitle,
+        dialect: active.dialect || "标准 SQL",
+        category: sqlCategory,
+        content: sqlContent,
+      });
+      setSqlScripts(items => [record, ...items]);
+      setSelectedSqlScriptId(record.id);
+      setSqlTitle("");
+      setSqlChangeNote("");
+      setNotice("SQL 脚本及首个不可变版本已保存。软件不会连接数据库或执行 SQL。");
+    } catch (error) { setNotice("创建 SQL 脚本失败：" + String(error)); }
+    finally { setSqlBusy(false); }
+  }
+
+  async function saveSqlVersion() {
+    if (!active?.folderPath || !selectedSqlScriptId || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const version = await invoke<SqlScriptVersionRecord>("create_sql_script_version", {
+        projectPath: active.folderPath,
+        scriptId: selectedSqlScriptId,
+        content: sqlContent,
+        changeNote: sqlChangeNote,
+      });
+      setSqlVersions(items => [version, ...items]);
+      setSqlScripts(items => items.map(item => item.id === selectedSqlScriptId
+        ? { ...item, currentVersionId: version.id, currentVersionNo: version.versionNo, updatedAt: version.createdAt }
+        : item));
+      setSqlChangeNote("");
+      setNotice("已保存新的 SQL 脚本版本，历史版本保持不变。");
+    } catch (error) { setNotice("保存 SQL 版本失败：" + String(error)); }
+    finally { setSqlBusy(false); }
+  }
+
+  async function saveManualSqlRun() {
+    if (!active?.folderPath || !selectedSqlScriptId || !sqlVersions[0] || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const record = await invoke<SqlRunRecord>("record_manual_sql_run", {
+        projectPath: active.folderPath,
+        scriptId: selectedSqlScriptId,
+        scriptVersionId: sqlVersions[0].id,
+        runAt: sqlRunAt,
+        executor: sqlExecutor,
+        environment: sqlEnvironment,
+        outcome: sqlOutcome,
+        summary: sqlRunSummary,
+        note: sqlRunNote,
+      });
+      setSqlRuns(items => [record, ...items]);
+      setSqlRunSummary("");
+      setSqlRunNote("");
+      setNotice("已登记人工运行结果，并绑定到版本 " + sqlVersions[0].versionNo + "。");
+    } catch (error) { setNotice("登记 SQL 运行结果失败：" + String(error)); }
+    finally { setSqlBusy(false); }
   }
 
   async function importAssetDirectory() {
@@ -440,6 +559,36 @@ export default function App() {
                 {assetReferences.map(reference => <div key={reference.id}><span>{reference.sourceName}</span><small title={reference.sourcePath}>{reference.sourcePath}</small></div>)}
               </div>}
               <div className="asset-version-create"><input value={assetVersionNote} onChange={event => setAssetVersionNote(event.target.value)} placeholder="版本说明（例如：补充银行流水）" maxLength={200} /><button type="button" className="outline-button" onClick={() => void addAssetVersion()} disabled={addingAssetVersion}>{addingAssetVersion ? "正在保存…" : "选择文件并新增版本"}</button></div>
+            </div>}
+          </section>
+          <section className="workspace-settings sql-workbench">
+            <div className="section-heading"><h3>SQL 脚本工作台</h3><span>{sqlScripts.length} 份脚本 · 仅存储与追溯</span></div>
+            <p>此工作台不建立数据库连接、不执行 SQL、不保存数据库凭据。运行结果由审计人员在外部环境完成后手工登记。</p>
+            <div className="sql-editor-grid">
+              <label>脚本名称<input value={sqlTitle} onChange={event => setSqlTitle(event.target.value)} placeholder="例如：收入完整性核查" maxLength={120} /></label>
+              <label>脚本分类<input value={sqlCategory} onChange={event => setSqlCategory(event.target.value)} placeholder="例如：收入、往来、资金" maxLength={40} /></label>
+            </div>
+            <textarea className="sql-content-editor" value={sqlContent} onChange={event => setSqlContent(event.target.value)} placeholder="在此粘贴或编写 SQL 脚本。保存只会存储文本，不会执行。" rows={8} />
+            <div className="asset-import-actions">
+              <button type="button" className="outline-button" onClick={() => void createSqlScript()} disabled={sqlBusy || !active.folderPath || !sqlTitle.trim() || !sqlContent.trim()}>保存为新脚本</button>
+              <button type="button" className="outline-button" onClick={() => void saveSqlVersion()} disabled={sqlBusy || !selectedSqlScriptId || !sqlContent.trim()}>保存新版本</button>
+              <input value={sqlChangeNote} onChange={event => setSqlChangeNote(event.target.value)} placeholder="版本说明" maxLength={500} />
+            </div>
+            <label>选择脚本<select value={selectedSqlScriptId} onChange={event => setSelectedSqlScriptId(event.target.value)}><option value="">请选择</option>{sqlScripts.map(script => <option key={script.id} value={script.id}>{script.title} · {script.dialect} · v{script.currentVersionNo}</option>)}</select></label>
+            {selectedSqlScriptId && <div className="sql-history">
+              <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => setSqlContent(version.content)}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+              <div className="sql-run-form"><b>人工运行结果登记（不执行 SQL）</b>
+                <div className="sql-editor-grid">
+                  <label>运行时间<input value={sqlRunAt} onChange={event => setSqlRunAt(event.target.value)} /></label>
+                  <label>执行人<input value={sqlExecutor} onChange={event => setSqlExecutor(event.target.value)} placeholder="审计人员" /></label>
+                  <label>外部环境<input value={sqlEnvironment} onChange={event => setSqlEnvironment(event.target.value)} placeholder="例如：只读审计环境" /></label>
+                  <label>结果类型<select value={sqlOutcome} onChange={event => setSqlOutcome(event.target.value)}><option value="manual-success">人工确认成功</option><option value="manual-failure">人工确认失败</option><option value="partial">部分成功</option><option value="unknown">结果未知</option></select></label>
+                </div>
+                <input value={sqlRunSummary} onChange={event => setSqlRunSummary(event.target.value)} placeholder="结果摘要" maxLength={2000} />
+                <textarea value={sqlRunNote} onChange={event => setSqlRunNote(event.target.value)} placeholder="运行备注" rows={2} maxLength={4000} />
+                <button type="button" className="outline-button" onClick={() => void saveManualSqlRun()} disabled={sqlBusy || !sqlVersions[0] || !sqlRunAt.trim()}>保存人工运行记录（绑定当前版本）</button>
+                <div className="sql-run-list">{sqlRuns.map(run => <article key={run.id}><b>{run.runAt} · {run.outcome}</b><small>版本 {sqlVersions.find(version => version.id === run.scriptVersionId)?.versionNo ?? run.scriptVersionId} · {run.executor || "未填写执行人"} · {run.environment || "未填写环境"}</small><p>{run.summary || "无结果摘要"}</p></article>)}</div>
+              </div>
             </div>}
           </section>
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
