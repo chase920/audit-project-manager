@@ -4,13 +4,53 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
+    collections::HashMap,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex, OnceLock,
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 
 const MAX_IMPORT_BYTES: u64 = 512 * 1024 * 1024;
 static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(1);
+static ACTIVE_IMPORTS: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
+
+fn active_imports() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
+    ACTIVE_IMPORTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn register_asset_import(batch_id: &str) -> Result<Arc<AtomicBool>, String> {
+    if batch_id.trim().is_empty() || batch_id.len() > 128
+        || !batch_id.chars().all(|value| value.is_ascii_alphanumeric() || matches!(value, '-' | '_'))
+    {
+        return Err("批量导入任务编号无效。".into());
+    }
+    let mut active = active_imports().lock().map_err(|_| "导入任务锁不可用。".to_string())?;
+    if active.contains_key(batch_id) {
+        return Err("相同编号的导入任务正在运行。".into());
+    }
+    let cancelled = Arc::new(AtomicBool::new(false));
+    active.insert(batch_id.to_string(), Arc::clone(&cancelled));
+    Ok(cancelled)
+}
+
+pub fn cancel_asset_import(batch_id: &str) -> Result<bool, String> {
+    let active = active_imports().lock().map_err(|_| "导入任务锁不可用。".to_string())?;
+    if let Some(cancelled) = active.get(batch_id) {
+        cancelled.store(true, Ordering::Relaxed);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+pub fn finish_asset_import(batch_id: &str) {
+    if let Ok(mut active) = active_imports().lock() {
+        active.remove(batch_id);
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -908,11 +948,26 @@ pub struct AssetBatchItem {
 #[serde(rename_all = "camelCase")]
 pub struct AssetBatchResult {
     pub total: usize,
+    pub processed: usize,
     pub imported: usize,
     pub duplicates: usize,
     pub referenced: usize,
     pub failed: usize,
+    pub cancelled: bool,
     pub items: Vec<AssetBatchItem>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetImportProgress {
+    pub batch_id: String,
+    pub total: usize,
+    pub processed: usize,
+    pub imported: usize,
+    pub duplicates: usize,
+    pub referenced: usize,
+    pub failed: usize,
+    pub cancelled: bool,
 }
 
 fn collect_directory_files(
@@ -956,6 +1011,27 @@ pub fn import_assets_from_directory(
     requested_category: &str,
     duplicate_policy: &str,
 ) -> Result<AssetBatchResult, String> {
+    let cancelled = AtomicBool::new(false);
+    import_assets_from_directory_with_progress(
+        project_path,
+        source_directory,
+        requested_category,
+        duplicate_policy,
+        "",
+        &cancelled,
+        |_| {},
+    )
+}
+
+pub fn import_assets_from_directory_with_progress(
+    project_path: &str,
+    source_directory: &str,
+    requested_category: &str,
+    duplicate_policy: &str,
+    batch_id: &str,
+    cancelled: &AtomicBool,
+    mut on_progress: impl FnMut(AssetImportProgress),
+) -> Result<AssetBatchResult, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_directory);
     let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取待导入目录：{e}"))?;
@@ -974,12 +1050,21 @@ pub fn import_assets_from_directory(
     }
     let mut files = Vec::new();
     collect_directory_files(&source, 0, &mut files)?;
-    let mut items = Vec::with_capacity(files.len());
+    let total = files.len();
+    let mut items = Vec::with_capacity(total);
+    let mut processed = 0;
     let mut imported = 0;
     let mut duplicates = 0;
     let mut referenced = 0;
     let mut failed = 0;
+    on_progress(AssetImportProgress {
+        batch_id: batch_id.to_string(), total, processed, imported, duplicates, referenced, failed,
+        cancelled: false,
+    });
     for entry in files {
+        if cancelled.load(Ordering::Relaxed) {
+            break;
+        }
         match entry {
             Err(error) => {
                 failed += 1;
@@ -1036,13 +1121,27 @@ pub fn import_assets_from_directory(
                 }
             }
         }
+        processed += 1;
+        on_progress(AssetImportProgress {
+            batch_id: batch_id.to_string(),
+            total,
+            processed,
+            imported,
+            duplicates,
+            referenced,
+            failed,
+            cancelled: cancelled.load(Ordering::Relaxed),
+        });
     }
+    let was_cancelled = cancelled.load(Ordering::Relaxed);
     Ok(AssetBatchResult {
-        total: items.len(),
+        total,
+        processed,
         imported,
         duplicates,
         referenced,
         failed,
+        cancelled: was_cancelled,
         items,
     })
 }
