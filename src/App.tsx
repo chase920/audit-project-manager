@@ -88,7 +88,7 @@ export default function App() {
   const [anomalyCategory, setAnomalyCategory] = useState("资金");
   const [anomalyDescription, setAnomalyDescription] = useState("");
   const [anomalyDate, setAnomalyDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [anomalyAssignee, setAnomalyAssignee] = useState(profile.name || "");
+  const [anomalyAssignee, setAnomalyAssignee] = useState("");
   const [anomalyResolution, setAnomalyResolution] = useState("");
   const [anomalyReviewNote, setAnomalyReviewNote] = useState("");
   const [anomalySearch, setAnomalySearch] = useState("");
