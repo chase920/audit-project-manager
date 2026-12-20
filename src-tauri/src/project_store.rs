@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 2;
+const CURRENT_SCHEMA_VERSION: i64 = 3;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -146,6 +146,20 @@ const MIGRATIONS: &[(i64, &str)] = &[
             status TEXT NOT NULL,
             manifest_json TEXT NOT NULL
         );",
+    ),
+    (
+        3,
+        "CREATE TABLE asset_duplicate_references (
+            id TEXT PRIMARY KEY NOT NULL,
+            asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+            source_name TEXT NOT NULL,
+            source_path TEXT NOT NULL,
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            created_at TEXT NOT NULL,
+            UNIQUE(asset_id, source_path)
+        );
+        CREATE INDEX idx_asset_duplicate_references_asset
+            ON asset_duplicate_references(asset_id, created_at);",
     ),
 ];
 
@@ -863,6 +877,73 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn upgrades_v2_database_with_duplicate_reference_table_and_preserves_assets() {
+        let directory = temp();
+        fs::create_dir(directory.join(".audit")).unwrap();
+        let database_path = directory.join(".audit").join("project.db");
+        let connection = Connection::open(&database_path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE project (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    audit_period TEXT,
+                    dialect TEXT NOT NULL,
+                    tags_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO project VALUES
+                    ('legacy-2', '现有项目', NULL, 'MySQL', '[]', 'created', 'updated');
+                CREATE TABLE assets (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    relative_path TEXT NOT NULL UNIQUE,
+                    original_name TEXT NOT NULL,
+                    media_type TEXT,
+                    size_bytes INTEGER NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT '未分类',
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
+                    imported_at TEXT NOT NULL,
+                    deleted_at TEXT
+                );
+                INSERT INTO assets
+                    (id, relative_path, original_name, size_bytes, sha256, imported_at)
+                    VALUES ('asset-1', '.audit/assets/hash', 'evidence.csv', 10,
+                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now');
+                PRAGMA user_version = 2;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = db(&directory).unwrap();
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 3);
+        let asset_name: String = connection
+            .query_row(
+                "SELECT original_name FROM assets WHERE id = 'asset-1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(asset_name, "evidence.csv");
+        let table_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type = 'table' AND name = 'asset_duplicate_references'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(table_count, 1);
 
         drop(connection);
         fs::remove_dir_all(directory).unwrap();
