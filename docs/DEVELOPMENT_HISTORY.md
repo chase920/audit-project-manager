@@ -650,3 +650,11 @@
 - 使用 SQLite Immediate 事务，保留未知 JSON 字段；损坏/非对象元数据拒绝覆盖；字段长度和标签数量均校验。
 - 前端资料清单新增元数据维护面板；Rust 测试覆盖往返、未知字段保留、非法分类、标签上限和缺失资料。
 - 状态：CODE-DONE / CI-PENDING（本集成分支待完整门禁）。
+
+### 第三轮补强 — SQL 版本比较、恢复与归档
+- 新增 compare_sql_script_versions：LCS 逐行差异、增删行计数、200 行预览上限；比较矩阵超过 100 万单元时明确拒绝，防止大脚本比较造成内存/CPU 峰值。
+- 新增 restore_sql_script_version：从指定历史版本读取原文并创建新版本，不覆盖既有版本或运行记录。
+- 新增 export_sql_script_bundle：导出脚本、所有不可变版本、人工运行记录和 SHA-256 payload manifest。
+- Tauri IPC 和 React 版本差异、恢复为新版本、JSON 归档下载入口。
+- 新增 8 个 Rust 回归场景，覆盖差异、相同版本、跨脚本版本拒绝、超限保护、恢复不可变性、导出 manifest 和缺失对象。
+- 状态：CODE-DONE / CI-PENDING；附件导入、高级运行统计和完整编辑器仍待补齐。
