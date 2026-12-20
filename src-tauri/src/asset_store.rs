@@ -1993,6 +1993,7 @@ mod tests {
             let outside = root.with_extension("outside");
             fs::write(&outside, "secret").unwrap();
             symlink(&outside, root.join("versions/v1.txt")).unwrap();
+            fs::write(root.join("versions/v2.txt"), "safe").unwrap();
             let connection = Connection::open(root.join(".audit/project.db")).unwrap();
             connection.execute(
                 "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
@@ -2006,7 +2007,7 @@ mod tests {
             ).unwrap();
             connection.execute(
                 "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
-                 VALUES ('v2', 'asset-1', 2, 'versions/v1.txt', 6, ?1, '', 'now')",
+                 VALUES ('v2', 'asset-1', 2, 'versions/v2.txt', 4, ?1, '', 'now')",
                 ["c".repeat(64)],
             ).unwrap();
             drop(connection);
