@@ -151,6 +151,23 @@ fn import_asset(
 }
 
 #[tauri::command]
+fn get_asset_metadata(
+    project_path: String,
+    asset_id: String,
+) -> Result<asset_store::AssetMetadataRecord, String> {
+    asset_store::get_asset_metadata(&project_path, &asset_id)
+}
+
+#[tauri::command]
+fn update_asset_metadata(
+    project_path: String,
+    asset_id: String,
+    metadata: asset_store::AssetMetadataUpdate,
+) -> Result<asset_store::AssetMetadataRecord, String> {
+    asset_store::update_asset_metadata(&project_path, &asset_id, &metadata)
+}
+
+#[tauri::command]
 fn create_sql_script(
     project_path: String,
     title: String,
@@ -228,6 +245,8 @@ pub fn run() {
             import_assets_from_directory,
             create_duplicate_reference,
             list_duplicate_references,
+            get_asset_metadata,
+            update_asset_metadata,
             create_sql_script,
             list_sql_scripts,
             list_sql_script_versions,
