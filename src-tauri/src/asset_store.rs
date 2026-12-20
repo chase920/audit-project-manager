@@ -444,8 +444,7 @@ pub fn restore_asset_version(
         ".restore-{}-{temp_id}.{extension}",
         std::process::id()
     ));
-    let mut source_file =
-        File::open(&source).map_err(|e| format!("打开历史版本文件失败：{e}"))?;
+    let mut source_file = File::open(&source).map_err(|e| format!("打开历史版本文件失败：{e}"))?;
     let mut temporary_file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -455,9 +454,10 @@ pub fn restore_asset_version(
         let _ = fs::remove_file(&temporary);
         return Err(format!("准备历史版本恢复文件失败：{error}"));
     }
-    temporary_file
-        .sync_all()
-        .map_err(|e| format!("刷新历史版本恢复文件失败：{e}"))?;
+    if let Err(error) = temporary_file.sync_all() {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("刷新历史版本恢复文件失败：{error}"));
+    }
     drop(temporary_file);
     let result = create_asset_version(
         project_path,
