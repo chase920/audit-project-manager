@@ -645,6 +645,82 @@ mod tests {
     }
 
     #[test]
+    fn creates_immutable_versions_and_lists_them_newest_first() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
+        let second = add_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            "补充凭证",
+        )
+        .unwrap();
+        assert_eq!(second.version_no, 2);
+        let versions = list_asset_versions(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(versions.len(), 2);
+        assert_eq!(versions[0].version_no, 2);
+        assert_eq!(versions[0].note, "补充凭证");
+        assert_eq!(versions[1].version_no, 1);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn restoring_old_version_creates_a_new_version_without_overwriting_history() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let original_hash = imported.sha256;
+        fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
+        add_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            "更新",
+        )
+        .unwrap();
+        let restored = restore_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            1,
+        )
+        .unwrap();
+        assert_eq!(restored.version_no, 3);
+        assert_eq!(restored.sha256, original_hash);
+        assert_eq!(restored.note, "恢复自版本 1");
+        let versions = list_asset_versions(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(versions.len(), 3);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn refuses_version_with_different_media_type() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let other = root.with_extension("txt");
+        fs::write(&other, b"not csv").unwrap();
+        assert!(add_asset_version(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            other.to_str().unwrap(),
+            "类型不匹配",
+        )
+        .is_err());
+        fs::remove_file(source).unwrap();
+        fs::remove_file(other).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn rejects_extension_signature_mismatch() {
         let (root, source) = fixture();
         let fake = root.with_extension("pdf");
