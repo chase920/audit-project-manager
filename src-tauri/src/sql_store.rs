@@ -511,7 +511,6 @@ pub fn list_manual_sql_runs(
         .map_err(|error| format!("读取 SQL 运行记录失败：{error}"))
 }
 
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SqlVersionDiff {
@@ -533,13 +532,16 @@ pub fn compare_sql_script_versions(
 ) -> Result<SqlVersionDiff, String> {
     let connection = project_db(project_path)?;
     let load = |version_id: &str| -> Result<(u32, String), String> {
-        connection.query_row(
-            "SELECT version_no, content FROM sql_script_versions
+        connection
+            .query_row(
+                "SELECT version_no, content FROM sql_script_versions
              WHERE script_id = ?1 AND id = ?2",
-            params![script_id, version_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        ).optional().map_err(|error| error.to_string())?
-          .ok_or_else(|| format!("脚本版本不存在或不属于当前脚本：{version_id}"))
+                params![script_id, version_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("脚本版本不存在或不属于当前脚本：{version_id}"))
     };
     let (_, from_content) = load(from_version_id)?;
     let (_, to_content) = load(to_version_id)?;
@@ -579,7 +581,8 @@ pub fn compare_sql_script_versions(
     let mut preview = Vec::new();
     let mut preview_truncated = false;
     while old_index < old_lines.len() || new_index < new_lines.len() {
-        if old_index < old_lines.len() && new_index < new_lines.len()
+        if old_index < old_lines.len()
+            && new_index < new_lines.len()
             && old_lines[old_index] == new_lines[new_index]
         {
             old_index += 1;
@@ -627,18 +630,22 @@ pub fn restore_sql_script_version(
         return Err("恢复版本说明不能为空且不得超过 500 个字符。".into());
     }
     let connection = project_db(project_path)?;
-    let content: String = connection.query_row(
-        "SELECT content FROM sql_script_versions WHERE script_id = ?1 AND id = ?2",
-        params![script_id, version_id],
-        |row| row.get(0),
-    ).optional().map_err(|error| error.to_string())?
-      .ok_or_else(|| "待恢复的 SQL 脚本版本不存在。".to_string())?;
+    let content: String = connection
+        .query_row(
+            "SELECT content FROM sql_script_versions WHERE script_id = ?1 AND id = ?2",
+            params![script_id, version_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "待恢复的 SQL 脚本版本不存在。".to_string())?;
     drop(connection);
     create_sql_script_version(project_path, script_id, &content, change_note)
 }
 
 pub fn export_sql_script_bundle(project_path: &str, script_id: &str) -> Result<String, String> {
-    let script = list_sql_scripts(project_path)?.into_iter()
+    let script = list_sql_scripts(project_path)?
+        .into_iter()
         .find(|item| item.id == script_id)
         .ok_or_else(|| "待导出的 SQL 脚本不存在。".to_string())?;
     let versions = list_sql_script_versions(project_path, script_id)?;
@@ -651,8 +658,8 @@ pub fn export_sql_script_bundle(project_path: &str, script_id: &str) -> Result<S
         "versions": versions,
         "manualRuns": runs,
     });
-    let canonical = serde_json::to_vec(&payload)
-        .map_err(|error| format!("生成 SQL 导出清单失败：{error}"))?;
+    let canonical =
+        serde_json::to_vec(&payload).map_err(|error| format!("生成 SQL 导出清单失败：{error}"))?;
     let payload_sha256 = format!("{:x}", Sha256::digest(&canonical));
     let bundle = serde_json::json!({
         "manifest": {
@@ -663,8 +670,7 @@ pub fn export_sql_script_bundle(project_path: &str, script_id: &str) -> Result<S
         },
         "payload": payload,
     });
-    serde_json::to_string_pretty(&bundle)
-        .map_err(|error| format!("序列化 SQL 导出包失败：{error}"))
+    serde_json::to_string_pretty(&bundle).map_err(|error| format!("序列化 SQL 导出包失败：{error}"))
 }
 
 #[cfg(test)]
@@ -1205,10 +1211,26 @@ mod tests {
     #[test]
     fn compares_sql_versions_with_added_and_removed_lines() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;\nFROM ledger;").unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        let second = create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;\nFROM ledger;\nWHERE active = 1;", "条件调整").unwrap();
-        let diff = compare_sql_script_versions(root.to_str().unwrap(), &script.id, &first.id, &second.id).unwrap();
+        let script = create_sql_script(
+            root.to_str().unwrap(),
+            "脚本",
+            "MySQL",
+            "",
+            "SELECT 1;\nFROM ledger;",
+        )
+        .unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let second = create_sql_script_version(
+            root.to_str().unwrap(),
+            &script.id,
+            "SELECT 2;\nFROM ledger;\nWHERE active = 1;",
+            "条件调整",
+        )
+        .unwrap();
+        let diff =
+            compare_sql_script_versions(root.to_str().unwrap(), &script.id, &first.id, &second.id)
+                .unwrap();
         assert_eq!(diff.added_lines, 2);
         assert_eq!(diff.removed_lines, 1);
         assert!(diff.preview.iter().any(|line| line == "- SELECT 1;"));
@@ -1219,10 +1241,16 @@ mod tests {
     #[test]
     fn identical_sql_versions_return_empty_diff() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        let second = create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 1;", "重复保存").unwrap();
-        let diff = compare_sql_script_versions(root.to_str().unwrap(), &script.id, &first.id, &second.id).unwrap();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let second =
+            create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 1;", "重复保存")
+                .unwrap();
+        let diff =
+            compare_sql_script_versions(root.to_str().unwrap(), &script.id, &first.id, &second.id)
+                .unwrap();
         assert!(diff.identical);
         assert_eq!(diff.added_lines + diff.removed_lines, 0);
         fs::remove_dir_all(root).unwrap();
@@ -1231,38 +1259,78 @@ mod tests {
     #[test]
     fn rejects_comparing_version_from_another_script() {
         let root = project();
-        let first = create_sql_script(root.to_str().unwrap(), "脚本一", "MySQL", "", "SELECT 1;").unwrap();
-        let second = create_sql_script(root.to_str().unwrap(), "脚本二", "MySQL", "", "SELECT 2;").unwrap();
-        let version = list_sql_script_versions(root.to_str().unwrap(), &second.id).unwrap()[0].clone();
-        assert!(compare_sql_script_versions(root.to_str().unwrap(), &first.id, &version.id, &version.id).is_err());
+        let first =
+            create_sql_script(root.to_str().unwrap(), "脚本一", "MySQL", "", "SELECT 1;").unwrap();
+        let second =
+            create_sql_script(root.to_str().unwrap(), "脚本二", "MySQL", "", "SELECT 2;").unwrap();
+        let version =
+            list_sql_script_versions(root.to_str().unwrap(), &second.id).unwrap()[0].clone();
+        assert!(compare_sql_script_versions(
+            root.to_str().unwrap(),
+            &first.id,
+            &version.id,
+            &version.id
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_comparing_missing_version() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        assert!(compare_sql_script_versions(root.to_str().unwrap(), &script.id, "missing", "missing").is_err());
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        assert!(compare_sql_script_versions(
+            root.to_str().unwrap(),
+            &script.id,
+            "missing",
+            "missing"
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn limits_sql_diff_matrix_size() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "a\n".repeat(1001).as_str()).unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        let second = create_sql_script_version(root.to_str().unwrap(), &script.id, &"b\n".repeat(1001), "超长差异").unwrap();
-        assert!(compare_sql_script_versions(root.to_str().unwrap(), &script.id, &first.id, &second.id).is_err());
+        let script = create_sql_script(
+            root.to_str().unwrap(),
+            "脚本",
+            "MySQL",
+            "",
+            "a\n".repeat(1001).as_str(),
+        )
+        .unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let second = create_sql_script_version(
+            root.to_str().unwrap(),
+            &script.id,
+            &"b\n".repeat(1001),
+            "超长差异",
+        )
+        .unwrap();
+        assert!(compare_sql_script_versions(
+            root.to_str().unwrap(),
+            &script.id,
+            &first.id,
+            &second.id
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn restoring_sql_version_creates_new_version_without_overwriting_history() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
         create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "修改").unwrap();
-        let restored = restore_sql_script_version(root.to_str().unwrap(), &script.id, &first.id, "恢复旧版").unwrap();
+        let restored =
+            restore_sql_script_version(root.to_str().unwrap(), &script.id, &first.id, "恢复旧版")
+                .unwrap();
         let versions = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap();
         assert_eq!(versions.len(), 3);
         assert_eq!(restored.version_no, 3);
@@ -1274,24 +1342,49 @@ mod tests {
     #[test]
     fn rejects_restore_with_empty_note_or_missing_version() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        assert!(restore_sql_script_version(root.to_str().unwrap(), &script.id, &first.id, " ").is_err());
-        assert!(restore_sql_script_version(root.to_str().unwrap(), &script.id, "missing", "恢复").is_err());
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        assert!(
+            restore_sql_script_version(root.to_str().unwrap(), &script.id, &first.id, " ").is_err()
+        );
+        assert!(
+            restore_sql_script_version(root.to_str().unwrap(), &script.id, "missing", "恢复")
+                .is_err()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn exports_script_versions_and_manual_runs_with_manifest_hash() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let version = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        record_manual_sql_run(root.to_str().unwrap(), &script.id, &version.id, &run_input("2026-12-20", "审计员", "外部环境", "manual-success", "已核验", "")).unwrap();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let version =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        record_manual_sql_run(
+            root.to_str().unwrap(),
+            &script.id,
+            &version.id,
+            &run_input(
+                "2026-12-20",
+                "审计员",
+                "外部环境",
+                "manual-success",
+                "已核验",
+                "",
+            ),
+        )
+        .unwrap();
         let bundle = export_sql_script_bundle(root.to_str().unwrap(), &script.id).unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&bundle).unwrap();
         assert_eq!(parsed["payload"]["versions"].as_array().unwrap().len(), 1);
         assert_eq!(parsed["payload"]["manualRuns"].as_array().unwrap().len(), 1);
-        assert_eq!(parsed["manifest"]["payloadSha256"].as_str().unwrap().len(), 64);
+        assert_eq!(
+            parsed["manifest"]["payloadSha256"].as_str().unwrap().len(),
+            64
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1301,5 +1394,4 @@ mod tests {
         assert!(export_sql_script_bundle(root.to_str().unwrap(), "missing").is_err());
         fs::remove_dir_all(root).unwrap();
     }
-
 }
