@@ -248,8 +248,11 @@ pub fn update_asset_metadata(
     {
         return Err("资料标签或来源、日期、责任人、备注字段超出长度限制。".into());
     }
-    let unique_tags: std::collections::BTreeSet<String> =
-        update.tags.iter().map(|tag| tag.trim().to_string()).collect();
+    let unique_tags: std::collections::BTreeSet<String> = update
+        .tags
+        .iter()
+        .map(|tag| tag.trim().to_string())
+        .collect();
 
     let root = project_root(project_path)?;
     let database = root.join(".audit").join("project.db");
@@ -293,7 +296,10 @@ pub fn update_asset_metadata(
         "responsible".into(),
         serde_json::Value::String(update.responsible.trim().into()),
     );
-    object.insert("note".into(), serde_json::Value::String(update.note.trim().into()));
+    object.insert(
+        "note".into(),
+        serde_json::Value::String(update.note.trim().into()),
+    );
     let serialized = serde_json::to_string(&metadata)
         .map_err(|error| format!("序列化资料元数据失败：{error}"))?;
     transaction
