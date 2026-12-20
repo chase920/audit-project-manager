@@ -1,6 +1,93 @@
+mod app_registry;
+mod project_store;
+
+use app_registry::ProfileRecord;
+use project_store::ProjectRecord;
+use std::collections::HashMap;
+use tauri::AppHandle;
+
+#[tauri::command]
+fn initialize_project(
+    app: AppHandle,
+    path: String,
+    id: String,
+    name: String,
+    audit_period: Option<String>,
+    dialect: String,
+    tags: Vec<String>,
+) -> Result<ProjectRecord, String> {
+    let mut project = project_store::initialize_project(
+        &path,
+        &id,
+        &name,
+        audit_period.as_deref(),
+        &dialect,
+        &tags,
+    )?;
+    app_registry::register_project(&app, &project)?;
+    project.checklist = app_registry::load_project_checklist(&app, &project.id)?;
+    Ok(project)
+}
+
+#[tauri::command]
+fn open_project(app: AppHandle, path: String) -> Result<ProjectRecord, String> {
+    let mut project = project_store::open_project(&path)?;
+    app_registry::register_project(&app, &project)?;
+    project.checklist = app_registry::load_project_checklist(&app, &project.id)?;
+    Ok(project)
+}
+
+#[tauri::command]
+fn list_projects(app: AppHandle) -> Result<Vec<ProjectRecord>, String> {
+    app_registry::list_projects(&app)
+}
+
+#[tauri::command]
+fn get_profile(app: AppHandle) -> Result<ProfileRecord, String> {
+    app_registry::load_profile(&app)
+}
+
+#[tauri::command]
+fn save_profile(app: AppHandle, profile: ProfileRecord) -> Result<ProfileRecord, String> {
+    app_registry::save_profile(&app, &profile)
+}
+
+#[tauri::command]
+fn save_project_checklist(
+    app: AppHandle,
+    project_id: String,
+    checklist: HashMap<String, bool>,
+) -> Result<HashMap<String, bool>, String> {
+    app_registry::save_project_checklist(&app, &project_id, &checklist)
+}
+
+#[tauri::command]
+fn get_active_project(app: AppHandle) -> Result<Option<String>, String> {
+    app_registry::get_active_project(&app)
+}
+
+#[tauri::command]
+fn set_active_project(
+    app: AppHandle,
+    project_id: Option<String>,
+) -> Result<Option<String>, String> {
+    app_registry::set_active_project(&app, project_id.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            initialize_project,
+            open_project,
+            list_projects,
+            get_profile,
+            save_profile,
+            save_project_checklist,
+            get_active_project,
+            set_active_project
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }

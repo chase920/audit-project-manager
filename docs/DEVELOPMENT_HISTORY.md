@@ -421,3 +421,124 @@
 - 修正 DOCX 文本长度恰好等于 100,000 字符时被错误标记为截断的问题：仅在确实存在超出上限的额外文本时标记 `truncated=true`。
 - Office 预览测试由 22 项增至 23 项；PR #32 最新 head `9edbbece1df00469a778763287300e4d9364400f` 的 Windows/Unix CI 正在运行。
 - 状态：IMPORT-HARDENING-CI-PENDING / OFFICE-BOUNDARY-FIX-CI-PENDING。
+
+
+### 7.21 / 2026-12-19：项目驾驶舱与 Windows 0.2.0-rc.1 候选构建准备
+- 研发分支：`fix/windows-dialog-profile-ui`；PR [#47](https://github.com/chase920/audit-project-manager/pull/47)，目标分支 `develop`。
+- 本轮功能提交：`d9e5963fe094632363c859bcb82d9bb003b789a6`。
+- 功能变化：项目驾驶舱新增七阶段手动任务清单、完成进度、阶段状态和项目资料摘要；项目创建/打开增加原生文件夹选择；补充审计员姓名/员工号、事实确认书 DOCX 导出、SQL 方言、项目标签、字体导入和界面缩放。
+- 统计口径调整：总览只显示来自当前项目记录的项目数、关联文件夹数、未完成任务数和已设置审计期间项目数；不再把占位值标成真实资料数/问题数。
+- 自动化验证：Actions run [50460579828](https://github.com/chase920/audit-project-manager/actions/runs/50460579828) 对应提交 `d9e5963`，前端构建、前端持久化回归、Rust fmt、Clippy、cargo check、cargo test 全部 success。
+- 打包发现：该 run 的 `Build Windows installers` job 被旧条件跳过（PR 事件不构建安装包），因此 run success 不代表安装包已生成。
+- 本轮发布准备改动：版本号统一提升至 `0.2.0-rc.1`；新增 `CHANGELOG.md`；修改 Windows workflow，使 PR 质量门禁通过后也构建 NSIS/MSI 并上传 14 天 artifact。
+- 候选版功能边界：项目资料与驾驶舱仍是 localStorage 数据模型；文件夹选择仅保存路径，不等于真实目录扫描/导入；驾驶舱为手工勾选；未完成 Windows 10 实机安装、升级、启动验收。
+- 待验证：本次发布准备提交触发的新 Actions run，尤其 Windows 安装包构建、产物非空检查、artifact 上传。只有这些步骤通过后才能提供本轮安装包；Windows 10 实机验收前仍标记 RC，不标记稳定正式版。
+- 状态：FEATURE-CI-PASS / RELEASE-DOC-DONE / PACKAGE-VERIFY-PENDING / WIN10-DEVICE-PENDING。
+
+
+### 7.23 / 2026-12-19：SQLite 项目存储首轮与 MSI 版本兼容修复
+- 基线：`e92a91b895280b70f30bef6bfa40d963b028c0b9`；代码提交：`ed9d222`，安全修正：`d96e1dd`。
+- Actions run `50500416931` 的前端/Rust 质量门禁全通过；NSIS 成功，MSI 因 Tauri/WiX 不接受 `rc` 字母预发布标识失败。
+- 版本统一切换为数字预发布标识 `0.2.0-2`。
+- 引入 rusqlite bundled、serde 与 Tauri IPC；新增项目主表、SQLite user_version 初始 schema、标准目录和项目初始化/打开命令。
+- 新建项目须先完成数据库初始化；打开项目从数据库读取，普通文件夹不会被自动伪装为项目。
+- 新增 Rust 测试覆盖 schema/目录初始化、重复项目拒绝覆盖、非法名称和未初始化文件夹。
+- 新提交 Actions 尚待验证；Windows 10 实机安装仍未执行。
+
+
+## 9. 十轮研发计划归档与第一轮启动（2026-12-19）
+
+### 9.1 十轮计划成为执行基线
+- 需求清单提交：`425578a9f2eff747675b526185fc5f84d9744b0f`，文件：`docs/REQUIREMENTS.md`。
+- 路线图提交：`0db5f1184b7f8010abb6e68dad9201c5abbc1581`，文件：`docs/ROADMAP.md`。
+- 计划范围：A-J 全部核心需求，含项目管理、资料智能管理、SQL 工作台、日志知识管理、异常与证据链、全文检索、成果模板/报告草稿、备份恢复/完整性、Windows 发布验收。
+- 十轮安排：第 1 轮数据模型与持久化底座；第 2 轮资料管理；第 3 轮 SQL 工作台；第 4 轮日志知识管理；第 5 轮异常与证据链；第 6 轮全文检索；第 7 轮成果模板；第 8 轮备份恢复；第 9 轮集成加固；第 10 轮 Windows 稳定版验收。
+- 并行机制：数据与安全底座、资料与知识、SQL 与审计业务、前端交付与质量四条常驻主线；每轮至少三线有实质代码成果，每轮至少 30 个有明确断言的测试场景；CI 等待期间推进不依赖任务。
+- 执行约束：十轮计划作为固定基线；每轮记录实际成果和证据；未达本轮退出门槛不得宣告本轮结束。所有 A-J 核心需求完成并通过测试、Windows 10/11 实机验收后，方可宣告十轮研发完成。UOS 在 Windows 稳定版后推进。
+- SQL 安全边界重申：仅存储、注释、离线静态校验、版本管理、人工录入外部运行结果及导出；禁止数据库连接和 SQL 执行。
+- 状态：DONE-DOC（计划与路线图归档）。
+
+### 9.2 第一轮启动：SQLite 迁移框架与领域 schema
+- 基线：`0db5f1184b7f8010abb6e68dad9201c5abbc1581`。
+- 代码提交：
+  - `9c7330354c43abff36c6e6a1a46a7b463d2c61d2` — 引入 SQLite v1/v2 版本迁移注册表、独立事务、外键启用和并发 busy timeout。
+  - `e3b85c7576f3820dd06eb19cce8aa87b0356c328` — 格式化 Tauri IPC 入口，修复前一轮 Rust fmt 门禁失败点。
+  - `7f00fd9a66945e0452df98c64b511547351c049d` — 明确迁移外键测试参数。
+  - `2389bdda05a162902898b00fa31f965490530ee7` — 新增 `docs/DATA_MODEL.md`，归档数据模型、关系和迁移约定。
+- v2 schema 初步覆盖：阶段任务、资料与资料版本、SQL 脚本/不可变版本/人工运行记录、检查日志、异常事项、证据关系、报告模板、搜索索引元数据和备份历史。
+- 安全与兼容性：拒绝符号链接项目根目录；拒绝高于当前应用版本的数据库；每个迁移使用 BEGIN IMMEDIATE 事务，迁移 SQL 和 user_version 同事务提交；启用 SQLite 外键和 5 秒 busy timeout。
+- 新增 Rust 测试场景：schema 与标准目录、项目重复创建保护、无效项目输入、迁移幂等、高版本数据库拒绝、迁移失败版本号回滚、资料版本外键、符号链接项目根目录。
+- 当前验证边界：此前 Actions run `50503423932` 的前端构建及 9 项前端回归测试通过；Rust fmt 失败，导致 Clippy、cargo check 和 cargo test 跳过。fmt 根因是 `lib.rs` 与 `project_store.rs` 未按 rustfmt 排版。已提交格式修正，但修正后 CI 尚待执行，不标记 CI-PASS。
+- 第一轮尚未完成：统一项目列表/个人资料/驾驶舱状态持久化；补齐 Repository/IPC 服务；继续完善数据模型约束与迁移测试；达到四条主线和 30 个细分测试场景要求；完成 CI 全绿。
+- 状态：DONE-CODE / VERIFY；第一轮进行中，未达到退出门槛。
+
+
+
+### 9.3 第一轮并行支线：应用级项目注册表与前端恢复
+- 分支：`round1/project-registry-persistence`，基于第一轮 schema 集成提交 `20cdc0994bd17bca8a58732a61178c607294cb25`。
+- 代码提交：
+  - `b0f4849017a02c3dc43ec1fcd15e74daaed575df` — 新增应用级 SQLite 项目注册表，保存项目路径、基础信息和最近打开时间。
+  - `1c88936528362234ebdf9eca18709e2a8672fd2f` — 增加 list_projects IPC，并在项目创建/打开成功后 upsert 注册表。
+  - `f20dde47c5eb4914112357be5ca409530915abae`、`4c36e9a3b4102c3d18a4bebcd7d7321bdc7a0842` — 新增前端注册表映射模块及 TypeScript 契约。
+  - `c34488a910e15cb05597a416127bb22d3ea54337` — 新增注册表映射/合并回归测试。
+  - `8045692902a5a23e0f01818b3f3b5a4ee2e3f433` — 应用启动时从 SQLite 恢复最近项目，数据库记录优先，同时保留未登记的旧缓存项目。
+  - `c53a51b18f724b9c1248ceb3c996c5e121442088` — 补充应用级注册表数据模型说明。
+- 设计边界：应用级注册表只用于项目导航索引；每个项目业务数据仍位于项目目录的 .audit/project.db。驾驶舱清单、个人资料和事实确认编号尚未完全迁入 SQLite。
+- 验证状态：支线尚未创建集成 PR，未取得 Actions 结果；不得标记 CI-PASS。
+- 后续：创建针对本轮集成分支的 PR；检查 Tauri AppHandle 注入、SQLite 注册表、前端 TypeScript 和 5 项 Node 回归测试；修复所有失败后合并回第一轮集成分支。
+- 状态：DONE-CODE / VERIFY。
+
+
+### 9.4 第一轮并行支线扩展：个人资料与驾驶舱状态持久化
+- 分支：`round1/workspace-state-persistence`，基于 `7713d0843bb4030ba33d6de7aaae122526b238e3`。
+- 代码提交：
+  - `f3cbd95bdb24149ec36ad3959fae1306e393b4e3` — 应用级注册表升级至 schema v2，新增个人资料表。
+  - `2994b7aa5520428203f0617042b0ad9ee2c6f827` — 增加 get_profile / save_profile Tauri IPC。
+  - `715b83a85f97e6ca2566140414259db04aa31985` — 前端个人资料读取、保存和事实确认书编号递增改为 SQLite 优先；保留 localStorage 迁移/缓存。
+  - `f12a7928e8345ba6e94bc9907ef9e76f3b346738` — 项目记录增加 checklist 数据契约。
+  - `f78c99ed8f700b078b96eec4825228dd77ae5033` — 注册表 v2 增加 project_checklists，支持按项目保存驾驶舱任务状态。
+  - `df658207687740c8b67a9e6712da520c8949e27c` — 增加 save_project_checklist IPC；项目创建/打开时恢复清单。
+  - `02a28fbb91f5496f9b35eb3fbed8b8614e7667db`、`b29303d8a377d990c6036b525a5158aab334da44` — 前端映射与类型契约加入 SQLite checklist。
+  - `a7b2f4b789fb6f662945e5660f7e1cab5cb4b055` — 驾驶舱勾选状态保存到 SQLite。
+  - `21cd5aae9e7d4c2346fa1447a01f838d044453df` — 注册表连接显式启用外键。
+  - `82061c7ba117bda1dd93eafc85874e8b00a72cab` — 抽离可测试数据库函数，增加注册表迁移、旧版本升级、个人资料、驾驶舱任务和外键测试。
+  - `ab580cfc2878f938e9c2e393ec49fb50298d8231`、`7cb252c6d5edb1e62eb1d41de82dd9752c8bef68`、`1c727ab5ec463ebdcc27da5557b683aa5e8140e6` — 保留旧 localStorage 驾驶舱进度并迁移到 SQLite。
+  - `5546761d58be80f42d62f81d9608e9f86750f067` — 修正 Windows 文件句柄清理、旧迁移测试 fixture 和单项目约束测试的三个失败场景。
+  - `d3a15fc7cc9c212255b9cc966e252d003dad7f51` — 对齐 Rust 格式门禁。
+  - `beff4f99b33e8b99783999c8eefe1ceed279a010` — 更新数据模型文档至注册表 v2。
+- 当前持久化范围：项目导航/最近打开、项目基本信息、个人资料、事实确认书编号和驾驶舱任务状态均有 SQLite 存储路径；主题/字体/缩放等 UI 偏好继续保存在本地偏好存储。
+- 兼容策略：启动时以 SQLite 项目记录为主；对旧缓存中存在、而注册表清单为空的驾驶舱进度执行迁移；个人资料在注册表无记录时从旧缓存迁移。
+- 测试证据：前一集成基线 Actions run `50505148598` 的前端 build、Node tests、Rust fmt、Clippy、cargo check 通过；cargo test 发现 3 个测试问题（Windows 删除仍打开的 SQLite 文件、旧 fixture 标签数据不匹配、单例约束测试未插入首行）。修复已提交至当前支线，尚未取得修复后 CI 结果。
+- 状态：DONE-CODE / VERIFY；第一轮仍进行中。
+
+
+### 9.5 第一轮并发迁移加固与回归场景扩展
+- 项目数据库迁移并发修复：`28c8b46bd8df156e366e0fc98ab823302dd468bc`。每轮迁移在 BEGIN IMMEDIATE 写锁后重新读取 user_version，若其他实例已完成同一迁移则跳过，避免重复 CREATE TABLE。
+- 应用注册表迁移并发修复：`7e8a49f32230f7ae684827c22852c89d585c4d41`。同样使用写锁和事务内版本复核，支持多个应用启动线程安全竞争初始化。
+- 新增项目库并发初始化测试：`18d3e65e8f8e8f724c136b771ade301a0a32fa22`。
+- 新增应用注册表并发初始化测试：`dd0ca9292628b746f27a34bba701609f4098c811`。
+- 资料模型文档补充并发迁移保障：`904ca4e863f737d03621f6f3acb6d26294c7c111`。
+- 前一集成基线 Actions run `50505148598`：前端、fmt、Clippy、cargo check 通过；cargo test 3 项失败已定位并修复，修复后仍需在包含最新并发代码的 commit 上重新跑全套门禁。
+- 当前分支状态：第一轮仍在开发和验证中；本记录不将尚未复测的并发测试、个人资料迁移或驾驶舱持久化标记为 CI-PASS。
+
+
+### 9.6 第一轮补齐：当前项目选择持久化（B-02）
+- 分支：`round1/active-project-persistence`，基于第一轮集成基线 `d2d3ce368e0e7e050f79fee216af38a2f0a5e02f`。
+- 代码提交：
+  - `61a1c0cf6e17218332b7d50059af87c74c1c54e4` — 应用注册表升级至 schema v3，新增 workspace_state，并在项目登记后保存当前项目。
+  - `b0ea0e3672605ea57872d2e2525f343734b8bf19` — 增加 get_active_project / set_active_project IPC。
+  - `d96b40986f39a24555b636c0425cc8b48cc4e6e6` — 应用启动时从 SQLite 恢复当前项目；切换项目/返回总览时同步保存。
+  - `baa0c53202f612e64bd53e1d7c3ade44d504a1cf` — 新增当前项目选择的持久化、外键和非法 ID 测试。
+  - `377f62b664f2569a07a565cd6b88145210a3a8ea`、`c8c6f9972f356bdd64af8b35346db64bdbb6c58a` — 避免将尚未登记的旧缓存项目写入注册表，并确保新建/打开项目登记 ID 状态一致。
+  - `216e2f49ea48f9a5933579c9baf6c28859c37ad3` — 更新数据模型文档。
+- 约束：当前项目外键只允许选择注册表中存在的项目；旧缓存中未登记项目继续由本地缓存兼容，打开成功后再正式登记。
+- 验证：当前支线尚未合入 PR #47，待与第一轮集成分支合并后执行前端构建、Rust fmt/Clippy/check/test。
+- 状态：DONE-CODE / VERIFY；第一轮仍进行中。
+
+
+### 9.7 当前项目恢复策略测试补充
+- `68a7b43a44691135d49952d0cf88517b7d798701` — 抽取当前项目恢复优先级函数：SQLite 当前选择优先，其次兼容缓存选择，再回退最近打开项目。
+- `e1bc962d5a65ce534ef04eb11dbd73f0a23b16ba` — 补充 TypeScript 类型契约。
+- `52ad097d890a26d9d4e2dc20ef6a0e17ec192de4` — 增加 4 项当前项目恢复策略测试（SQLite 优先、缓存回退、最近项目回退、空工作区）。
+- `2c2397879194494aadcb37de2e87cb46e7431ceb` — 前端启动恢复逻辑改用已测试的纯函数。
+- 当前支线仍待合入 PR #47 并通过全量 CI；本节不代表 B-02 已验收。

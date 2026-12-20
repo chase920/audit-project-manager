@@ -7,18 +7,18 @@
 ## 1. 当前已确认问题与限制
 
 ### APM-001：项目创建仍是前端原型数据
-- 状态：OPEN（产品功能未完成）
+- 状态：IN PROGRESS（首轮 SQLite/IPC 已落地，完整迁移待完成）
 - 位置：`src/App.tsx`
-- 现象：`createProject` 生成 UUID 和日期，更新 React state；Effect 将数组写入浏览器 localStorage。
+- 现象：项目创建已调用 Rust IPC 初始化 `.audit/project.db` 并建立标准目录；打开项目从数据库读取主记录。项目列表仍有 localStorage 缓存，驾驶舱/个人资料尚未迁移。
 - 影响：未创建项目目录、`.audit/project.db`、附件目录或 Rust 后端项目实体；不能作为正式项目持久化实现。
 - 建议：建立 ProjectService + SQLite migration + 安全目录初始化；项目目录创建和数据库初始化设计失败回滚/补偿清理。
 - 回归：新建、重启恢复、重名、非法路径、非空目录、权限拒绝、创建中断、项目重开/切换。
 - 验收：关闭应用后可从真实项目目录重新打开，数据库与目录结构一致；不得仅凭 localStorage 显示成功。
 
 ### APM-002：Rust 业务后端尚未建立
-- 状态：OPEN（功能基础待开发）
+- 状态：IN PROGRESS（项目域首批 IPC 已建立）
 - 位置：`src-tauri/src/lib.rs`、`src-tauri/Cargo.toml`
-- 现象：当前 run() 只启动默认 Tauri Builder；未见业务 command 注册、应用状态、Repository 或 SQLite 驱动依赖。
+- 现象：已接入项目初始化/打开 IPC 与 rusqlite；资产、版本、SQL、日志、异常和成果等 Repository 尚未实现。
 - 影响：前端项目操作没有真正的 Rust IPC 业务链路。
 - 建议：按项目/文件/版本/SQL 域分阶段建设；command 保持薄层，输入在 Rust 边界重新校验。
 - 回归：IPC 命令参数校验、错误映射、应用状态生命周期、应用退出时资源清理。

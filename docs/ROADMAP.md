@@ -1,62 +1,90 @@
 # Development Roadmap
 
-## Milestone 0 — Repository and engineering foundation
-- [x] Create private repository
-- [x] Establish develop branch
-- [x] Define product principles and architecture
-- [x] Add workspace scaffold and release workflow
-- [ ] Add contribution guidance
+> 勾选表示已有可核验实现；平台验收另行记录，UI 原型不计作完整业务模块。
+
+## Milestone 0 — Engineering foundation
+- [x] Repository, product scope, architecture and development documentation
+- [x] React/TypeScript/Vite and Tauri 2 scaffold
+- [x] Windows CI frontend and Rust quality gates
+- [ ] Contribution guidance
 
 ## Milestone 1 — Windows desktop shell
-- [x] Tauri 2 + React + TypeScript scaffold
-- [x] Apple-inspired responsive workspace shell (initial shell)
-- [x] Light / dark / graphite themes
-- [ ] Project create, open, switch (real filesystem-backed implementation)
+- [x] Responsive workspace shell and themes
+- [x] Project cockpit, profile and Word fact confirmation export
+- [x] Project create/open via Tauri IPC and SQLite project metadata (initial slice)
+- [ ] Project list reconciliation and all project metadata persisted in SQLite
+- [ ] Windows 10 clean install, upgrade, launch and uninstall acceptance
 
 ## Milestone 2 — Project storage foundation
-- [ ] SQLite schema and migrations
-- [ ] Project folder initialization
-- [ ] Asset import and signature detection
+- [x] Initial SQLite project table and schema version marker
+- [x] Standard project folder initialization
+- [x] Reject symlink/non-directory managed paths and database files
+- [ ] Versioned migration framework and failure recovery
+- [ ] Asset import and file signature detection
 - [ ] Public / Specialized material categories
-- [ ] Safe file path handling
-- [ ] Content-addressed version snapshot service
+- [ ] Complete path containment, file size and archive safety controls
+- [ ] SHA-256 content-addressed snapshots and restore
+- [ ] Backup / restore
 
 ## Milestone 3 — Knowledge and SQL workflow
-- [ ] Markdown editor
-- [ ] Wikilinks and backlinks
-- [ ] Daily logs
-- [ ] SQL script library: storage, organization, comments, dialect metadata, syntax highlighting and optional static validation only
-- [ ] Immutable SQL script versions and text diff
+- [ ] Markdown editor, daily logs, wikilinks and backlinks
+- [ ] SQL script storage, organization, comments, dialect, highlighting and offline static validation
+- [ ] Immutable SQL versions and text diff
 - [ ] Manual SQL run records linked to exact script versions
-- [ ] Import and preserve original SQL result attachments
-- [ ] SQL run history search, filters, and project/topic/date summaries
-- [ ] One-click local ZIP export: scripts, versions, run CSV, JSON manifest, and original result files
-- [ ] Confirm no database connectivity, SQL execution, credential storage, or browser automation is introduced
+- [ ] Import original result attachments byte-for-byte
+- [ ] Run history search, filters and summaries
+- [ ] One-click local ZIP export with CSV, JSON manifest and original attachments
+- [ ] Enforce no database connectivity, SQL execution, credential storage or browser automation
 
 ## Milestone 4 — Audit evidence workflow
 - [ ] Anomaly register and categories
 - [ ] Deliverables and tags
 - [ ] Typed evidence relationships
-- [ ] Link SQL run records and result artifacts to daily logs, anomalies, and deliverables
+- [ ] Link SQL runs/results to logs, anomalies and deliverables
 - [ ] File map visualization
 - [ ] Search and indexing
 
-## Milestone 5 — Windows feature completion and release readiness
+## Milestone 5 — Windows release readiness
 - [ ] PDF / DOCX / XLSX preview
-- [ ] OFD and 7z compatibility evaluation on Windows
-- [ ] Backup / restore including SQL run history and attachments
-- [ ] Complete all planned core modules and freeze feature scope
-- [ ] Integrated Windows regression suite, malformed-file tests, and large-project tests
-- [x] Add and validate the required Windows icon resource in CI (runtime build verification pending)
-- [ ] Resolve remaining Rust/Windows CI blockers, including the crate-name mismatch
-- [ ] Build Windows installer(s), verify artifacts, and test clean install/upgrade/launch
+- [ ] OFD and 7z compatibility evaluation
+- [ ] Integrated regression, malformed-file and large-project tests
+- [ ] Freeze core scope and complete release checklist
+- [x] Windows icon resource and CI preflight
+- [ ] NSIS/MSI artifacts, SHA-256, clean install/upgrade/launch
 - [ ] Windows release candidate and stable release
 
 ## Later platform phase — UOS
-- [ ] Evaluate UOS toolchain and dependencies after Windows stability
-- [ ] UOS build and compatibility validation
+- [ ] Evaluate UOS toolchain after Windows stability
+- [ ] UOS build and target-device compatibility validation
 
-## Build and test cadence
-- During feature development, prioritize implementation and focused module-level checks; do not package installers for every incremental change.
-- Run the full Windows packaging, integrated regression, installation, upgrade, and launch validation after all planned core modules are implemented and the feature scope is frozen.
-- The Windows release workflow is manual (workflow_dispatch) or release-tag driven; ordinary pushes to develop do not create installer artifacts.
+## Build cadence
+- PRs run frontend and Rust quality gates.
+- Package candidates are built only after quality gates pass.
+- Stable release requires Windows 10 device acceptance; CI alone is insufficient.
+
+
+## 十轮并行研发执行计划
+
+完整需求编号、逐项验收标准、五项新增建议（资料智能管理、SQL 工作台、全文检索、成果模板/报告草稿、备份恢复/完整性）及并行研发规则统一维护于 [docs/REQUIREMENTS.md](REQUIREMENTS.md)。
+
+| 轮次 | 交付主题 | 核心需求范围 |
+|---|---|---|
+| 1 | 需求冻结、数据模型、持久化底座 | A/B、schema/migration、IPC 契约、安全基线 |
+| 2 | 资料管理闭环 | C：导入、签名、分类、去重、版本、预览 |
+| 3 | SQL 工作台闭环 | D：脚本、版本、人工运行记录、附件和归档 |
+| 4 | 检查日志与知识管理 | E：Markdown、持久化、双向链接、引用 |
+| 5 | 异常事项与证据链 | F：事项、状态、证据关系、驾驶舱 |
+| 6 | 全文检索 | G：本地索引、筛选、定位、重建和性能 |
+| 7 | 成果模板与报告草稿 | H：模板、字段映射、可编辑输出、人工复核 |
+| 8 | 备份、恢复与完整性 | I：备份包、manifest、恢复、哈希校验、演练 |
+| 9 | 全模块集成与质量加固 | J 前置项：端到端、安全、性能、迁移、文档 |
+| 10 | Windows 稳定版验收 | J：NSIS/MSI、哈希、Windows 10/11 实机安装升级卸载和业务验收 |
+
+### 并行执行方式
+- 常驻四条主线：A 数据与安全底座；B 资料与知识；C SQL 与审计业务；D 前端交付、测试和发布。
+- 每轮至少三条主线有可核验代码成果；数据库迁移由底座主线统一编号，模块间通过稳定 IPC/API 契约集成。
+- CI 等待期间继续开发独立模块、测试和文档；不在依赖接口未验证时堆叠下游功能。
+- 每轮至少补充 30 个有明确断言的细分测试场景；安全敏感模块按风险追加。
+- 每轮结束更新开发历史、PR/commit、CI 结果、缺陷率和未完成需求。
+- 十轮完成的定义是 A-J 核心需求全部通过自动化测试，并完成 Windows 10/11 实机验收；UOS 在 Windows 稳定版后推进。
+

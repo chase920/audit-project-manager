@@ -1,29 +1,196 @@
 import { useEffect, useState } from "react";
-import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Archive, ArrowDownToLine, BookOpen, Braces, ChevronDown, CircleHelp, Command, FileSearch, FolderKanban, FolderOpen, LayoutDashboard, Plus, Search, Settings2, ShieldCheck, Sun, Moon, Monitor, X, UserRound, SlidersHorizontal } from "lucide-react";
 import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "./lib/persistence.js";
+import { loadCustomFont, saveCustomFont } from "./lib/fontStorage.js";
+import { downloadFactConfirmation } from "./lib/factConfirmation.js";
+import { getProjectProgress, getProjectStage, PROJECT_TASKS } from "./lib/projectCockpit.js";
+import { mergeRegistryProjects, resolveActiveProjectId } from "./lib/projectRegistry.js";
 
 type Theme = "light" | "dark" | "graphite";
-type Project = { id: string; name: string; updated: string };
+type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
+type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
+type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
+const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => loadTheme(getStorage()));
   const [projects, setProjects] = useState<Project[]>(() => loadProjects(getStorage()));
   const [activeId, setActiveId] = useState<string | null>(() => loadActiveProjectId(getStorage(), projects));
+  const [registryLoaded, setRegistryLoaded] = useState(false);
+  const [registeredProjectIds, setRegisteredProjectIds] = useState<string[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [projectName, setProjectName] = useState("");
+  const [folderPath, setFolderPath] = useState("");
+  const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
+  const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
+  const [profileDraft, setProfileDraft] = useState<Profile>(profile);
+  const [showProfile, setShowProfile] = useState(false);
+  const [exportingFact, setExportingFact] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [fontScale, setFontScale] = useState(() => { const stored = Number(getStorage()?.getItem("apm-font-scale") || "100"); return Number.isFinite(stored) ? Math.min(150, Math.max(85, stored)) : 100; });
+  const [fontName, setFontName] = useState(() => getStorage()?.getItem("apm-font-name") || "");
+  const [auditPeriod, setAuditPeriod] = useState("");
+  const [dialect, setDialect] = useState("标准 SQL");
+  const [tagsText, setTagsText] = useState("");
   const active = projects.find((p) => p.id === activeId);
+  const cockpitProgress = active ? getProjectProgress(active.checklist) : { total: PROJECT_TASKS.length, completed: 0, percent: 0 };
+  const openTasks = projects.reduce((sum, project) => sum + getProjectProgress(project.checklist).total - getProjectProgress(project.checklist).completed, 0);
+  const linkedFolders = projects.filter(project => Boolean(project.folderPath)).length;
+  const scheduledProjects = projects.filter(project => Boolean(project.auditPeriod?.trim())).length;
 
   useEffect(() => { document.documentElement.dataset.theme = theme; setStoredValue(getStorage(), "apm-theme", theme); }, [theme]);
   useEffect(() => { setStoredValue(getStorage(), "apm-projects", JSON.stringify(projects)); }, [projects]);
   useEffect(() => { if (activeId) setStoredValue(getStorage(), "apm-active-project", activeId); else removeStoredValue(getStorage(), "apm-active-project"); }, [activeId]);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      invoke<ProjectRecord[]>("list_projects"),
+      invoke<string | null>("get_active_project"),
+    ])
+      .then(([records, persistedActiveId]) => {
+        if (cancelled) return;
+        const merged = mergeRegistryProjects(records, projects);
+        const cachedById = new Map(projects.map(project => [project.id, project]));
+        records.forEach(record => {
+          const cached = cachedById.get(record.id);
+          if (
+            cached?.checklist
+            && Object.keys(cached.checklist).length > 0
+            && (!record.checklist || Object.keys(record.checklist).length === 0)
+          ) {
+            void invoke("save_project_checklist", {
+              projectId: record.id,
+              checklist: cached.checklist,
+            }).catch(error => {
+              if (!cancelled) setNotice("迁移旧版项目进度失败：" + String(error));
+            });
+          }
+        });
+        setProjects(merged);
+        setRegisteredProjectIds(records.map(record => record.id));
+        setActiveId(resolveActiveProjectId(persistedActiveId, activeId, records, merged));
+        setRegistryLoaded(true);
+      })
+      .catch(error => {
+        if (!cancelled) setNotice("读取本机项目注册表失败：" + String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
 
-  function createProject(event: React.FormEvent) {
+  useEffect(() => {
+    if (!registryLoaded) return;
+    if (activeId && !registeredProjectIds.includes(activeId)) return;
+    invoke("set_active_project", { projectId: activeId })
+      .catch(error => setNotice("保存当前项目选择失败：" + String(error)));
+  }, [activeId, registryLoaded, registeredProjectIds]);
+
+  useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
+  useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
+  useEffect(() => { let cancelled = false; loadCustomFont().then(async (buffer) => { if (!buffer || cancelled) return; try { const face = await new FontFace("AuditCustomFont", buffer).load(); if (!cancelled) { document.fonts.add(face); setFontName("AuditCustomFont"); } } catch { setNotice("已保存的自定义字体无法载入，请重新导入字体文件。"); } }).catch(() => { if (!cancelled) setNotice("读取自定义字体失败，可在设置中重新导入。"); }); return () => { cancelled = true; }; }, []);
+  useEffect(() => {
+    let cancelled = false;
+    invoke<Profile>("get_profile")
+      .then(async saved => {
+        let resolved = saved;
+        if (!saved.name && !saved.employeeNo && (profile.name || profile.employeeNo)) {
+          resolved = await invoke<Profile>("save_profile", { profile });
+        }
+        if (cancelled) return;
+        setProfile(resolved);
+        setProfileDraft(resolved);
+        setStoredValue(getStorage(), "apm-profile", JSON.stringify(resolved));
+      })
+      .catch(error => {
+        if (!cancelled) setNotice("读取审计员资料失败：" + String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+
+  async function chooseFolder() {
+    try { const selected = await open({ directory: true, multiple: false, title: "选择审计项目文件夹" }); if (typeof selected === "string") setFolderPath(selected); }
+    catch (error) { setNotice("文件夹选择失败：" + String(error)); }
+  }
+  async function openProject() {
+    try {
+      const selected = await open({ directory: true, multiple: false, title: "打开审计项目文件夹" });
+      if (typeof selected !== "string") return;
+      const record = await invoke<ProjectRecord>("open_project", { path: selected });
+      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist };
+      setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
+      setActiveId(project.id);
+    } catch (error) { setNotice("打开项目失败：" + String(error)); }
+  }
+  async function toggleStageTask(project: Project, taskId: string, done: boolean) {
+    const checklist = { ...(project.checklist || {}), [taskId]: !done };
+    const updated = new Date().toLocaleDateString("zh-CN");
+    if (!project.folderPath) {
+      setProjects(items => items.map(item => item.id === project.id ? { ...item, checklist, updated } : item));
+      return;
+    }
+    try {
+      const saved = await invoke<Record<string, boolean>>("save_project_checklist", {
+        projectId: project.id,
+        checklist,
+      });
+      setProjects(items => items.map(item =>
+        item.id === project.id ? { ...item, checklist: saved, updated } : item,
+      ));
+    } catch (error) {
+      setNotice("保存项目阶段任务失败：" + String(error));
+    }
+  }
+
+  async function exportFactConfirmation() {
+    if (!active) return;
+    if (!profile.name.trim() || !profile.employeeNo.trim()) {
+      setNotice("请先在个人资料中填写审计员姓名和员工号。");
+      setProfileDraft(profile);
+      setShowProfile(true);
+      return;
+    }
+    if (exportingFact) return;
+    setExportingFact(true);
+    const number = profile.nextFactNumber || 1;
+    const code = "WE-" + profile.employeeNo.trim() + "-" + String(number).padStart(4, "0");
+    try {
+      await downloadFactConfirmation(active, profile, code);
+      const updatedProfile = { ...profile, nextFactNumber: number + 1 };
+      setProfile(updatedProfile);
+      try {
+        const savedProfile = await invoke<Profile>("save_profile", { profile: updatedProfile });
+        setProfile(savedProfile);
+        setStoredValue(getStorage(), "apm-profile", JSON.stringify(savedProfile));
+        setNotice("已导出事实确认书：" + code);
+      } catch (error) {
+        setStoredValue(getStorage(), "apm-profile", JSON.stringify(updatedProfile));
+        setNotice("事实确认书已导出，但编号未能写入 SQLite。请勿重复导出，并先检查本机数据目录：" + String(error));
+      }
+    } catch (error) {
+      setNotice("事实确认书导出失败：" + String(error));
+    } finally {
+      setExportingFact(false);
+    }
+  }
+
+  async function createProject(event: React.FormEvent) {
     event.preventDefault();
     const name = projectName.trim();
-    if (!name) return;
-    const project = { id: crypto.randomUUID(), name, updated: new Date().toLocaleDateString("zh-CN") };
-    setProjects((items) => [project, ...items]); setActiveId(project.id); setProjectName(""); setShowCreate(false);
+    if (!name || !folderPath) { setNotice("请填写项目名称并选择文件夹。"); return; }
+    const id = crypto.randomUUID();
+    const tags = tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean);
+    try {
+      const record = await invoke<ProjectRecord>("initialize_project", { path: folderPath, id, name, auditPeriod: auditPeriod || null, dialect, tags });
+      const project: Project = { id: record.id, name: record.name, updated: new Date(Number(record.updatedAt) * 1000).toLocaleDateString("zh-CN"), folderPath: record.folderPath, auditPeriod: record.auditPeriod || undefined, dialect: record.dialect, tags: record.tags, checklist: record.checklist, nextFactNumber: profile.nextFactNumber || 1 };
+      setProjects(items => [project, ...items.filter(item => item.id !== project.id)]);
+      setRegisteredProjectIds(items => [project.id, ...items.filter(id => id !== project.id)]);
+      setActiveId(project.id); setProjectName(""); setFolderPath(""); setAuditPeriod(""); setTagsText(""); setShowCreate(false);
+      setNotice("项目数据库已初始化，项目资料目录已建立。");
+    } catch (error) { setNotice("创建项目失败，未登记项目：" + String(error)); }
   }
 
   return <div className="app-shell">
@@ -32,17 +199,33 @@ export default function App() {
       <div className="sidebar-label">工作空间</div>
       <button className="nav-item selected"><LayoutDashboard size={17} />总览</button>
       <button className="nav-item" onClick={() => setShowCreate(true)}><FolderKanban size={17} />项目管理 <Plus className="nav-end" size={15} /></button>
+      <button className="nav-item" onClick={openProject}><FolderOpen size={17} />打开项目</button>
       <div className="sidebar-label project-label">最近项目</div>
       {projects.length === 0 ? <p className="empty-side">还没有项目</p> : projects.map((p) => <button key={p.id} className={`project-link ${p.id === activeId ? "active" : ""}`} onClick={() => setActiveId(p.id)}><span className="project-dot" />{p.name}</button>)}
-      <div className="sidebar-bottom"><button className="nav-item"><Settings2 size={17} />设置</button><button className="nav-item"><CircleHelp size={17} />帮助与反馈</button><div className="privacy-note"><ShieldCheck size={15} /><span>本地优先<br />项目资料默认仅保存在本机</span></div></div>
+      <div className="sidebar-bottom"><button className="nav-item" onClick={() => setShowSettings(true)}><Settings2 size={17} />设置</button><button className="nav-item"><CircleHelp size={17} />帮助与反馈</button><div className="privacy-note"><ShieldCheck size={15} /><span>本地优先<br />项目资料默认仅保存在本机</span></div></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumb">工作空间 <span>/</span> <b>{active?.name || "总览"}</b></div><div className="top-actions"><label className="search-box"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索项目与资料…" /><kbd><Command size={10} /> K</kbd></label><div className="theme-switch" aria-label="切换主题">{(["light", "dark", "graphite"] as Theme[]).map((t) => <button key={t} title={`${t} theme`} className={theme === t ? "theme-active" : ""} onClick={() => setTheme(t)}>{t === "light" ? <Sun size={15} /> : t === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</button>)}</div><button className="avatar" title="审计工作区">审</button></div></header>
+      <header className="topbar"><div className="breadcrumb">工作空间 <span>/</span> <b>{active?.name || "总览"}</b></div><div className="top-actions"><label className="search-box"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索项目与资料…" /><kbd><Command size={10} /> K</kbd></label><div className="theme-switch" aria-label="切换主题">{(["light", "dark", "graphite"] as Theme[]).map((t) => <button key={t} title={`${t} theme`} className={theme === t ? "theme-active" : ""} onClick={() => setTheme(t)}>{t === "light" ? <Sun size={15} /> : t === "dark" ? <Moon size={15} /> : <Monitor size={15} />}</button>)}</div><button className="avatar" title="个人资料" onClick={() => { setProfileDraft(profile); setShowProfile(true); }}>{profile.name ? profile.name.slice(0, 1) : <UserRound size={16} />}</button></div></header>
       <div className="content">
+        {notice && <div className="notice-banner" role="status">{notice}<button onClick={() => setNotice("")}>关闭</button></div>}
         <div className="welcome-row"><div><div className="eyebrow">AUDIT PROJECTS · 个人工作台</div><h1>{active ? active.name : "让审计工作，有序可循。"}</h1><p>{active ? "项目工作空间已选中。后续将在这里组织资料、检查记录与证据链。" : "集中管理项目资料、检查过程与审计证据，建立清晰、可追溯的工作脉络。"}</p></div><button className="primary-button" onClick={() => setShowCreate(true)}><Plus size={17} />新建项目</button></div>
-        {active ? <section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间已创建 · {active.updated}</p></div><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section> : <>
+        {active ? <><section className="active-project-panel"><div className="panel-icon"><FolderOpen size={22} /></div><div><strong>{active.name}</strong><p>项目空间 · {active.updated}</p><p className="project-path">{active.folderPath || "尚未关联本地文件夹"}{active.auditPeriod ? " · 审计期间：" + active.auditPeriod : ""}</p></div><button className="subtle-button" disabled={exportingFact} onClick={exportFactConfirmation}>{exportingFact ? "正在生成…" : "导出事实确认书（Word）"}</button><button className="subtle-button" onClick={() => setActiveId(null)}>返回总览</button></section><section className="project-cockpit">
+            <div className="cockpit-heading"><div><span className="eyebrow">PROJECT CONTROL CENTER</span><h2>项目驾驶舱</h2><p>以项目阶段任务跟踪审计进度；勾选状态由项目成员手动维护。</p></div><span className={"stage-pill " + (cockpitProgress.percent === 100 ? "stage-done" : cockpitProgress.completed ? "stage-active" : "stage-idle")}>{getProjectStage(active.checklist)}</span></div>
+            <div className="cockpit-kpis">
+              <article className="cockpit-kpi"><span>阶段任务完成</span><strong>{cockpitProgress.completed}<small> / {cockpitProgress.total}</small></strong><div className="progress-track"><i style={{ width: cockpitProgress.percent + "%" }} /></div><em>{cockpitProgress.percent}% 完成</em></article>
+              <article className="cockpit-kpi"><span>审计期间</span><strong className="kpi-text">{active.auditPeriod || "待设置"}</strong><em>项目基础信息</em></article>
+              <article className="cockpit-kpi"><span>SQL 方言</span><strong className="kpi-text">{active.dialect || "标准 SQL"}</strong><em>数据分析环境</em></article>
+              <article className="cockpit-kpi"><span>事实确认书编号</span><strong className="kpi-text">WE-{profile.employeeNo || "员工号"}-{String(profile.nextFactNumber || 1).padStart(4, "0")}</strong><em>下一份可用编号</em></article>
+            </div>
+            <div className="cockpit-body">
+              <section className="cockpit-tasks"><div className="cockpit-section-title"><h3>审计阶段任务</h3><span>{cockpitProgress.completed} 项已完成</span></div>
+                {PROJECT_TASKS.map(task => { const done = Boolean(active.checklist?.[task.id]); return <button type="button" key={task.id} className={"cockpit-task " + (done ? "task-complete" : "")} aria-pressed={done} onClick={() => { void toggleStageTask(active, task.id, done); }}><span className="task-check">{done ? "✓" : ""}</span><span className="task-copy"><b>{task.title}</b><small>{task.description}</small></span><span className="task-state">{done ? "已完成" : "待完成"}</span></button>; })}
+              </section>
+              <aside className="cockpit-details"><div className="cockpit-section-title"><h3>项目基本信息</h3></div><dl><dt>项目文件夹</dt><dd>{active.folderPath || "未关联"}</dd><dt>审计员</dt><dd>{profile.name || "尚未填写个人资料"}</dd><dt>员工号</dt><dd>{profile.employeeNo || "—"}</dd><dt>项目标签</dt><dd>{(active.tags || []).join("、") || "暂无标签"}</dd><dt>最近更新</dt><dd>{active.updated}</dd></dl><button type="button" className="outline-button cockpit-profile-action" onClick={() => { setProfileDraft(profile); setShowProfile(true); }}>维护审计员资料</button></aside>
+            </div>
+          </section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
-          <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>已创建的审计项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>资料文件</span><strong>—</strong><small>等待接入资料管理</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待跟进疑点</span><strong>—</strong><small>等待接入异常数据管理</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>检查日志</span><strong>—</strong><small>等待接入每日检查记录</small></article></div>
+          <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>本机已登记项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>已关联项目文件夹</span><strong>{linkedFolders}</strong><small>已配置本地工作目录</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待完成阶段任务</span><strong>{openTasks}</strong><small>按项目驾驶舱任务清单统计</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>已设置审计期间</span><strong>{scheduledProjects}</strong><small>已填写审计时间范围的项目</small></article></div>
           <div className="section-heading recent-heading"><h2>最近项目</h2><button className="text-button" onClick={() => setShowCreate(true)}>创建第一个项目 <ArrowDownToLine size={14} /></button></div>
           {projects.length === 0 ? <div className="empty-state"><div className="empty-illustration"><FolderKanban size={29} /><span><Plus size={13} /></span></div><h3>从一个审计项目开始</h3><p>创建项目后，即可逐步建立调阅资料、SQL 脚本、检查日志和证据链。</p><button className="outline-button" onClick={() => setShowCreate(true)}><Plus size={16} />新建项目</button></div> : <div className="project-list">{projects.filter(p => p.name.toLowerCase().includes(query.toLowerCase())).map(p => <button key={p.id} className="project-row" onClick={() => setActiveId(p.id)}><div className="project-row-icon"><FolderKanban size={19} /></div><span><b>{p.name}</b><small>本地项目 · 创建于 {p.updated}</small></span><ChevronDown size={16} /></button>)}</div>}
         </>}
@@ -50,6 +233,8 @@ export default function App() {
       </div>
       <footer className="statusbar"><span><i />本地工作空间</span><span>Audit Project Manager <b>0.1.0</b></span></footer>
     </main>
-    {showCreate && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowCreate(false); }}><form className="modal" onSubmit={createProject}><div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="icon-button" onClick={() => setShowCreate(false)}><X size={18} /></button></div><h2>新建审计项目</h2><p>为本次审计建立独立的工作空间。</p><label className="field-label" htmlFor="project-name">项目名称</label><input id="project-name" autoFocus value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="例如：2026 年度专项审计" maxLength={80} /><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowCreate(false)}>取消</button><button type="submit" className="primary-button" disabled={!projectName.trim()}><Plus size={16} />创建项目</button></div></form></div>}
+    {showProfile && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowProfile(false); }}><form className="modal" onSubmit={async e => { e.preventDefault(); const next = { name: profileDraft.name.trim(), employeeNo: profileDraft.employeeNo.trim(), nextFactNumber: profileDraft.employeeNo.trim() === profile.employeeNo ? (profile.nextFactNumber || 1) : 1 }; try { const saved = await invoke<Profile>("save_profile", { profile: next }); setProfile(saved); setProfileDraft(saved); setStoredValue(getStorage(), "apm-profile", JSON.stringify(saved)); setShowProfile(false); } catch (error) { setNotice("保存审计员资料失败：" + String(error)); } }}><div className="modal-top"><div className="modal-icon"><UserRound size={20}/></div><button type="button" className="icon-button" onClick={() => setShowProfile(false)}><X size={18}/></button></div><h2>个人资料</h2><p>用于自动代入项目成果和事实确认书的审计员信息。</p><label className="field-label">姓名</label><input value={profileDraft.name} onChange={e => setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名"/><label className="field-label">员工号</label><input value={profileDraft.employeeNo} onChange={e => setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号"/><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowProfile(false)}>取消</button><button type="submit" className="primary-button">保存资料</button></div></form></div>}
+    {showSettings && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowSettings(false); }}><div className="modal"><div className="modal-top"><div className="modal-icon"><SlidersHorizontal size={20}/></div><button className="icon-button" onClick={() => setShowSettings(false)}><X size={18}/></button></div><h2>界面显示设置</h2><label className="field-label">界面缩放：{fontScale}%</label><input type="range" min="85" max="150" step="5" value={fontScale} onChange={e => setFontScale(Number(e.target.value))}/><label className="field-label">导入自定义字体（WOFF / WOFF2 / TTF / OTF）</label><input type="file" accept=".woff,.woff2,.ttf,.otf" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; try { const buffer = await file.arrayBuffer(); const face = await new FontFace("AuditCustomFont", buffer).load(); document.fonts.add(face); document.documentElement.style.setProperty("--user-font", "AuditCustomFont"); setFontName("AuditCustomFont"); await saveCustomFont(buffer); setStoredValue(getStorage(), "apm-font-name", "AuditCustomFont"); setNotice("已载入并保存字体：" + file.name); } catch { setNotice("字体载入或保存失败，请检查字体文件后重试。"); } }} /><p className="font-help">支持 WOFF、WOFF2、TTF、OTF。字体文件保存在本机应用 IndexedDB 中。</p><div className="modal-actions"><button className="primary-button" onClick={() => setShowSettings(false)}>完成</button></div></div></div>}
+    {showCreate && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowCreate(false); }}><form className="modal" onSubmit={createProject}><div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="icon-button" onClick={() => setShowCreate(false)}><X size={18} /></button></div><h2>新建审计项目</h2><p>为本次审计建立独立的工作空间。</p><label className="field-label" htmlFor="project-name">项目名称</label><input id="project-name" autoFocus value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="例如：2026 年度专项审计" maxLength={80} /><label className="field-label">项目文件夹</label><div className="folder-picker"><input readOnly value={folderPath} placeholder="请选择项目文件夹" /><button type="button" className="outline-button" onClick={chooseFolder}><FolderOpen size={15}/>选择文件夹</button></div><label className="field-label">审计期间</label><input value={auditPeriod} onChange={e => setAuditPeriod(e.target.value)} placeholder="例如：2026-01-01 至 2026-12-31" /><label className="field-label">SQL 脚本方言</label><select value={dialect} onChange={e => setDialect(e.target.value)}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select><label className="field-label">项目标签（逗号分隔）</label><input value={tagsText} onChange={e => setTagsText(e.target.value)} placeholder="收入审计, 重点关注, 待复核" /><div className="tag-cloud">{tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean).map((t, i) => <span className={"tag-chip tag-" + (i % 6)} key={t}>{t}</span>)}</div><div className="modal-actions"><button type="button" className="subtle-button" onClick={() => setShowCreate(false)}>取消</button><button type="submit" className="primary-button" disabled={!projectName.trim() || !folderPath}><Plus size={16} />创建项目</button></div></form></div>}
   </div>;
 }
