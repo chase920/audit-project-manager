@@ -77,3 +77,4 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.62}input:fo
 .asset-reference-list>div{display:grid;gap:3px}
 .asset-reference-list span{font-size:10px}
 .asset-reference-list small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+.asset-metadata-panel{gap:12px}.asset-metadata-panel>label{display:grid;gap:7px;color:var(--muted);font-size:11px}.asset-metadata-panel textarea{width:100%;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:9px 10px;font:inherit;font-size:12px}
