@@ -88,3 +88,11 @@
 - 每轮结束更新开发历史、PR/commit、CI 结果、缺陷率和未完成需求。
 - 十轮完成的定义是 A-J 核心需求全部通过自动化测试，并完成 Windows 10/11 实机验收；UOS 在 Windows 稳定版后推进。
 
+
+
+### 第一轮收尾状态（2026-12-20）
+- [x] PR #47 已合并至 develop（`5fd7940`）。
+- [x] 对应 CI 前端/Rust 质量门禁通过。
+- [x] Windows NSIS 与中文 MSI 安装包在 Windows runner 构建成功，非空校验、SHA-256 计算和 artifact 上传通过。
+- [ ] Windows 10/11 实机安装、升级、启动、核心业务和卸载验收（尚未取得设备验证证据）。
+- 产物和哈希见 [开发历史第一轮收尾记录](DEVELOPMENT_HISTORY.md)；Actions artifact 保留 14 天。
