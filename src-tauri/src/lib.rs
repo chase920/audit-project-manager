@@ -1,6 +1,7 @@
 mod app_registry;
 mod asset_store;
 mod audit_log_store;
+mod anomaly_store;
 mod project_store;
 mod sql_store;
 
@@ -276,6 +277,77 @@ fn list_log_backlinks(
     audit_log_store::list_log_backlinks(&project_path, &target_type, &target_id)
 }
 
+#[tauri::command]
+fn create_anomaly(
+    project_path: String,
+    input: anomaly_store::AnomalyInput,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::create_anomaly(&project_path, &input)
+}
+
+#[tauri::command]
+fn get_anomaly(
+    project_path: String,
+    anomaly_id: String,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::get_anomaly(&project_path, &anomaly_id)
+}
+
+#[tauri::command]
+fn list_anomalies(
+    project_path: String,
+    query: String,
+    category: String,
+    status: String,
+) -> Result<Vec<anomaly_store::AnomalyRecord>, String> {
+    anomaly_store::list_anomalies(&project_path, &query, &category, &status)
+}
+
+#[tauri::command]
+fn update_anomaly(
+    project_path: String,
+    anomaly_id: String,
+    update: anomaly_store::AnomalyUpdate,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::update_anomaly(&project_path, &anomaly_id, &update)
+}
+
+#[tauri::command]
+fn transition_anomaly_status(
+    project_path: String,
+    anomaly_id: String,
+    input: anomaly_store::StatusTransitionInput,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::transition_anomaly_status(&project_path, &anomaly_id, &input)
+}
+
+#[tauri::command]
+fn link_anomaly_evidence(
+    project_path: String,
+    anomaly_id: String,
+    target_type: String,
+    target_id: String,
+    relation_type: String,
+) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
+    anomaly_store::link_anomaly_evidence(&project_path, &anomaly_id, &target_type, &target_id, &relation_type)
+}
+
+#[tauri::command]
+fn list_anomaly_evidence(
+    project_path: String,
+    anomaly_id: String,
+) -> Result<Vec<anomaly_store::AnomalyEvidenceRecord>, String> {
+    anomaly_store::list_anomaly_evidence(&project_path, &anomaly_id)
+}
+
+#[tauri::command]
+fn list_anomaly_history(
+    project_path: String,
+    anomaly_id: String,
+) -> Result<Vec<anomaly_store::AnomalyHistoryRecord>, String> {
+    anomaly_store::list_anomaly_history(&project_path, &anomaly_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -311,7 +383,15 @@ pub fn run() {
             get_audit_log,
             list_audit_logs,
             list_log_links,
-            list_log_backlinks
+            list_log_backlinks,
+            create_anomaly,
+            get_anomaly,
+            list_anomalies,
+            update_anomaly,
+            transition_anomaly_status,
+            link_anomaly_evidence,
+            list_anomaly_evidence,
+            list_anomaly_history
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
