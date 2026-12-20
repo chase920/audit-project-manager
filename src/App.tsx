@@ -12,6 +12,16 @@ type Theme = "light" | "dark" | "graphite";
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
 type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
+type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | null; originalName: string; relativePath: string | null; sizeBytes: number; sha256: string; mediaType: string; category: string; duplicateAssetId: string | null };
+type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number; duplicateReferenceCount: number };
+type AssetMetadataRecord = { category: string; tags: string[]; source: string; sourceDate: string; responsible: string; note: string };
+type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
+type AssetDuplicateReference = { id: string; assetId: string; sourceName: string; sourcePath: string; sha256: string; createdAt: string };
+type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
+type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
+type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
+type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
+type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -24,6 +34,39 @@ export default function App() {
   const [projectName, setProjectName] = useState("");
   const [folderPath, setFolderPath] = useState("");
   const [notice, setNotice] = useState("");
+  const [assetCategory, setAssetCategory] = useState("未分类");
+  const [duplicatePolicy, setDuplicatePolicy] = useState<"skip" | "reference">("skip");
+  const [importingAssets, setImportingAssets] = useState(false);
+  const [assetImportSummary, setAssetImportSummary] = useState("");
+  const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [loadingAssets, setLoadingAssets] = useState(false);
+  const [selectedAssetId, setSelectedAssetId] = useState("");
+  const [assetVersions, setAssetVersions] = useState<AssetVersionRecord[]>([]);
+  const [assetReferences, setAssetReferences] = useState<AssetDuplicateReference[]>([]);
+  const [loadingAssetVersions, setLoadingAssetVersions] = useState(false);
+  const [addingAssetVersion, setAddingAssetVersion] = useState(false);
+  const [assetVersionNote, setAssetVersionNote] = useState("");
+  const [assetMetadataId, setAssetMetadataId] = useState("");
+  const [assetMetadataDraft, setAssetMetadataDraft] = useState<AssetMetadataRecord>({ category: "未分类", tags: [], source: "", sourceDate: "", responsible: "", note: "" });
+  const [savingAssetMetadata, setSavingAssetMetadata] = useState(false);
+  const [sqlScripts, setSqlScripts] = useState<SqlScriptRecord[]>([]);
+  const [selectedSqlScriptId, setSelectedSqlScriptId] = useState("");
+  const [sqlVersions, setSqlVersions] = useState<SqlScriptVersionRecord[]>([]);
+  const [selectedSqlVersionId, setSelectedSqlVersionId] = useState("");
+  const [sqlRuns, setSqlRuns] = useState<SqlRunRecord[]>([]);
+  const [sqlTitle, setSqlTitle] = useState("");
+  const [sqlCategory, setSqlCategory] = useState("未分类");
+  const [sqlContent, setSqlContent] = useState("");
+  const [sqlChangeNote, setSqlChangeNote] = useState("");
+  const [sqlRunAt, setSqlRunAt] = useState(() => new Date().toISOString().slice(0, 16));
+  const [sqlExecutor, setSqlExecutor] = useState("");
+  const [sqlEnvironment, setSqlEnvironment] = useState("");
+  const [sqlOutcome, setSqlOutcome] = useState("manual-success");
+  const [sqlRunSummary, setSqlRunSummary] = useState("");
+  const [sqlRunNote, setSqlRunNote] = useState("");
+  const [sqlBusy, setSqlBusy] = useState(false);
+  const [sqlValidation, setSqlValidation] = useState<SqlValidationResult | null>(null);
+  const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -87,6 +130,47 @@ export default function App() {
       .catch(error => setNotice("保存当前项目选择失败：" + String(error)));
   }, [activeId, registryLoaded, registeredProjectIds]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) {
+      setSqlScripts([]);
+      setSelectedSqlScriptId("");
+      setSqlVersions([]);
+      setSqlRuns([]);
+      return;
+    }
+    invoke<SqlScriptRecord[]>("list_sql_scripts", { projectPath: active.folderPath })
+      .then(records => {
+        if (cancelled) return;
+        setSqlScripts(records);
+        setSelectedSqlScriptId(current => records.some(item => item.id === current) ? current : records[0]?.id || "");
+      })
+      .catch(error => { if (!cancelled) setNotice("读取 SQL 脚本库失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath || !selectedSqlScriptId) {
+      setSqlVersions([]);
+      setSqlRuns([]);
+      return;
+    }
+    Promise.all([
+      invoke<SqlScriptVersionRecord[]>("list_sql_script_versions", { projectPath: active.folderPath, scriptId: selectedSqlScriptId }),
+      invoke<SqlRunRecord[]>("list_manual_sql_runs", { projectPath: active.folderPath, scriptId: selectedSqlScriptId }),
+    ]).then(([versions, runs]) => {
+      if (cancelled) return;
+      setSqlVersions(versions);
+      setSqlRuns(runs);
+      if (versions[0]) {
+        setSelectedSqlVersionId(versions[0].id);
+        setSqlContent(versions[0].content);
+      }
+    }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath, selectedSqlScriptId]);
+
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
   useEffect(() => { let cancelled = false; loadCustomFont().then(async (buffer) => { if (!buffer || cancelled) return; try { const face = await new FontFace("AuditCustomFont", buffer).load(); if (!cancelled) { document.fonts.add(face); setFontName("AuditCustomFont"); } } catch { setNotice("已保存的自定义字体无法载入，请重新导入字体文件。"); } }).catch(() => { if (!cancelled) setNotice("读取自定义字体失败，可在设置中重新导入。"); }); return () => { cancelled = true; }; }, []);
@@ -110,6 +194,20 @@ export default function App() {
   }, []);
 
 
+  useEffect(() => {
+    setSelectedAssetId("");
+    setAssetVersions([]);
+    setAssetReferences([]);
+    if (!active?.folderPath) { setAssets([]); return; }
+    let cancelled = false;
+    setLoadingAssets(true);
+    invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath })
+      .then(items => { if (!cancelled) setAssets(items); })
+      .catch(error => { if (!cancelled) setNotice("读取资料清单失败：" + String(error)); })
+      .finally(() => { if (!cancelled) setLoadingAssets(false); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
+
   async function chooseFolder() {
     try { const selected = await open({ directory: true, multiple: false, title: "选择审计项目文件夹" }); if (typeof selected === "string") setFolderPath(selected); }
     catch (error) { setNotice("文件夹选择失败：" + String(error)); }
@@ -125,6 +223,265 @@ export default function App() {
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
+  async function importAssets() {
+    if (!active?.folderPath) {
+      setNotice("当前项目尚未关联有效文件夹，无法导入资料。");
+      return;
+    }
+    if (importingAssets) return;
+    try {
+      const selected = await open({
+        multiple: true,
+        directory: false,
+        title: "选择需要导入的审计资料",
+      });
+      const paths = Array.isArray(selected) ? selected : selected ? [selected] : [];
+      if (paths.length === 0) return;
+      setImportingAssets(true);
+      let imported = 0;
+      let duplicates = 0;
+      let referenced = 0;
+      const failures: string[] = [];
+      for (const sourcePath of paths) {
+        try {
+          const result = await invoke<AssetImportResult>("import_asset", {
+            projectPath: active.folderPath,
+            sourcePath,
+            category: assetCategory,
+          });
+          if (result.status === "imported") imported += 1;
+          else {
+            duplicates += 1;
+            if (duplicatePolicy === "reference" && result.duplicateAssetId) {
+              await invoke("create_duplicate_reference", {
+                projectPath: active.folderPath,
+                assetId: result.duplicateAssetId,
+                sourcePath,
+                sha256: result.sha256,
+              });
+              referenced += 1;
+            }
+          }
+        } catch (error) {
+          failures.push(sourcePath.split(/[\\/]/).pop() + "：" + String(error));
+        }
+      }
+      const summary = `导入完成：新增 ${imported} 份，重复 ${duplicates} 份，建立引用 ${referenced} 条，失败 ${failures.length} 份。`;
+      setAssetImportSummary(failures.length ? summary + " " + failures.slice(0, 3).join("；") : summary);
+      const catalog = await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath });
+      setAssets(catalog);
+    } catch (error) {
+      setNotice("选择或导入资料失败：" + String(error));
+    } finally {
+      setImportingAssets(false);
+    }
+  }
+
+  async function validateSqlDraft() {
+    if (validatingSql) return;
+    setValidatingSql(true);
+    try {
+      const result = await invoke<SqlValidationResult>("validate_sql_text", { content: sqlContent });
+      setSqlValidation(result);
+    } catch (error) { setNotice("SQL 静态检查失败：" + String(error)); }
+    finally { setValidatingSql(false); }
+  }
+
+  async function openAssetMetadata(asset: AssetRecord) {
+    if (!active?.folderPath) return;
+    try {
+      const metadata = await invoke<AssetMetadataRecord>("get_asset_metadata", {
+        projectPath: active.folderPath,
+        assetId: asset.id,
+      });
+      setAssetMetadataId(asset.id);
+      setAssetMetadataDraft(metadata);
+    } catch (error) { setNotice("读取资料元数据失败：" + String(error)); }
+  }
+
+  async function saveAssetMetadata() {
+    if (!active?.folderPath || !assetMetadataId || savingAssetMetadata) return;
+    setSavingAssetMetadata(true);
+    try {
+      const saved = await invoke<AssetMetadataRecord>("update_asset_metadata", {
+        projectPath: active.folderPath,
+        assetId: assetMetadataId,
+        metadata: assetMetadataDraft,
+      });
+      setAssetMetadataDraft(saved);
+      setAssets(items => items.map(item => item.id === assetMetadataId ? { ...item, category: saved.category } : item));
+      setNotice("资料分类、标签和来源信息已保存。");
+    } catch (error) { setNotice("保存资料元数据失败：" + String(error)); }
+    finally { setSavingAssetMetadata(false); }
+  }
+
+  async function createSqlScript() {
+    if (!active?.folderPath || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const record = await invoke<SqlScriptRecord>("create_sql_script", {
+        projectPath: active.folderPath,
+        title: sqlTitle,
+        dialect: active.dialect || "标准 SQL",
+        category: sqlCategory,
+        content: sqlContent,
+      });
+      setSqlScripts(items => [record, ...items]);
+      setSelectedSqlScriptId(record.id);
+      setSqlTitle("");
+      setSqlChangeNote("");
+      setNotice("SQL 脚本及首个不可变版本已保存。软件不会连接数据库或执行 SQL。");
+    } catch (error) { setNotice("创建 SQL 脚本失败：" + String(error)); }
+    finally { setSqlBusy(false); }
+  }
+
+  async function saveSqlVersion() {
+    if (!active?.folderPath || !selectedSqlScriptId || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const version = await invoke<SqlScriptVersionRecord>("create_sql_script_version", {
+        projectPath: active.folderPath,
+        scriptId: selectedSqlScriptId,
+        content: sqlContent,
+        changeNote: sqlChangeNote,
+      });
+      setSqlVersions(items => [version, ...items]);
+      setSelectedSqlVersionId(version.id);
+      setSqlScripts(items => items.map(item => item.id === selectedSqlScriptId
+        ? { ...item, currentVersionId: version.id, currentVersionNo: version.versionNo, updatedAt: version.createdAt }
+        : item));
+      setSqlChangeNote("");
+      setNotice("已保存新的 SQL 脚本版本，历史版本保持不变。");
+    } catch (error) { setNotice("保存 SQL 版本失败：" + String(error)); }
+    finally { setSqlBusy(false); }
+  }
+
+  async function saveManualSqlRun() {
+    if (!active?.folderPath || !selectedSqlScriptId || !selectedSqlVersionId || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const record = await invoke<SqlRunRecord>("record_manual_sql_run", {
+        projectPath: active.folderPath,
+        scriptId: selectedSqlScriptId,
+        scriptVersionId: selectedSqlVersionId,
+        input: {
+          runAt: sqlRunAt,
+          executor: sqlExecutor,
+          environment: sqlEnvironment,
+          outcome: sqlOutcome,
+          summary: sqlRunSummary,
+          note: sqlRunNote,
+        },
+      });
+      setSqlRuns(items => [record, ...items]);
+      setSqlRunSummary("");
+      setSqlRunNote("");
+      setNotice("已登记人工运行结果，并绑定到所选脚本版本。");
+    } catch (error) { setNotice("登记 SQL 运行结果失败：" + String(error)); }
+    finally { setSqlBusy(false); }
+  }
+
+  async function importAssetDirectory() {
+    if (!active?.folderPath || importingAssets) return;
+    try {
+      const selected = await open({
+        multiple: false,
+        directory: true,
+        title: "选择需要批量导入的审计资料目录",
+      });
+      if (!selected || Array.isArray(selected)) return;
+      setImportingAssets(true);
+      const report = await invoke<AssetBatchResult>("import_assets_from_directory", {
+        projectPath: active.folderPath,
+        sourceDirectory: selected,
+        category: assetCategory,
+        duplicatePolicy,
+      });
+      const failures = report.items.filter(item => item.error).slice(0, 3);
+      setAssetImportSummary(
+        `目录导入完成：扫描 ${report.total} 个文件，新增 ${report.imported} 份，重复 ${report.duplicates} 份，建立引用 ${report.referenced} 条，失败 ${report.failed} 份。` +
+        (failures.length ? " 失败示例：" + failures.map(item => (item.sourcePath || "目录项") + "：" + item.error).join("；") : ""),
+      );
+      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+    } catch (error) {
+      setNotice("目录批量导入失败：" + String(error));
+    } finally {
+      setImportingAssets(false);
+    }
+  }
+
+  async function openAssetVersions(asset: AssetRecord) {
+    if (!active?.folderPath) return;
+    setSelectedAssetId(asset.id);
+    setLoadingAssetVersions(true);
+    try {
+      const [versions, references] = await Promise.all([
+        invoke<AssetVersionRecord[]>("list_asset_versions", {
+          projectPath: active.folderPath,
+          assetId: asset.id,
+        }),
+        invoke<AssetDuplicateReference[]>("list_duplicate_references", {
+          projectPath: active.folderPath,
+          assetId: asset.id,
+        }),
+      ]);
+      setAssetVersions(versions);
+      setAssetReferences(references);
+    } catch (error) {
+      setNotice("读取资料版本失败：" + String(error));
+      setAssetVersions([]);
+      setAssetReferences([]);
+    } finally {
+      setLoadingAssetVersions(false);
+    }
+  }
+
+  async function addAssetVersion() {
+    const asset = assets.find(item => item.id === selectedAssetId);
+    if (!asset || !active?.folderPath || addingAssetVersion) return;
+    try {
+      const selected = await open({
+        multiple: false,
+        directory: false,
+        title: "选择该资料的新版本文件",
+      });
+      if (!selected || Array.isArray(selected)) return;
+      setAddingAssetVersion(true);
+      await invoke<AssetVersionRecord>("add_asset_version", {
+        projectPath: active.folderPath,
+        assetId: asset.id,
+        sourcePath: selected,
+        note: assetVersionNote,
+      });
+      setAssetVersionNote("");
+      await openAssetVersions(asset);
+      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+      setAssetImportSummary("资料新版本已保存，历史版本保持不变。");
+    } catch (error) {
+      setNotice("新增资料版本失败：" + String(error));
+    } finally {
+      setAddingAssetVersion(false);
+    }
+  }
+
+  async function restoreAssetVersion(version: AssetVersionRecord) {
+    const asset = assets.find(item => item.id === selectedAssetId);
+    if (!asset || !active?.folderPath) return;
+    if (!window.confirm(`将版本 ${version.versionNo} 恢复为当前版本？系统会新增一个版本记录，不会覆盖历史版本。`)) return;
+    try {
+      await invoke<AssetVersionRecord>("restore_asset_version", {
+        projectPath: active.folderPath,
+        assetId: asset.id,
+        versionNo: version.versionNo,
+      });
+      await openAssetVersions(asset);
+      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+      setAssetImportSummary(`已从版本 ${version.versionNo} 创建新的恢复版本。`);
+    } catch (error) {
+      setNotice("恢复资料版本失败：" + String(error));
+    }
+  }
+
   async function toggleStageTask(project: Project, taskId: string, done: boolean) {
     const checklist = { ...(project.checklist || {}), [taskId]: !done };
     const updated = new Date().toLocaleDateString("zh-CN");
@@ -223,7 +580,84 @@ export default function App() {
               </section>
               <aside className="cockpit-details"><div className="cockpit-section-title"><h3>项目基本信息</h3></div><dl><dt>项目文件夹</dt><dd>{active.folderPath || "未关联"}</dd><dt>审计员</dt><dd>{profile.name || "尚未填写个人资料"}</dd><dt>员工号</dt><dd>{profile.employeeNo || "—"}</dd><dt>项目标签</dt><dd>{(active.tags || []).join("、") || "暂无标签"}</dd><dt>最近更新</dt><dd>{active.updated}</dd></dl><button type="button" className="outline-button cockpit-profile-action" onClick={() => { setProfileDraft(profile); setShowProfile(true); }}>维护审计员资料</button></aside>
             </div>
-          </section><section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
+          </section><section className="workspace-settings asset-import-panel">
+            <div><strong>审计资料导入</strong><p>原始文件按 SHA-256 保存；相同内容会识别为重复资料，不会重复复制。</p></div>
+            <label>资料分类<select value={assetCategory} onChange={event => setAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select></label>
+            <label>重复资料处理<select value={duplicatePolicy} onChange={event => setDuplicatePolicy(event.target.value as "skip" | "reference")}><option value="skip">跳过重复资料</option><option value="reference">建立来源引用（不复制文件）</option></select></label>
+            <div className="asset-import-actions">
+              <button type="button" className="outline-button" onClick={() => void importAssets()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "选择文件导入"}</button>
+              <button type="button" className="outline-button" onClick={() => void importAssetDirectory()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "批量导入目录"}</button>
+            </div>
+            {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
+          </section>
+          <section className="workspace-settings asset-catalog">
+            <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
+            {assets.length === 0 ? <p className="asset-empty">{loadingAssets ? "正在加载资料…" : "尚无导入资料。导入后将在此显示原件信息和版本数量。"}</p> :
+              <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}>
+                <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
+                <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用</span>
+                <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
+                <button type="button" className="outline-button asset-version-open" onClick={() => void openAssetMetadata(asset)}>维护信息</button><button type="button" className="outline-button asset-version-open" onClick={() => void openAssetVersions(asset)}>版本管理</button>
+              </article>)}</div>}
+            {selectedAssetId && <div className="asset-version-panel">
+              <div className="section-heading"><h4>版本历史：{assets.find(item => item.id === selectedAssetId)?.originalName || ""}</h4><button type="button" className="outline-button" onClick={() => { setSelectedAssetId(""); setAssetVersions([]); setAssetReferences([]); }}>收起</button></div>
+              {loadingAssetVersions ? <p className="asset-empty">正在读取版本历史…</p> : assetVersions.length === 0 ? <p className="asset-empty">尚无版本记录。</p> :
+                <div className="asset-version-list">{assetVersions.map(version => <article className="asset-version-row" key={version.id}>
+                  <div><b>版本 {version.versionNo}</b><small>{version.note || "无备注"} · {(version.sizeBytes / 1024).toFixed(1)} KB</small><small title={version.sha256}>SHA-256 {version.sha256.slice(0, 16)}…</small></div>
+                  {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
+                </article>)}</div>}
+              {assetReferences.length > 0 && <div className="asset-reference-list">
+                <b>重复来源引用（不重复存储文件）</b>
+                {assetReferences.map(reference => <div key={reference.id}><span>{reference.sourceName}</span><small title={reference.sourcePath}>{reference.sourcePath}</small></div>)}
+              </div>}
+              <div className="asset-version-create"><input value={assetVersionNote} onChange={event => setAssetVersionNote(event.target.value)} placeholder="版本说明（例如：补充银行流水）" maxLength={200} /><button type="button" className="outline-button" onClick={() => void addAssetVersion()} disabled={addingAssetVersion}>{addingAssetVersion ? "正在保存…" : "选择文件并新增版本"}</button></div>
+            </div>}
+          </section>
+          {assetMetadataId && <section className="workspace-settings asset-metadata-panel">
+            <div className="section-heading"><h3>资料元数据维护</h3><button type="button" className="outline-button" onClick={() => setAssetMetadataId("")}>收起</button></div>
+            <div className="sql-editor-grid">
+              <label>资料分类<select value={assetMetadataDraft.category} onChange={event => setAssetMetadataDraft(value => ({ ...value, category: event.target.value }))}><option value="未分类">未分类</option><option value="公共资料">公共资料</option><option value="专门资料">专门资料</option></select></label>
+              <label>标签（逗号分隔）<input value={assetMetadataDraft.tags.join(", ")} onChange={event => setAssetMetadataDraft(value => ({ ...value, tags: event.target.value.split(/[，,]/).map(tag => tag.trim()).filter(Boolean) }))} placeholder="重点、资金、合同" /></label>
+              <label>资料来源<input value={assetMetadataDraft.source} onChange={event => setAssetMetadataDraft(value => ({ ...value, source: event.target.value }))} maxLength={160} placeholder="例如：被审计单位提供" /></label>
+              <label>来源日期<input value={assetMetadataDraft.sourceDate} onChange={event => setAssetMetadataDraft(value => ({ ...value, sourceDate: event.target.value }))} maxLength={40} placeholder="例如：2026-12-20" /></label>
+              <label>责任人<input value={assetMetadataDraft.responsible} onChange={event => setAssetMetadataDraft(value => ({ ...value, responsible: event.target.value }))} maxLength={120} /></label>
+            </div>
+            <label>备注<textarea value={assetMetadataDraft.note} onChange={event => setAssetMetadataDraft(value => ({ ...value, note: event.target.value }))} rows={3} maxLength={2000} /></label>
+            <button type="button" className="outline-button" onClick={() => void saveAssetMetadata()} disabled={savingAssetMetadata}>{savingAssetMetadata ? "正在保存…" : "保存资料元数据"}</button>
+          </section>}
+          <section className="workspace-settings sql-workbench">
+            <div className="section-heading"><h3>SQL 脚本工作台</h3><span>{sqlScripts.length} 份脚本 · 仅存储与追溯</span></div>
+            <p>此工作台不建立数据库连接、不执行 SQL、不保存数据库凭据。运行结果由审计人员在外部环境完成后手工登记。</p>
+            <div className="sql-editor-grid">
+              <label>脚本名称<input value={sqlTitle} onChange={event => setSqlTitle(event.target.value)} placeholder="例如：收入完整性核查" maxLength={120} /></label>
+              <label>脚本分类<input value={sqlCategory} onChange={event => setSqlCategory(event.target.value)} placeholder="例如：收入、往来、资金" maxLength={40} /></label>
+            </div>
+            <textarea className="sql-content-editor" value={sqlContent} onChange={event => setSqlContent(event.target.value)} placeholder="在此粘贴或编写 SQL 脚本。保存只会存储文本，不会执行。" rows={8} />
+            <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void validateSqlDraft()} disabled={validatingSql || !sqlContent.trim()}>{validatingSql ? "正在检查…" : "离线静态检查"}</button><span className="sql-validation-note">仅检查引号、注释和括号平衡，不连接数据库、不执行 SQL，也不替代数据库方言解析器。</span></div>
+            {sqlValidation && <div className={"sql-validation-result " + (sqlValidation.valid ? "valid" : "invalid")} role="status">{sqlValidation.valid ? "基础词法检查通过" : "发现需要检查的问题"} · 已检查 {sqlValidation.checkedBytes} 字节{sqlValidation.issues.map((issue, index) => <p key={index}>{issue}</p>)}</div>}
+            <div className="asset-import-actions">
+              <button type="button" className="outline-button" onClick={() => void createSqlScript()} disabled={sqlBusy || !active.folderPath || !sqlTitle.trim() || !sqlContent.trim()}>保存为新脚本</button>
+              <button type="button" className="outline-button" onClick={() => void saveSqlVersion()} disabled={sqlBusy || !selectedSqlScriptId || !sqlContent.trim()}>保存新版本</button>
+              <input value={sqlChangeNote} onChange={event => setSqlChangeNote(event.target.value)} placeholder="版本说明" maxLength={500} />
+            </div>
+            <label>选择脚本<select value={selectedSqlScriptId} onChange={event => setSelectedSqlScriptId(event.target.value)}><option value="">请选择</option>{sqlScripts.map(script => <option key={script.id} value={script.id}>{script.title} · {script.dialect} · v{script.currentVersionNo}</option>)}</select></label>
+            {selectedSqlScriptId && <div className="sql-history">
+              <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+              <div className="sql-run-form"><b>人工运行结果登记（不执行 SQL）</b>
+                <div className="sql-editor-grid">
+                  <label>运行时间<input value={sqlRunAt} onChange={event => setSqlRunAt(event.target.value)} /></label>
+                  <label>执行人<input value={sqlExecutor} onChange={event => setSqlExecutor(event.target.value)} placeholder="审计人员" /></label>
+                  <label>外部环境<input value={sqlEnvironment} onChange={event => setSqlEnvironment(event.target.value)} placeholder="例如：只读审计环境" /></label>
+                  <label>结果类型<select value={sqlOutcome} onChange={event => setSqlOutcome(event.target.value)}><option value="manual-success">人工确认成功</option><option value="manual-failure">人工确认失败</option><option value="partial">部分成功</option><option value="unknown">结果未知</option></select></label>
+                </div>
+                <input value={sqlRunSummary} onChange={event => setSqlRunSummary(event.target.value)} placeholder="结果摘要" maxLength={2000} />
+                <textarea value={sqlRunNote} onChange={event => setSqlRunNote(event.target.value)} placeholder="运行备注" rows={2} maxLength={4000} />
+                <button type="button" className="outline-button" onClick={() => void saveManualSqlRun()} disabled={sqlBusy || !selectedSqlVersionId || !sqlRunAt.trim()}>保存人工运行记录（绑定所选版本）</button>
+                <div className="sql-run-list">{sqlRuns.map(run => <article key={run.id}><b>{run.runAt} · {run.outcome}</b><small>版本 {sqlVersions.find(version => version.id === run.scriptVersionId)?.versionNo ?? run.scriptVersionId} · {run.executor || "未填写执行人"} · {run.environment || "未填写环境"}</small><p>{run.summary || "无结果摘要"}</p></article>)}</div>
+              </div>
+            </div>}
+          </section>
+          <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>本机已登记项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>已关联项目文件夹</span><strong>{linkedFolders}</strong><small>已配置本地工作目录</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待完成阶段任务</span><strong>{openTasks}</strong><small>按项目驾驶舱任务清单统计</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>已设置审计期间</span><strong>{scheduledProjects}</strong><small>已填写审计时间范围的项目</small></article></div>
           <div className="section-heading recent-heading"><h2>最近项目</h2><button className="text-button" onClick={() => setShowCreate(true)}>创建第一个项目 <ArrowDownToLine size={14} /></button></div>

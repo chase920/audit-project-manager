@@ -20,7 +20,7 @@
 - [x] Standard project folder initialization
 - [x] Reject symlink/non-directory managed paths and database files
 - [ ] Versioned migration framework and failure recovery
-- [ ] Asset import and file signature detection
+- [ ] Asset import and file signature detection (backend implementation started on `round2/asset-import-foundation`; pending CI and UI integration)
 - [ ] Public / Specialized material categories
 - [ ] Complete path containment, file size and archive safety controls
 - [ ] SHA-256 content-addressed snapshots and restore
@@ -28,9 +28,12 @@
 
 ## Milestone 3 — Knowledge and SQL workflow
 - [ ] Markdown editor, daily logs, wikilinks and backlinks
-- [ ] SQL script storage, organization, comments, dialect, highlighting and offline static validation
-- [ ] Immutable SQL versions and text diff
-- [ ] Manual SQL run records linked to exact script versions
+- [x] SQL script storage, organization, dialect and project-scoped list
+- [x] Immutable SQL version snapshots with SHA-256 and current-version pointer
+- [x] Manual SQL run records linked to exact script versions
+- [x] Offline lexical validation for balanced strings, quoted identifiers, comments and parentheses
+- [ ] SQL syntax highlighting and full dialect-aware static parser
+- [ ] Version text diff and restore-as-new-version
 - [ ] Import original result attachments byte-for-byte
 - [ ] Run history search, filters and summaries
 - [ ] One-click local ZIP export with CSV, JSON manifest and original attachments
@@ -90,9 +93,49 @@
 
 
 
+### 第二轮当前交付状态（2026-12-20）
+- 已实现：单文件导入基础、扩展名/签名校验、SHA-256 内容寻址、重复内容识别、SQLite 资料元数据、导入后初始版本 v1、资料清单查询与前端展示。
+- 正在验收：当前资料导入与清单展示提交的 Windows CI。
+- 尚未完成：重复资料引用策略、目录递归批量导入、可取消/进度、分类/标签/元数据编辑、版本历史/差异/恢复、DOCX/XLSX/PDF 只读预览。
+- 因此 C-01/C-03/C-04/C-06/C-09/C-10 均不得整体勾选完成。
+
+
+### 第二轮并行支线进展：资料版本管理
+- 已实现版本历史查询、新版本快照、历史版本恢复（恢复时创建新版本，不覆盖历史）。
+- 已实现前端版本历史和恢复操作。
+- 仍需完成 CI、实机验收，以及版本内容损坏/路径异常/并发新增版本等边界场景测试。
+
+
+### 第二轮进度补充：目录批量导入
+- 已新增递归目录导入、单文件复用现有签名校验与 SHA-256 去重流程、失败明细和汇总 UI。
+- 已加入 32 层深度、5000 文件数量上限，拒绝符号链接并跳过项目内部 `.audit` 管理目录。
+- 实时进度、取消、断点续传尚未实现，仍列为待完成项。
+
+
+### 第二轮进展补充：重复资料引用
+- 新增数据库 schema v3，支持重复资料来源引用而不重复复制内容。
+- 单文件与目录导入可选择跳过重复文件或建立引用；建立引用前再次核验 SHA-256。
+- 资料列表和详情展示引用数量与来源路径。
+- 迁移、幂等和哈希一致性测试已加入，等待 CI。
+
+
+### 第三轮当前交付状态（2026-12-20）
+- 已开发（待 CI 验收）：SQL 脚本本地存储、方言/分类、SHA-256 不可变版本快照、版本列表、当前版本指针、人工运行结果登记、运行记录与精确脚本版本绑定、项目隔离 IPC 和工作台 UI。
+- 新增离线词法检查：识别未闭合字符串/标识符、块注释和括号不平衡；该检查不冒充完整方言语法解析。
+- 产品边界：SQL 工作台仅存储脚本文本和人工录入的运行结果；未实现数据库连接、SQL 执行器、凭据保存或自动化浏览器功能。
+- 尚未完成：注释/高亮、离线静态语法检查、版本差异、运行结果附件、筛选统计和一键归档导出。
+- 本轮质量门槛：TypeScript/Vite、Rust fmt/Clippy/check/test 全部通过；新增版本历史、跨脚本版本绑定、无效结果类型和项目路径安全测试。
+
+
 ### 第一轮收尾状态（2026-12-20）
 - [x] PR #47 已合并至 develop（`5fd7940`）。
 - [x] 对应 CI 前端/Rust 质量门禁通过。
-- [x] Windows NSIS 与中文 MSI 安装包在 Windows runner 构建成功，非空校验、SHA-256 计算和 artifact 上传通过。
-- [ ] Windows 10/11 实机安装、升级、启动、核心业务和卸载验收（尚未取得设备验证证据）。
-- 产物和哈希见 [开发历史第一轮收尾记录](DEVELOPMENT_HISTORY.md)；Actions artifact 保留 14 天。
+- [x] Windows NSIS 与中文 MSI 安装包在 Windows runner 构建成功，SHA-256 和 artifact 上传通过。
+- [ ] Windows 10/11 实机安装、升级、启动、核心业务和卸载验收。
+
+
+### 第二轮补充支线：资料元数据管理
+- [x] 资料分类、标签、来源、来源日期、责任人和备注的读取/编辑/保存。
+- [x] SQLite Immediate 事务更新，保留未知 JSON 字段；损坏元数据拒绝覆盖。
+- [x] 前端资料清单增加“维护信息”编辑入口。
+- [ ] 批量元数据编辑、资料预览、资料与日志/SQL/异常/成果关系、资料清单导出。
