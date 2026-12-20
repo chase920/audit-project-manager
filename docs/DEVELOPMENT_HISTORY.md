@@ -662,3 +662,5 @@
 - 当前状态：CODE-DONE / CI-PENDING；尚未包括日志模板、附件、导出、全文索引和 Windows 实机验收。
 
 - 集成基线已随 PR #57 合并进入 develop（2026-12-20）；PR #58 已调整为直接对 develop 进行独立验收。
+
+- CI 验收分支由 round4/log-knowledge-base-ci 独立发起，确保目标 develop 的 pull_request 质量门禁执行。
