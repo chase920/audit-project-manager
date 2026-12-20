@@ -406,11 +406,14 @@ pub fn restore_asset_version(
     let root = project_root(project_path)?;
     let connection = Connection::open(root.join(".audit").join("project.db"))
         .map_err(|e| format!("打开项目数据库失败：{e}"))?;
-    let relative_path: String = connection
+    let (relative_path, original_name): (String, String) = connection
         .query_row(
-            "SELECT relative_path FROM asset_versions WHERE asset_id = ?1 AND version_no = ?2",
+            "SELECT v.relative_path, a.original_name
+             FROM asset_versions v
+             JOIN assets a ON a.id = v.asset_id
+             WHERE v.asset_id = ?1 AND v.version_no = ?2",
             params![asset_id, version_no],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .map_err(|e| format!("查询待恢复版本失败：{e}"))?
@@ -425,14 +428,45 @@ pub fn restore_asset_version(
         return Err("资料版本记录路径无效，拒绝恢复。".into());
     }
     let source = root.join(relative);
-    create_asset_version(
+    let source_metadata =
+        fs::symlink_metadata(&source).map_err(|e| format!("无法读取历史版本文件：{e}"))?;
+    if source_metadata.file_type().is_symlink() || !source_metadata.is_file() {
+        return Err("历史版本文件无效，拒绝恢复。".into());
+    }
+    let extension = Path::new(&original_name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty())
+        .ok_or("原始资料文件扩展名无效，无法恢复。")?;
+    let temp_id = NEXT_TEMP_ID.fetch_add(1, Ordering::Relaxed);
+    let temporary = root.join(".audit").join(format!(
+        ".restore-{}-{temp_id}.{extension}",
+        std::process::id()
+    ));
+    let mut source_file = File::open(&source).map_err(|e| format!("打开历史版本文件失败：{e}"))?;
+    let mut temporary_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|e| format!("安全创建恢复临时文件失败：{e}"))?;
+    if let Err(error) = std::io::copy(&mut source_file, &mut temporary_file) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("准备历史版本恢复文件失败：{error}"));
+    }
+    if let Err(error) = temporary_file.sync_all() {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("刷新历史版本恢复文件失败：{error}"));
+    }
+    drop(temporary_file);
+    let result = create_asset_version(
         project_path,
         asset_id,
-        source.to_str().ok_or("版本文件路径编码无效。")?,
+        temporary.to_str().ok_or("恢复临时文件路径编码无效。")?,
         &format!("恢复自版本 {version_no}"),
-    )
+    );
+    let _ = fs::remove_file(&temporary);
+    result
 }
-
 
 const MAX_DIRECTORY_FILES: usize = 5000;
 const MAX_DIRECTORY_DEPTH: usize = 32;
@@ -462,7 +496,9 @@ fn collect_directory_files(
     files: &mut Vec<Result<PathBuf, String>>,
 ) -> Result<(), String> {
     if depth > MAX_DIRECTORY_DEPTH {
-        return Err(format!("目录层级超过 {MAX_DIRECTORY_DEPTH} 层，已停止递归。"));
+        return Err(format!(
+            "目录层级超过 {MAX_DIRECTORY_DEPTH} 层，已停止递归。"
+        ));
     }
     let mut entries = fs::read_dir(directory)
         .map_err(|e| format!("读取目录失败 {}：{e}", directory.display()))?
@@ -497,8 +533,7 @@ pub fn import_assets_from_directory(
 ) -> Result<AssetBatchResult, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_directory);
-    let metadata = fs::symlink_metadata(source)
-        .map_err(|e| format!("无法读取待导入目录：{e}"))?;
+    let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取待导入目录：{e}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("批量导入来源必须是普通目录，不能是符号链接。".into());
     }
@@ -587,7 +622,6 @@ pub fn import_assets_from_directory(
     })
 }
 
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetDuplicateReference {
@@ -605,7 +639,9 @@ fn hash_source_file(path: &Path) -> Result<String, String> {
     let mut buffer = [0_u8; 64 * 1024];
     let mut size = 0_u64;
     loop {
-        let count = file.read(&mut buffer).map_err(|e| format!("读取重复资料失败：{e}"))?;
+        let count = file
+            .read(&mut buffer)
+            .map_err(|e| format!("读取重复资料失败：{e}"))?;
         if count == 0 {
             break;
         }
@@ -626,7 +662,8 @@ pub fn create_duplicate_reference(
 ) -> Result<AssetDuplicateReference, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_path);
-    let metadata = fs::symlink_metadata(source).map_err(|e| format!("无法读取重复资料来源：{e}"))?;
+    let metadata =
+        fs::symlink_metadata(source).map_err(|e| format!("无法读取重复资料来源：{e}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err("重复资料引用来源必须是普通文件。".into());
     }
@@ -1030,16 +1067,19 @@ mod tests {
         let batch = root.with_extension("batch");
         fs::create_dir_all(batch.join("nested")).unwrap();
         fs::write(batch.join("one.csv"), b"account,amount\\nA,10\\n").unwrap();
-        fs::write(batch.join("nested").join("two.csv"), b"account,amount\\nB,20\\n").unwrap();
+        fs::write(
+            batch.join("nested").join("two.csv"),
+            b"account,amount\\nB,20\\n",
+        )
+        .unwrap();
         fs::write(batch.join("ignored.exe"), b"MZ").unwrap();
-        let report =
-            import_assets_from_directory(
-                root.to_str().unwrap(),
-                batch.to_str().unwrap(),
-                "公共",
-                "skip",
-            )
-            .unwrap();
+        let report = import_assets_from_directory(
+            root.to_str().unwrap(),
+            batch.to_str().unwrap(),
+            "公共",
+            "skip",
+        )
+        .unwrap();
         assert_eq!(report.total, 3);
         assert_eq!(report.imported, 2);
         assert_eq!(report.duplicates, 0);
@@ -1095,7 +1135,8 @@ mod tests {
     #[test]
     fn creates_verified_duplicate_reference_without_copying_file() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let reference = create_duplicate_reference(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1103,7 +1144,10 @@ mod tests {
             &imported.sha256,
         )
         .unwrap();
-        assert_eq!(reference.source_name, source.file_name().unwrap().to_string_lossy());
+        assert_eq!(
+            reference.source_name,
+            source.file_name().unwrap().to_string_lossy()
+        );
         let references = list_duplicate_references(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1118,7 +1162,8 @@ mod tests {
     #[test]
     fn duplicate_reference_is_idempotent_for_same_source_path() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let first = create_duplicate_reference(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1147,7 +1192,8 @@ mod tests {
     #[test]
     fn refuses_duplicate_reference_when_source_hash_changed() {
         let (root, source) = fixture();
-        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         fs::write(&source, b"different content").unwrap();
         assert!(create_duplicate_reference(
             root.to_str().unwrap(),
