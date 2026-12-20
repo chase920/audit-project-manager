@@ -1945,4 +1945,105 @@ mod tests {
         );
         fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn compares_text_asset_versions_with_line_diff() {
+        let (root, _) = fixture();
+        fs::create_dir_all(root.join("versions")).unwrap();
+        fs::write(root.join("versions/v1.txt"), "opening\n100\nclosing\n").unwrap();
+        fs::write(root.join("versions/v2.txt"), "opening\n120\nclosing\nreviewed\n").unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-1', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        for (id, number, path, size, hash) in [
+            ("v1", 1, "versions/v1.txt", 20, "b".repeat(64)),
+            ("v2", 2, "versions/v2.txt", 30, "c".repeat(64)),
+        ] {
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES (?1, 'asset-1', ?2, ?3, ?4, ?5, '', 'now')",
+                params![id, number, path, size, hash],
+            ).unwrap();
+        }
+        drop(connection);
+        let diff = compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).unwrap();
+        assert!(diff.text_comparable);
+        assert_eq!(diff.added_lines, 2);
+        assert_eq!(diff.removed_lines, 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_comparing_same_or_zero_asset_version() {
+        let (root, _) = fixture();
+        assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 0, 1).is_err());
+        assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 1).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn refuses_asset_version_paths_containing_symlinks() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let (root, _) = fixture();
+            fs::create_dir_all(root.join("versions")).unwrap();
+            let outside = root.with_extension("outside");
+            fs::write(&outside, "secret").unwrap();
+            symlink(&outside, root.join("versions/v1.txt")).unwrap();
+            let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+            connection.execute(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+                 VALUES ('asset-1', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+                ["a".repeat(64)],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES ('v1', 'asset-1', 1, 'versions/v1.txt', 6, ?1, '', 'now')",
+                ["b".repeat(64)],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES ('v2', 'asset-1', 2, 'versions/v1.txt', 6, ?1, '', 'now')",
+                ["c".repeat(64)],
+            ).unwrap();
+            drop(connection);
+            assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).is_err());
+            fs::remove_file(root.join("versions/v1.txt")).unwrap();
+            fs::remove_file(outside).unwrap();
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn compares_large_asset_versions_by_hash_and_size_only() {
+        let (root, _) = fixture();
+        fs::create_dir_all(root.join("versions")).unwrap();
+        fs::write(root.join("versions/v1.txt"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
+        fs::write(root.join("versions/v2.txt"), vec![b'b'; 1024 * 1024 + 1]).unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-1', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        for (id, number, path, hash) in [
+            ("v1", 1, "versions/v1.txt", "b".repeat(64)),
+            ("v2", 2, "versions/v2.txt", "c".repeat(64)),
+        ] {
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES (?1, 'asset-1', ?2, ?3, 1048577, ?4, '', 'now')",
+                params![id, number, path, hash],
+            ).unwrap();
+        }
+        drop(connection);
+        let diff = compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).unwrap();
+        assert!(!diff.text_comparable);
+        assert_eq!(diff.from_size_bytes, 1048577);
+        fs::remove_dir_all(root).unwrap();
+    }
+
 }
