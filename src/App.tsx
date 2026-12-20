@@ -22,6 +22,8 @@ type SqlScriptRecord = { id: string; title: string; dialect: string; category: s
 type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
 type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
 type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
+type AuditLogRecord = { id: string; logDate: string; title: string; category: string; tags: string[]; bodyMarkdown: string; createdAt: string; updatedAt: string };
+type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -66,6 +68,17 @@ export default function App() {
   const [sqlRunNote, setSqlRunNote] = useState("");
   const [sqlBusy, setSqlBusy] = useState(false);
   const [sqlValidation, setSqlValidation] = useState<SqlValidationResult | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [selectedLogId, setSelectedLogId] = useState("");
+  const [logDate, setLogDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [logTitle, setLogTitle] = useState("");
+  const [logCategory, setLogCategory] = useState("日常检查");
+  const [logTagsText, setLogTagsText] = useState("");
+  const [logBody, setLogBody] = useState("");
+  const [logSearch, setLogSearch] = useState("");
+  const [logLinks, setLogLinks] = useState<LogLinkRecord[]>([]);
+  const [logBacklinks, setLogBacklinks] = useState<LogLinkRecord[]>([]);
+  const [logBusy, setLogBusy] = useState(false);
   const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
@@ -170,6 +183,19 @@ export default function App() {
     }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
     return () => { cancelled = true; };
   }, [active?.folderPath, selectedSqlScriptId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) { setAuditLogs([]); setSelectedLogId(""); return; }
+    invoke<AuditLogRecord[]>("list_audit_logs", { projectPath: active.folderPath, query: logSearch, category: "" })
+      .then(records => {
+        if (cancelled) return;
+        setAuditLogs(records);
+        if (selectedLogId && !records.some(record => record.id === selectedLogId)) setSelectedLogId("");
+      })
+      .catch(error => { if (!cancelled) setNotice("读取检查日志失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath, logSearch]);
 
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
@@ -313,6 +339,57 @@ export default function App() {
       setNotice("资料分类、标签和来源信息已保存。");
     } catch (error) { setNotice("保存资料元数据失败：" + String(error)); }
     finally { setSavingAssetMetadata(false); }
+  }
+
+  async function selectAuditLog(record: AuditLogRecord) {
+    if (!active?.folderPath) return;
+    setSelectedLogId(record.id);
+    setLogDate(record.logDate);
+    setLogTitle(record.title);
+    setLogCategory(record.category);
+    setLogTagsText(record.tags.join(", "));
+    setLogBody(record.bodyMarkdown);
+    try {
+      const [links, backlinks] = await Promise.all([
+        invoke<LogLinkRecord[]>("list_log_links", { projectPath: active.folderPath, logId: record.id }),
+        invoke<LogLinkRecord[]>("list_log_backlinks", { projectPath: active.folderPath, targetType: "log", targetId: record.id }),
+      ]);
+      setLogLinks(links);
+      setLogBacklinks(backlinks);
+    } catch (error) { setNotice("读取日志关联关系失败：" + String(error)); }
+  }
+
+  function resetAuditLogDraft() {
+    setSelectedLogId("");
+    setLogDate(new Date().toISOString().slice(0, 10));
+    setLogTitle("");
+    setLogCategory("日常检查");
+    setLogTagsText("");
+    setLogBody("");
+    setLogLinks([]);
+    setLogBacklinks([]);
+  }
+
+  async function saveAuditLog() {
+    if (!active?.folderPath || logBusy) return;
+    setLogBusy(true);
+    try {
+      const input = {
+        logDate,
+        title: logTitle,
+        category: logCategory,
+        tags: logTagsText.split(/[，,]/).map(tag => tag.trim()).filter(Boolean),
+        bodyMarkdown: logBody,
+      };
+      const saved = selectedLogId
+        ? await invoke<AuditLogRecord>("update_audit_log", { projectPath: active.folderPath, logId: selectedLogId, input })
+        : await invoke<AuditLogRecord>("create_audit_log", { projectPath: active.folderPath, input });
+      const records = await invoke<AuditLogRecord[]>("list_audit_logs", { projectPath: active.folderPath, query: logSearch, category: "" });
+      setAuditLogs(records);
+      await selectAuditLog(saved);
+      setNotice("检查日志已保存，内部链接已校验并更新反向引用。");
+    } catch (error) { setNotice("保存检查日志失败：" + String(error)); }
+    finally { setLogBusy(false); }
   }
 
   async function createSqlScript() {
@@ -656,6 +733,35 @@ export default function App() {
                 <div className="sql-run-list">{sqlRuns.map(run => <article key={run.id}><b>{run.runAt} · {run.outcome}</b><small>版本 {sqlVersions.find(version => version.id === run.scriptVersionId)?.versionNo ?? run.scriptVersionId} · {run.executor || "未填写执行人"} · {run.environment || "未填写环境"}</small><p>{run.summary || "无结果摘要"}</p></article>)}</div>
               </div>
             </div>}
+          </section>
+          <section className="workspace-settings log-workbench">
+            <div className="section-heading"><h3>每日检查日志与知识链接</h3><span>{auditLogs.length} 篇日志</span></div>
+            <p>日志保存在当前项目 SQLite 数据库中。正文支持 Markdown 文本；内部链接格式：<code>[[asset:资料ID|显示文字]]</code>、<code>[[sql:脚本ID]]</code>、<code>[[log:日志ID]]</code>。保存时校验目标存在，并自动维护反向引用。</p>
+            <div className="log-layout">
+              <aside className="log-index">
+                <input value={logSearch} onChange={event => setLogSearch(event.target.value)} placeholder="搜索日志标题、正文或标签" />
+                <button type="button" className="outline-button" onClick={resetAuditLogDraft}>新建日志</button>
+                {auditLogs.map(record => <button type="button" key={record.id} className={"log-index-item " + (selectedLogId === record.id ? "active" : "")} onClick={() => void selectAuditLog(record)}>
+                  <b>{record.title}</b><small>{record.logDate} · {record.category}</small><small>{record.tags.join(" · ")}</small>
+                </button>)}
+                {auditLogs.length === 0 && <small className="asset-empty">暂无匹配日志</small>}
+              </aside>
+              <div className="log-editor">
+                <div className="sql-editor-grid">
+                  <label>检查日期<input type="date" value={logDate} onChange={event => setLogDate(event.target.value)} /></label>
+                  <label>日志分类<select value={logCategory} onChange={event => setLogCategory(event.target.value)}><option>日常检查</option><option>资金检查</option><option>收入检查</option><option>往来检查</option><option>现场访谈</option><option>其他</option></select></label>
+                </div>
+                <label>日志标题<input value={logTitle} onChange={event => setLogTitle(event.target.value)} maxLength={120} placeholder="例如：银行存款余额核对" /></label>
+                <label>标签<input value={logTagsText} onChange={event => setLogTagsText(event.target.value)} placeholder="银行、重点、待复核" /></label>
+                <label>日志正文（Markdown）<textarea className="log-markdown-editor" value={logBody} onChange={event => setLogBody(event.target.value)} rows={9} maxLength={262144} placeholder={"## 检查目标\n记录检查过程、发现和后续安排。\n\n关联资料：[[asset:资料ID|银行对账单]]"} /></label>
+                <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void saveAuditLog()} disabled={logBusy || !logTitle.trim()}>{logBusy ? "正在保存…" : selectedLogId ? "保存日志修改" : "创建检查日志"}</button><span className="sql-validation-note">正文以安全纯文本方式显示，不执行 HTML、脚本或嵌入内容。</span></div>
+                {selectedLogId && <div className="log-link-summary">
+                  <div><b>本篇引用（{logLinks.length}）</b>{logLinks.map(link => <small key={link.targetType + link.targetId}>{link.targetType} · {link.targetId}</small>)}</div>
+                  <div><b>引用本篇的日志（{logBacklinks.length}）</b>{logBacklinks.map(link => <small key={link.sourceId}>{link.sourceId}</small>)}</div>
+                </div>}
+                {logBody && <details className="log-preview"><summary>安全文本预览</summary><pre>{logBody}</pre></details>}
+              </div>
+            </div>
           </section>
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
