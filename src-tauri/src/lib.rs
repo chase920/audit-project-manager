@@ -278,6 +278,13 @@ fn list_log_backlinks(
 }
 
 #[tauri::command]
+fn get_anomaly_dashboard_stats(
+    project_path: String,
+) -> Result<anomaly_store::AnomalyDashboardStats, String> {
+    anomaly_store::get_anomaly_dashboard_stats(&project_path)
+}
+
+#[tauri::command]
 fn create_anomaly(
     project_path: String,
     input: anomaly_store::AnomalyInput,
@@ -387,6 +394,7 @@ pub fn run() {
             create_anomaly,
             get_anomaly,
             list_anomalies,
+            get_anomaly_dashboard_stats,
             update_anomaly,
             transition_anomaly_status,
             link_anomaly_evidence,
