@@ -340,7 +340,7 @@ mod tests {
         ));
         fs::create_dir_all(root.join(".audit")).unwrap();
         let db = Connection::open(root.join(".audit/project.db")).unwrap();
-        db.execute_batch("CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, imported_at TEXT, deleted_at TEXT);").unwrap();
+        db.execute_batch("CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', imported_at TEXT, deleted_at TEXT); CREATE TABLE asset_versions (id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, version_no INTEGER NOT NULL, relative_path TEXT UNIQUE, size_bytes INTEGER, sha256 TEXT, note TEXT, created_at TEXT, UNIQUE(asset_id, version_no));").unwrap();
         drop(db);
         let source = root.with_extension("csv");
         fs::write(&source, b"evidence,amount\nA,100\n").unwrap();
@@ -371,6 +371,28 @@ mod tests {
         assert_eq!(first.status, "imported");
         assert_eq!(second.status, "duplicate");
         assert_eq!(second.duplicate_asset_id, first.asset_id);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn lists_imported_assets_with_initial_version_count() {
+        let (root, source) = fixture();
+        import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let assets = list_assets(root.to_str().unwrap()).unwrap();
+        assert_eq!(assets.len(), 1);
+        assert_eq!(assets[0].original_name, source.file_name().unwrap().to_string_lossy());
+        assert_eq!(assets[0].version_count, 1);
+        assert_eq!(assets[0].category, "公共资料");
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn empty_asset_catalog_returns_empty_list() {
+        let (root, source) = fixture();
+        let assets = list_assets(root.to_str().unwrap()).unwrap();
+        assert!(assets.is_empty());
         fs::remove_file(source).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
