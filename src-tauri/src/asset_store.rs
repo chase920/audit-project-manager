@@ -448,6 +448,7 @@ pub struct AssetBatchResult {
     pub total: usize,
     pub imported: usize,
     pub duplicates: usize,
+    pub referenced: usize,
     pub failed: usize,
     pub items: Vec<AssetBatchItem>,
 }
@@ -489,6 +490,7 @@ pub fn import_assets_from_directory(
     project_path: &str,
     source_directory: &str,
     requested_category: &str,
+    duplicate_policy: &str,
 ) -> Result<AssetBatchResult, String> {
     let root = project_root(project_path)?;
     let source = Path::new(source_directory);
@@ -504,11 +506,15 @@ pub fn import_assets_from_directory(
         return Err("不能将项目内部的 .audit 管理目录作为导入来源。".into());
     }
     let _ = category(requested_category)?;
+    if !matches!(duplicate_policy, "skip" | "reference") {
+        return Err("重复资料处理方式仅支持 skip 或 reference。".into());
+    }
     let mut files = Vec::new();
     collect_directory_files(&source, 0, &mut files)?;
     let mut items = Vec::with_capacity(files.len());
     let mut imported = 0;
     let mut duplicates = 0;
+    let mut referenced = 0;
     let mut failed = 0;
     for entry in files {
         match entry {
@@ -528,6 +534,27 @@ pub fn import_assets_from_directory(
                             imported += 1;
                         } else {
                             duplicates += 1;
+                            if duplicate_policy == "reference" {
+                                if let Some(existing_id) = result.duplicate_asset_id.as_deref() {
+                                    match create_duplicate_reference(
+                                        project_path,
+                                        existing_id,
+                                        &source_path,
+                                        &result.sha256,
+                                    ) {
+                                        Ok(_) => referenced += 1,
+                                        Err(error) => {
+                                            failed += 1;
+                                            items.push(AssetBatchItem {
+                                                source_path,
+                                                result: Some(result),
+                                                error: Some(error),
+                                            });
+                                            continue;
+                                        }
+                                    }
+                                }
+                            }
                         }
                         items.push(AssetBatchItem {
                             source_path,
@@ -551,6 +578,7 @@ pub fn import_assets_from_directory(
         total: items.len(),
         imported,
         duplicates,
+        referenced,
         failed,
         items,
     })
