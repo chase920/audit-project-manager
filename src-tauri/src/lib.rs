@@ -1,5 +1,6 @@
 mod app_registry;
 mod asset_store;
+mod audit_log_store;
 mod project_store;
 mod sql_store;
 
@@ -224,6 +225,57 @@ fn list_manual_sql_runs(
     sql_store::list_manual_sql_runs(&project_path, &script_id)
 }
 
+#[tauri::command]
+fn create_audit_log(
+    project_path: String,
+    input: audit_log_store::AuditLogInput,
+) -> Result<audit_log_store::AuditLogRecord, String> {
+    audit_log_store::create_audit_log(&project_path, &input)
+}
+
+#[tauri::command]
+fn update_audit_log(
+    project_path: String,
+    log_id: String,
+    input: audit_log_store::AuditLogInput,
+) -> Result<audit_log_store::AuditLogRecord, String> {
+    audit_log_store::update_audit_log(&project_path, &log_id, &input)
+}
+
+#[tauri::command]
+fn get_audit_log(
+    project_path: String,
+    log_id: String,
+) -> Result<audit_log_store::AuditLogRecord, String> {
+    audit_log_store::get_audit_log(&project_path, &log_id)
+}
+
+#[tauri::command]
+fn list_audit_logs(
+    project_path: String,
+    query: String,
+    category: String,
+) -> Result<Vec<audit_log_store::AuditLogRecord>, String> {
+    audit_log_store::list_audit_logs(&project_path, &query, &category)
+}
+
+#[tauri::command]
+fn list_log_links(
+    project_path: String,
+    log_id: String,
+) -> Result<Vec<audit_log_store::LogLinkRecord>, String> {
+    audit_log_store::list_log_links(&project_path, &log_id)
+}
+
+#[tauri::command]
+fn list_log_backlinks(
+    project_path: String,
+    target_type: String,
+    target_id: String,
+) -> Result<Vec<audit_log_store::LogLinkRecord>, String> {
+    audit_log_store::list_log_backlinks(&project_path, &target_type, &target_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -253,7 +305,13 @@ pub fn run() {
             create_sql_script_version,
             record_manual_sql_run,
             list_manual_sql_runs,
-            validate_sql_text
+            validate_sql_text,
+            create_audit_log,
+            update_audit_log,
+            get_audit_log,
+            list_audit_logs,
+            list_log_links,
+            list_log_backlinks
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");

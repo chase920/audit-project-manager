@@ -105,3 +105,10 @@ outcome、summary、executor、environment 均由用户手工录入；外部结�
 - 未来迁移需支持旧 localStorage 项目逐步登记、重复路径冲突提示、项目移动/重定位和最近项目清理。
 
 当前实现状态：注册表 v1/v2 migration、项目 upsert/list、个人资料读写、事实确认编号持久化、驾驶舱清单读写 IPC、前端启动恢复及旧 localStorage 状态迁移已提交到第一轮并行支线；仍待 Actions 编译/测试验证。界面主题、字体和缩放等纯偏好仍保存在本地偏好存储中，不属于项目业务数据。
+
+
+### 检查日志与知识链接（schema v4）
+- `audit_logs` 新增 `category`、`tags_json`，按分类和日期建立索引。
+- 日志通过 Markdown 原文保存；内部链接语法 `[[asset:id|label]]`、`[[sql:id]]`、`[[log:id]]`。
+- `evidence_links` 记录日志作为 source 的引用关系，支持出链与反向链接查询；链接目标由应用层按类型校验。
+- 日志更新和链接重建在同一 SQLite Immediate 事务内完成。
