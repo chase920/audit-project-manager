@@ -23,6 +23,7 @@ type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number;
 type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
 type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
 type AuditLogRecord = { id: string; logDate: string; title: string; category: string; tags: string[]; bodyMarkdown: string; createdAt: string; updatedAt: string };
+type AuditLogTemplateRecord = { id: string; name: string; versionNo: number; templateContent: string; updatedAt: string };
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
@@ -69,6 +70,9 @@ export default function App() {
   const [sqlBusy, setSqlBusy] = useState(false);
   const [sqlValidation, setSqlValidation] = useState<SqlValidationResult | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [logTemplates, setLogTemplates] = useState<AuditLogTemplateRecord[]>([]);
+  const [selectedLogTemplateId, setSelectedLogTemplateId] = useState("");
+  const [logTemplateName, setLogTemplateName] = useState("");
   const [selectedLogId, setSelectedLogId] = useState("");
   const [logDate, setLogDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [logTitle, setLogTitle] = useState("");
@@ -183,6 +187,15 @@ export default function App() {
     }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
     return () => { cancelled = true; };
   }, [active?.folderPath, selectedSqlScriptId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) { setLogTemplates([]); return; }
+    invoke<AuditLogTemplateRecord[]>("list_audit_log_templates", { projectPath: active.folderPath })
+      .then(templates => { if (!cancelled) { setLogTemplates(templates); if (!selectedLogTemplateId && templates[0]) setSelectedLogTemplateId(templates[0].id); } })
+      .catch(error => { if (!cancelled) setNotice("读取日志模板失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
 
   useEffect(() => {
     let cancelled = false;
@@ -368,6 +381,34 @@ export default function App() {
     setLogBody("");
     setLogLinks([]);
     setLogBacklinks([]);
+  }
+
+  async function applyLogTemplate() {
+    if (!active?.folderPath || !selectedLogTemplateId) return;
+    try {
+      const content = await invoke<string>("render_audit_log_template", {
+        projectPath: active.folderPath,
+        templateId: selectedLogTemplateId,
+        logDate,
+      });
+      setLogBody(content);
+      setNotice("日志模板已插入正文，可继续编辑后保存。");
+    } catch (error) { setNotice("应用日志模板失败：" + String(error)); }
+  }
+
+  async function saveCurrentLogAsTemplate() {
+    if (!active?.folderPath || !logTemplateName.trim() || !logBody.trim()) return;
+    try {
+      const template = await invoke<AuditLogTemplateRecord>("save_audit_log_template", {
+        projectPath: active.folderPath,
+        input: { id: null, name: logTemplateName, templateContent: logBody },
+      });
+      const templates = await invoke<AuditLogTemplateRecord[]>("list_audit_log_templates", { projectPath: active.folderPath });
+      setLogTemplates(templates);
+      setSelectedLogTemplateId(template.id);
+      setLogTemplateName("");
+      setNotice("已将当前日志正文保存为自定义模板。");
+    } catch (error) { setNotice("保存自定义日志模板失败：" + String(error)); }
   }
 
   async function saveAuditLog() {
@@ -737,6 +778,12 @@ export default function App() {
           <section className="workspace-settings log-workbench">
             <div className="section-heading"><h3>每日检查日志与知识链接</h3><span>{auditLogs.length} 篇日志</span></div>
             <p>日志保存在当前项目 SQLite 数据库中。正文支持 Markdown 文本；内部链接格式：<code>[[asset:资料ID|显示文字]]</code>、<code>[[sql:脚本ID]]</code>、<code>[[log:日志ID]]</code>。保存时校验目标存在，并自动维护反向引用。</p>
+            <div className="log-template-toolbar">
+              <select value={selectedLogTemplateId} onChange={event => setSelectedLogTemplateId(event.target.value)}><option value="">选择检查模板</option>{logTemplates.map(template => <option key={template.id} value={template.id}>{template.name} · v{template.versionNo}</option>)}</select>
+              <button type="button" className="outline-button" onClick={() => void applyLogTemplate()} disabled={!selectedLogTemplateId}>插入模板</button>
+              <input value={logTemplateName} onChange={event => setLogTemplateName(event.target.value)} placeholder="将当前正文另存为模板" maxLength={60} />
+              <button type="button" className="outline-button" onClick={() => void saveCurrentLogAsTemplate()} disabled={!logTemplateName.trim() || !logBody.trim()}>保存为自定义模板</button>
+            </div>
             <div className="log-layout">
               <aside className="log-index">
                 <input value={logSearch} onChange={event => setLogSearch(event.target.value)} placeholder="搜索日志标题、正文或标签" />
