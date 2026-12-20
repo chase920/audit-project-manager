@@ -1850,7 +1850,7 @@ mod tests {
         .unwrap();
         assert_eq!(updated, 2);
         let first = get_asset_metadata(root.to_str().unwrap(), "asset-a").unwrap();
-        assert_eq!(first.category, "公共");
+        assert_eq!(first.category, "公共资料");
         assert_eq!(first.tags, vec!["重点", "银行"]);
         assert_eq!(first.source, "被审计单位");
         fs::remove_dir_all(root).unwrap();
