@@ -642,3 +642,11 @@
 - 对应 Actions run 50584109379：前端/Rust 质量门禁和 Windows NSIS/MSI 安装包构建均成功。
 - Windows NSIS 与中文 MSI 已完成非空校验、SHA-256 计算并上传 Actions artifact 17349540857（保留 14 天）。
 - Windows 实机安装、升级、启动、核心业务和卸载仍未验证；状态为 CODE-MERGED / CI-PASS / PACKAGE-BUILT / DEVICE-VERIFY-PENDING。
+
+
+### 第二轮并行支线 — 资料元数据管理
+- 新增 AssetMetadataRecord / AssetMetadataUpdate、get_asset_metadata / update_asset_metadata 和 Tauri IPC。
+- 支持资料分类、标签、来源、来源日期、责任人和备注；数据保存在 assets.metadata_json，与原始文件字节分离。
+- 使用 SQLite Immediate 事务，保留未知 JSON 字段；损坏/非对象元数据拒绝覆盖；字段长度和标签数量均校验。
+- 前端资料清单新增元数据维护面板；Rust 测试覆盖往返、未知字段保留、非法分类、标签上限和缺失资料。
+- 状态：CODE-DONE / CI-PENDING（本集成分支待完整门禁）。
