@@ -76,6 +76,11 @@ fn set_active_project(
 }
 
 #[tauri::command]
+fn list_assets(project_path: String) -> Result<Vec<asset_store::AssetRecord>, String> {
+    asset_store::list_assets(&project_path)
+}
+
+#[tauri::command]
 fn import_asset(
     project_path: String,
     source_path: String,
@@ -97,7 +102,8 @@ pub fn run() {
             save_project_checklist,
             get_active_project,
             set_active_project,
-            import_asset
+            import_asset,
+            list_assets
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
