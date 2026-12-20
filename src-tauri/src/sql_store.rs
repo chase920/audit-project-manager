@@ -638,8 +638,7 @@ mod tests {
         .unwrap();
         let first =
             list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "修改")
-            .unwrap();
+        create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "修改").unwrap();
         let run = record_manual_sql_run(
             root.to_str().unwrap(),
             &script.id,
@@ -650,7 +649,7 @@ mod tests {
                 "外部数据库环境",
                 "manual-success",
                 "人工确认运行成功",
-                ""
+                "",
             ),
         )
         .unwrap();
@@ -704,7 +703,10 @@ mod tests {
         let version =
             list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
         assert!(record_manual_sql_run(
-            root.to_str().unwrap(), &script.id, &version.id, &run_input("today", "", "", "execute", "", "")
+            root.to_str().unwrap(),
+            &script.id,
+            &version.id,
+            &run_input("today", "", "", "execute", "", "")
         )
         .is_err());
         fs::remove_dir_all(root).unwrap();
@@ -945,8 +947,18 @@ mod tests {
         )
         .unwrap();
         assert_ne!(first.id, second.id);
-        assert_eq!(list_sql_script_versions(root.to_str().unwrap(), &first.id).unwrap().len(), 1);
-        assert_eq!(list_sql_script_versions(root.to_str().unwrap(), &second.id).unwrap().len(), 1);
+        assert_eq!(
+            list_sql_script_versions(root.to_str().unwrap(), &first.id)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            list_sql_script_versions(root.to_str().unwrap(), &second.id)
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -961,7 +973,7 @@ mod tests {
             root.to_str().unwrap(),
             &script.id,
             &first.id,
-            &run_input("2026-12-20", "", "", "manual-success", "完成", "")
+            &run_input("2026-12-20", "", "", "manual-success", "完成", ""),
         )
         .unwrap();
         create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "后续编辑")
@@ -979,8 +991,9 @@ mod tests {
             create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let first =
             list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        let second = create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "变化")
-            .unwrap();
+        let second =
+            create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "变化")
+                .unwrap();
         assert_ne!(first.content_sha256, second.content_sha256);
         fs::remove_dir_all(root).unwrap();
     }
