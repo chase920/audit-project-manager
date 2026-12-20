@@ -211,6 +211,11 @@ fn record_manual_sql_run(
 }
 
 #[tauri::command]
+fn validate_sql_text(content: String) -> Result<sql_store::SqlValidationResult, String> {
+    sql_store::validate_sql_text(&content)
+}
+
+#[tauri::command]
 fn list_manual_sql_runs(
     project_path: String,
     script_id: String,
@@ -244,7 +249,8 @@ pub fn run() {
             list_sql_script_versions,
             create_sql_script_version,
             record_manual_sql_run,
-            list_manual_sql_runs
+            list_manual_sql_runs,
+            validate_sql_text
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
