@@ -112,8 +112,32 @@ fn import_assets_from_directory(
     project_path: String,
     source_directory: String,
     category: String,
+    duplicate_policy: String,
 ) -> Result<asset_store::AssetBatchResult, String> {
-    asset_store::import_assets_from_directory(&project_path, &source_directory, &category)
+    asset_store::import_assets_from_directory(
+        &project_path,
+        &source_directory,
+        &category,
+        &duplicate_policy,
+    )
+}
+
+#[tauri::command]
+fn create_duplicate_reference(
+    project_path: String,
+    asset_id: String,
+    source_path: String,
+    sha256: String,
+) -> Result<asset_store::AssetDuplicateReference, String> {
+    asset_store::create_duplicate_reference(&project_path, &asset_id, &source_path, &sha256)
+}
+
+#[tauri::command]
+fn list_duplicate_references(
+    project_path: String,
+    asset_id: String,
+) -> Result<Vec<asset_store::AssetDuplicateReference>, String> {
+    asset_store::list_duplicate_references(&project_path, &asset_id)
 }
 
 #[tauri::command]
@@ -143,7 +167,9 @@ pub fn run() {
             list_asset_versions,
             add_asset_version,
             restore_asset_version,
-            import_assets_from_directory
+            import_assets_from_directory,
+            create_duplicate_reference,
+            list_duplicate_references
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
