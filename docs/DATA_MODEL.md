@@ -119,3 +119,8 @@ outcome、summary、executor、environment 均由用户手工录入；外部结�
 - `anomaly_status_history` 记录每次状态迁移的前后状态、操作人、说明和时间。
 - `evidence_links` 使用 source_type='anomaly' 关联 asset/log/sql/sql_run，relation_type 区分 supports/contradicts/context/remediation。
 - 状态机和关闭前置条件由 Rust 服务端强制执行，前端状态选择不能绕过业务约束。
+
+
+### 证据快照（schema v6）
+- `anomaly_evidence_snapshots` 通过 evidence_link_id 唯一关联证据链接，记录 source_version、sha256、source_label、captured_at。
+- 对资料、日志、SQL 脚本、SQL 人工运行记录分别固化当前版本/正文哈希，后续源对象更新不回写已固化快照。
