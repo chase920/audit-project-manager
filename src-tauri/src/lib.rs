@@ -6,7 +6,7 @@ mod sql_store;
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
 use std::collections::HashMap;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 #[tauri::command]
 fn initialize_project(
@@ -109,18 +109,39 @@ fn restore_asset_version(
 }
 
 #[tauri::command]
-fn import_assets_from_directory(
+async fn import_assets_from_directory(
+    app: AppHandle,
+    batch_id: String,
     project_path: String,
     source_directory: String,
     category: String,
     duplicate_policy: String,
 ) -> Result<asset_store::AssetBatchResult, String> {
-    asset_store::import_assets_from_directory(
-        &project_path,
-        &source_directory,
-        &category,
-        &duplicate_policy,
-    )
+    let cancelled = asset_store::register_asset_import(&batch_id)?;
+    let task_id = batch_id.clone();
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = asset_store::import_assets_from_directory_with_progress(
+            &project_path,
+            &source_directory,
+            &category,
+            &duplicate_policy,
+            &task_id,
+            &cancelled,
+            |progress| {
+                let _ = app_handle.emit("asset-import-progress", progress);
+            },
+        );
+        asset_store::finish_asset_import(&task_id);
+        result
+    })
+    .await
+    .map_err(|error| format!("批量导入任务执行失败：{error}"))?
+}
+
+#[tauri::command]
+fn cancel_asset_directory_import(batch_id: String) -> Result<bool, String> {
+    asset_store::cancel_asset_import(&batch_id)
 }
 
 #[tauri::command]
@@ -269,6 +290,7 @@ pub fn run() {
             restore_asset_version,
             compare_asset_versions,
             import_assets_from_directory,
+            cancel_asset_directory_import,
             create_duplicate_reference,
             list_duplicate_references,
             get_asset_metadata,
