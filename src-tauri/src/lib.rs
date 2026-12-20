@@ -108,6 +108,15 @@ fn restore_asset_version(
 }
 
 #[tauri::command]
+fn import_assets_from_directory(
+    project_path: String,
+    source_directory: String,
+    category: String,
+) -> Result<asset_store::AssetBatchResult, String> {
+    asset_store::import_assets_from_directory(&project_path, &source_directory, &category)
+}
+
+#[tauri::command]
 fn import_asset(
     project_path: String,
     source_path: String,
@@ -133,7 +142,8 @@ pub fn run() {
             list_assets,
             list_asset_versions,
             add_asset_version,
-            restore_asset_version
+            restore_asset_version,
+            import_assets_from_directory
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
