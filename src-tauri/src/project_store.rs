@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 3;
+const CURRENT_SCHEMA_VERSION: i64 = 4;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -160,6 +160,12 @@ const MIGRATIONS: &[(i64, &str)] = &[
         );
         CREATE INDEX idx_asset_duplicate_references_asset
             ON asset_duplicate_references(asset_id, created_at);",
+    ),
+    (
+        4,
+        "ALTER TABLE audit_logs ADD COLUMN category TEXT NOT NULL DEFAULT '日常检查';
+        ALTER TABLE audit_logs ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
+        CREATE INDEX idx_audit_logs_category_date ON audit_logs(category, log_date);",
     ),
 ];
 
