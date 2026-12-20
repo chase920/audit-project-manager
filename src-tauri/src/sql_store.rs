@@ -28,8 +28,8 @@ fn id(prefix: &str) -> String {
 
 fn project_db(project_path: &str) -> Result<Connection, String> {
     let root = Path::new(project_path);
-    let metadata = std::fs::symlink_metadata(root)
-        .map_err(|error| format!("无法读取项目目录：{error}"))?;
+    let metadata =
+        std::fs::symlink_metadata(root).map_err(|error| format!("无法读取项目目录：{error}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("项目目录必须是普通目录，不能是符号链接。".into());
     }
@@ -37,8 +37,8 @@ fn project_db(project_path: &str) -> Result<Connection, String> {
         .canonicalize()
         .map_err(|error| format!("无法解析项目目录：{error}"))?;
     let audit = root.join(".audit");
-    let audit_meta = std::fs::symlink_metadata(&audit)
-        .map_err(|error| format!("项目尚未初始化：{error}"))?;
+    let audit_meta =
+        std::fs::symlink_metadata(&audit).map_err(|error| format!("项目尚未初始化：{error}"))?;
     if audit_meta.file_type().is_symlink() || !audit_meta.is_dir() {
         return Err("项目元数据目录无效。".into());
     }
@@ -48,8 +48,8 @@ fn project_db(project_path: &str) -> Result<Connection, String> {
     if database_meta.file_type().is_symlink() || !database_meta.is_file() {
         return Err("项目数据库必须是普通文件。".into());
     }
-    let connection = Connection::open(database)
-        .map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    let connection =
+        Connection::open(database).map_err(|error| format!("打开项目数据库失败：{error}"))?;
     connection
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|error| format!("启用 SQLite 外键失败：{error}"))?;
@@ -217,7 +217,6 @@ pub struct SqlRunRecord {
     pub note: String,
 }
 
-
 pub fn create_sql_script(
     project_path: &str,
     title: &str,
@@ -249,7 +248,14 @@ pub fn create_sql_script(
             "INSERT INTO sql_scripts
              (id, title, dialect, category, current_version_id, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-            params![script_id, title.trim(), dialect.trim(), category, version_id, timestamp],
+            params![
+                script_id,
+                title.trim(),
+                dialect.trim(),
+                category,
+                version_id,
+                timestamp
+            ],
         )
         .map_err(|error| format!("保存 SQL 脚本失败：{error}"))?;
     transaction
@@ -371,7 +377,15 @@ pub fn create_sql_script_version(
             "INSERT INTO sql_script_versions
              (id, script_id, version_no, content, content_sha256, change_note, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![version_id, script_id, version_no, content, digest, change_note.trim(), timestamp],
+            params![
+                version_id,
+                script_id,
+                version_no,
+                content,
+                digest,
+                change_note.trim(),
+                timestamp
+            ],
         )
         .map_err(|error| format!("保存 SQL 新版本失败：{error}"))?;
     transaction
@@ -404,7 +418,10 @@ pub fn record_manual_sql_run(
     if input.run_at.trim().is_empty() || input.run_at.len() > 80 {
         return Err("运行时间不能为空且不得超过 80 个字符。".into());
     }
-    if !matches!(input.outcome.as_str(), "manual-success" | "manual-failure" | "partial" | "unknown") {
+    if !matches!(
+        input.outcome.as_str(),
+        "manual-success" | "manual-failure" | "partial" | "unknown"
+    ) {
         return Err("结果类型仅支持：成功、失败、部分成功、未知（均为人工登记）。".into());
     }
     if input.executor.chars().count() > 120
@@ -601,7 +618,10 @@ mod tests {
         let versions = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap();
         assert_eq!(versions.len(), 2);
         assert_eq!(versions[1].content, old.content);
-        assert_eq!(list_sql_scripts(root.to_str().unwrap()).unwrap()[0].current_version_no, 2);
+        assert_eq!(
+            list_sql_scripts(root.to_str().unwrap()).unwrap()[0].current_version_no,
+            2
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -616,23 +636,31 @@ mod tests {
             "SELECT 1;",
         )
         .unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        create_sql_script_version(
-            root.to_str().unwrap(),
-            &script.id,
-            "SELECT 2;",
-            "修改",
-        )
-        .unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "修改")
+            .unwrap();
         let run = record_manual_sql_run(
             root.to_str().unwrap(),
             &script.id,
             &first.id,
-            &run_input("2026-12-20 10:00", "审计员", "外部数据库环境", "manual-success", "人工确认运行成功", ""),
+            &run_input(
+                "2026-12-20 10:00",
+                "审计员",
+                "外部数据库环境",
+                "manual-success",
+                "人工确认运行成功",
+                ""
+            ),
         )
         .unwrap();
         assert_eq!(run.script_version_id, first.id);
-        assert_eq!(list_manual_sql_runs(root.to_str().unwrap(), &script.id).unwrap().len(), 1);
+        assert_eq!(
+            list_manual_sql_runs(root.to_str().unwrap(), &script.id)
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -655,13 +683,15 @@ mod tests {
             "SELECT 2;",
         )
         .unwrap();
-        let version = list_sql_script_versions(root.to_str().unwrap(), &second.id).unwrap()[0].clone();
+        let version =
+            list_sql_script_versions(root.to_str().unwrap(), &second.id).unwrap()[0].clone();
         assert!(record_manual_sql_run(
             root.to_str().unwrap(),
             &first.id,
             &version.id,
             &run_input("2026-12-20", "", "", "manual-success", "", ""),
-        ).is_err());
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -669,21 +699,27 @@ mod tests {
     fn validates_script_size_and_manual_outcome() {
         let root = project();
         assert!(create_sql_script(root.to_str().unwrap(), " ", "MySQL", "", "SELECT 1;").is_err());
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let version = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let version =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
         assert!(record_manual_sql_run(
             root.to_str().unwrap(), &script.id, &version.id, &run_input("today", "", "", "execute", "", "")
-        ).is_err());
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn offline_validator_accepts_balanced_sql_and_comments() {
-        let result = validate_sql_text(
-            "SELECT ('a''b', [column]) FROM ledger; -- note\\n/* closed */"
-        ).unwrap();
+        let result =
+            validate_sql_text("SELECT ('a''b', [column]) FROM ledger; -- note\\n/* closed */")
+                .unwrap();
         assert!(result.valid);
-        assert_eq!(result.checked_bytes, "SELECT ('a''b', [column]) FROM ledger; -- note\\n/* closed */".len());
+        assert_eq!(
+            result.checked_bytes,
+            "SELECT ('a''b', [column]) FROM ledger; -- note\\n/* closed */".len()
+        );
     }
 
     #[test]
@@ -743,7 +779,9 @@ mod tests {
     fn rejects_script_title_over_limit() {
         let root = project();
         let title = "名".repeat(121);
-        assert!(create_sql_script(root.to_str().unwrap(), &title, "MySQL", "", "SELECT 1;").is_err());
+        assert!(
+            create_sql_script(root.to_str().unwrap(), &title, "MySQL", "", "SELECT 1;").is_err()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -758,7 +796,9 @@ mod tests {
     fn rejects_sql_dialect_over_limit() {
         let root = project();
         let dialect = "x".repeat(81);
-        assert!(create_sql_script(root.to_str().unwrap(), "脚本", &dialect, "", "SELECT 1;").is_err());
+        assert!(
+            create_sql_script(root.to_str().unwrap(), "脚本", &dialect, "", "SELECT 1;").is_err()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -766,59 +806,99 @@ mod tests {
     fn rejects_category_over_limit() {
         let root = project();
         let category = "分类".repeat(21);
-        assert!(create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", &category, "SELECT 1;").is_err());
+        assert!(create_sql_script(
+            root.to_str().unwrap(),
+            "脚本",
+            "MySQL",
+            &category,
+            "SELECT 1;"
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_empty_new_version_content() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        assert!(create_sql_script_version(root.to_str().unwrap(), &script.id, " ", "空版本").is_err());
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        assert!(
+            create_sql_script_version(root.to_str().unwrap(), &script.id, " ", "空版本").is_err()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_oversized_new_version_content() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let content = "x".repeat(MAX_SCRIPT_BYTES + 1);
-        assert!(create_sql_script_version(root.to_str().unwrap(), &script.id, &content, "超限").is_err());
+        assert!(
+            create_sql_script_version(root.to_str().unwrap(), &script.id, &content, "超限")
+                .is_err()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_version_note_over_limit() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let note = "说明".repeat(251);
-        assert!(create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", &note).is_err());
+        assert!(
+            create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", &note)
+                .is_err()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_manual_run_without_timestamp() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let version = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        assert!(record_manual_sql_run(root.to_str().unwrap(), &script.id, &version.id, &run_input(" ", "", "", "manual-success", "", "")).is_err());
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let version =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        assert!(record_manual_sql_run(
+            root.to_str().unwrap(),
+            &script.id,
+            &version.id,
+            &run_input(" ", "", "", "manual-success", "", "")
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_manual_run_with_oversized_executor() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let version = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let version =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
         let executor = "审计员".repeat(41);
-        assert!(record_manual_sql_run(root.to_str().unwrap(), &script.id, &version.id, &run_input("today", &executor, "", "manual-success", "", "")).is_err());
+        assert!(record_manual_sql_run(
+            root.to_str().unwrap(),
+            &script.id,
+            &version.id,
+            &run_input("today", &executor, "", "manual-success", "", "")
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn rejects_manual_run_for_missing_script() {
         let root = project();
-        assert!(record_manual_sql_run(root.to_str().unwrap(), "missing", "missing-version", &run_input("today", "", "", "manual-success", "", "")).is_err());
+        assert!(record_manual_sql_run(
+            root.to_str().unwrap(),
+            "missing",
+            "missing-version",
+            &run_input("today", "", "", "manual-success", "", "")
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -832,7 +912,8 @@ mod tests {
     #[test]
     fn lists_empty_script_versions() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
         let versions = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap();
         assert_eq!(versions.len(), 1);
         assert_eq!(versions[0].version_no, 1);
@@ -842,16 +923,27 @@ mod tests {
     #[test]
     fn lists_empty_manual_run_history() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        assert!(list_manual_sql_runs(root.to_str().unwrap(), &script.id).unwrap().is_empty());
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        assert!(list_manual_sql_runs(root.to_str().unwrap(), &script.id)
+            .unwrap()
+            .is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn scripts_are_isolated_from_each_other() {
         let root = project();
-        let first = create_sql_script(root.to_str().unwrap(), "脚本一", "MySQL", "", "SELECT 1;").unwrap();
-        let second = create_sql_script(root.to_str().unwrap(), "脚本二", "Oracle", "", "SELECT 2 FROM dual;").unwrap();
+        let first =
+            create_sql_script(root.to_str().unwrap(), "脚本一", "MySQL", "", "SELECT 1;").unwrap();
+        let second = create_sql_script(
+            root.to_str().unwrap(),
+            "脚本二",
+            "Oracle",
+            "",
+            "SELECT 2 FROM dual;",
+        )
+        .unwrap();
         assert_ne!(first.id, second.id);
         assert_eq!(list_sql_script_versions(root.to_str().unwrap(), &first.id).unwrap().len(), 1);
         assert_eq!(list_sql_script_versions(root.to_str().unwrap(), &second.id).unwrap().len(), 1);
@@ -861,10 +953,19 @@ mod tests {
     #[test]
     fn manual_run_keeps_original_version_after_later_edit() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        let run = record_manual_sql_run(root.to_str().unwrap(), &script.id, &first.id, &run_input("2026-12-20", "", "", "manual-success", "完成", "")).unwrap();
-        create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "后续编辑").unwrap();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let run = record_manual_sql_run(
+            root.to_str().unwrap(),
+            &script.id,
+            &first.id,
+            &run_input("2026-12-20", "", "", "manual-success", "完成", "")
+        )
+        .unwrap();
+        create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "后续编辑")
+            .unwrap();
         let history = list_manual_sql_runs(root.to_str().unwrap(), &script.id).unwrap();
         assert_eq!(history[0].id, run.id);
         assert_eq!(history[0].script_version_id, first.id);
@@ -874,9 +975,12 @@ mod tests {
     #[test]
     fn version_hash_changes_when_content_changes() {
         let root = project();
-        let script = create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let first = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
-        let second = create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "变化").unwrap();
+        let script =
+            create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let first =
+            list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let second = create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "变化")
+            .unwrap();
         assert_ne!(first.content_sha256, second.content_sha256);
         fs::remove_dir_all(root).unwrap();
     }
@@ -891,14 +995,20 @@ mod tests {
     fn offline_validator_detects_unclosed_bracket_identifier() {
         let result = validate_sql_text("SELECT [column FROM ledger;").unwrap();
         assert!(!result.valid);
-        assert!(result.issues.iter().any(|issue| issue.contains("引号未闭合")));
+        assert!(result
+            .issues
+            .iter()
+            .any(|issue| issue.contains("引号未闭合")));
     }
 
     #[test]
     fn offline_validator_detects_unclosed_double_quote() {
         let result = validate_sql_text("SELECT \"column FROM ledger;").unwrap();
         assert!(!result.valid);
-        assert!(result.issues.iter().any(|issue| issue.contains("引号未闭合")));
+        assert!(result
+            .issues
+            .iter()
+            .any(|issue| issue.contains("引号未闭合")));
     }
 
     #[test]
