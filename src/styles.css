@@ -70,3 +70,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.62}input:fo
 
 .asset-import-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media(max-width:520px){.asset-import-actions{width:100%}.asset-import-actions button{flex:1}}
+
+
+.asset-reference-list{display:grid;gap:7px;margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:8px}
+.asset-reference-list>b{font-size:10px}
+.asset-reference-list>div{display:grid;gap:3px}
+.asset-reference-list span{font-size:10px}
+.asset-reference-list small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
