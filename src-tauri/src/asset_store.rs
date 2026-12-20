@@ -882,7 +882,7 @@ mod tests {
         ));
         fs::create_dir_all(root.join(".audit")).unwrap();
         let db = Connection::open(root.join(".audit/project.db")).unwrap();
-        db.execute_batch("CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', imported_at TEXT, deleted_at TEXT); CREATE TABLE asset_versions (id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, version_no INTEGER NOT NULL, relative_path TEXT UNIQUE, size_bytes INTEGER, sha256 TEXT, note TEXT, created_at TEXT, UNIQUE(asset_id, version_no));").unwrap();
+        db.execute_batch("CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', imported_at TEXT, deleted_at TEXT); CREATE TABLE asset_versions (id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, version_no INTEGER NOT NULL, relative_path TEXT UNIQUE, size_bytes INTEGER, sha256 TEXT, note TEXT, created_at TEXT, UNIQUE(asset_id, version_no)); CREATE TABLE asset_duplicate_references (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, source_name TEXT NOT NULL, source_path TEXT NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(asset_id, source_path));").unwrap();
         drop(db);
         let source = root.with_extension("csv");
         fs::write(&source, b"evidence,amount\nA,100\n").unwrap();
@@ -1050,6 +1050,7 @@ mod tests {
             root.to_str().unwrap(),
             audit.to_str().unwrap(),
             "公共",
+            "skip",
         )
         .is_err());
         fs::remove_file(source).unwrap();
@@ -1068,6 +1069,7 @@ mod tests {
             root.to_str().unwrap(),
             batch.to_str().unwrap(),
             "公共",
+            "skip",
         )
         .unwrap();
         assert_eq!(report.total, 1);
@@ -1079,6 +1081,74 @@ mod tests {
             .contains("符号链接"));
         fs::remove_file(source).unwrap();
         fs::remove_dir_all(batch).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn creates_verified_duplicate_reference_without_copying_file() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let reference = create_duplicate_reference(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            &imported.sha256,
+        )
+        .unwrap();
+        assert_eq!(reference.source_name, source.file_name().unwrap().to_string_lossy());
+        let references = list_duplicate_references(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(references.len(), 1);
+        assert_eq!(references[0].sha256, imported.sha256);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn duplicate_reference_is_idempotent_for_same_source_path() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let first = create_duplicate_reference(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            &imported.sha256,
+        )
+        .unwrap();
+        let second = create_duplicate_reference(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            &imported.sha256,
+        )
+        .unwrap();
+        assert_eq!(first.id, second.id);
+        let references = list_duplicate_references(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(references.len(), 1);
+        fs::remove_file(source).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn refuses_duplicate_reference_when_source_hash_changed() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        fs::write(&source, b"different content").unwrap();
+        assert!(create_duplicate_reference(
+            root.to_str().unwrap(),
+            imported.asset_id.as_deref().unwrap(),
+            source.to_str().unwrap(),
+            &imported.sha256,
+        )
+        .is_err());
+        fs::remove_file(source).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
 
