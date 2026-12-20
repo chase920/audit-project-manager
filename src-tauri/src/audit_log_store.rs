@@ -383,4 +383,223 @@ mod tests {
         assert!(update_audit_log(path.to_str().unwrap(), &record.id, &input(&format!("[[log:{}]]", record.id))).is_err());
         fs::remove_dir_all(path).unwrap();
     }
+    #[test]
+    fn parses_asset_sql_and_log_link_types() {
+        let links = parse_links("[[asset:a-1]] [[sql:sql_2]] [[log:log-3]]").unwrap();
+        assert_eq!(links.len(), 3);
+        assert_eq!(links[0].target_type, "asset");
+        assert_eq!(links[1].target_type, "sql");
+        assert_eq!(links[2].target_type, "log");
+    }
+
+    #[test]
+    fn parses_link_caption_without_changing_target() {
+        let links = parse_links("见 [[asset:asset-9|银行对账单原件]]").unwrap();
+        assert_eq!(links[0].target_id, "asset-9");
+    }
+
+    #[test]
+    fn deduplicates_repeated_links_in_markdown_parser() {
+        assert_eq!(parse_links("[[asset:a]] [[asset:a|同一资料]]").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rejects_empty_link_target() {
+        assert!(parse_links("[[asset:]]").is_err());
+    }
+
+    #[test]
+    fn rejects_missing_link_type_separator() {
+        assert!(parse_links("[[asset-only]]").is_err());
+    }
+
+    #[test]
+    fn rejects_link_type_case_mismatch() {
+        assert!(parse_links("[[Asset:asset-1]]").is_err());
+    }
+
+    #[test]
+    fn rejects_link_identifier_with_spaces() {
+        assert!(parse_links("[[asset:asset id]]").is_err());
+    }
+
+    #[test]
+    fn rejects_link_identifier_over_limit() {
+        assert!(parse_links(&format!("[[asset:{}]]", "a".repeat(129))).is_err());
+    }
+
+    #[test]
+    fn accepts_underscore_link_identifier() {
+        assert_eq!(parse_links("[[sql:script_01]]").unwrap()[0].target_id, "script_01");
+    }
+
+    #[test]
+    fn accepts_hyphen_link_identifier() {
+        assert_eq!(parse_links("[[log:daily-log-01]]").unwrap()[0].target_id, "daily-log-01");
+    }
+
+    #[test]
+    fn validates_date_required() {
+        let mut value = input("body");
+        value.log_date = " ".into();
+        assert!(validate_input(&value).is_err());
+    }
+
+    #[test]
+    fn validates_date_length() {
+        let mut value = input("body");
+        value.log_date = "d".repeat(41);
+        assert!(validate_input(&value).is_err());
+    }
+
+    #[test]
+    fn validates_title_maximum_length() {
+        let mut value = input("body");
+        value.title = "题".repeat(121);
+        assert!(validate_input(&value).is_err());
+    }
+
+    #[test]
+    fn validates_category_required() {
+        let mut value = input("body");
+        value.category = " ".into();
+        assert!(validate_input(&value).is_err());
+    }
+
+    #[test]
+    fn validates_category_maximum_length() {
+        let mut value = input("body");
+        value.category = "类".repeat(41);
+        assert!(validate_input(&value).is_err());
+    }
+
+    #[test]
+    fn deduplicates_and_trims_tags() {
+        let mut value = input("body");
+        value.tags = vec![" 重点 ".into(), "重点".into(), "银行".into()];
+        assert_eq!(validate_input(&value).unwrap(), vec!["重点", "银行"]);
+    }
+
+    #[test]
+    fn rejects_empty_tag() {
+        let mut value = input("body");
+        value.tags = vec![" ".into()];
+        assert!(validate_input(&value).is_err());
+    }
+
+    #[test]
+    fn rejects_tag_over_maximum_length() {
+        let mut value = input("body");
+        value.tags = vec!["t".repeat(33)];
+        assert!(validate_input(&value).is_err());
+    }
+
+    #[test]
+    fn rejects_nonexistent_log_during_update() {
+        let path = project();
+        assert!(update_audit_log(path.to_str().unwrap(), "missing-log", &input("body")).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn updating_log_replaces_stale_outgoing_links() {
+        let path = project();
+        let connection = project_db(path.to_str().unwrap()).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('asset-old', 'assets/old.txt', 'old.txt', 1, ?1, 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('asset-new', 'assets/new.txt', 'new.txt', 1, ?1, 'now')",
+            ["b".repeat(64)],
+        ).unwrap();
+        drop(connection);
+        let created = create_audit_log(path.to_str().unwrap(), &input("[[asset:asset-old]]")).unwrap();
+        update_audit_log(path.to_str().unwrap(), &created.id, &input("[[asset:asset-new]]")).unwrap();
+        let links = list_log_links(path.to_str().unwrap(), &created.id).unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].target_id, "asset-new");
+        assert!(list_log_backlinks(path.to_str().unwrap(), "asset", "asset-old").unwrap().is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn failed_update_keeps_original_log_and_links() {
+        let path = project();
+        let connection = project_db(path.to_str().unwrap()).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('asset-ok', 'assets/ok.txt', 'ok.txt', 1, ?1, 'now')",
+            ["c".repeat(64)],
+        ).unwrap();
+        drop(connection);
+        let created = create_audit_log(path.to_str().unwrap(), &input("[[asset:asset-ok]]")).unwrap();
+        assert!(update_audit_log(path.to_str().unwrap(), &created.id, &input("[[asset:missing]]")).is_err());
+        assert_eq!(get_audit_log(path.to_str().unwrap(), &created.id).unwrap().body_markdown, "[[asset:asset-ok]]");
+        assert_eq!(list_log_links(path.to_str().unwrap(), &created.id).unwrap().len(), 1);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn links_to_existing_sql_scripts_are_recorded() {
+        let path = project();
+        let script = crate::sql_store::create_sql_script(path.to_str().unwrap(), "脚本", "MySQL", "", "SELECT 1;").unwrap();
+        let record = create_audit_log(path.to_str().unwrap(), &input(&format!("[[sql:{}]]", script.id))).unwrap();
+        assert_eq!(list_log_links(path.to_str().unwrap(), &record.id).unwrap()[0].target_type, "sql");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn links_to_existing_logs_are_recorded_and_backlinked() {
+        let path = project();
+        let first = create_audit_log(path.to_str().unwrap(), &input("原始日志")).unwrap();
+        let second = create_audit_log(path.to_str().unwrap(), &input(&format!("[[log:{}]]", first.id))).unwrap();
+        let backlinks = list_log_backlinks(path.to_str().unwrap(), "log", &first.id).unwrap();
+        assert_eq!(backlinks.len(), 1);
+        assert_eq!(backlinks[0].source_id, second.id);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_backlink_target_type() {
+        let path = project();
+        assert!(list_log_backlinks(path.to_str().unwrap(), "unknown", "id").is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn filters_logs_by_category_and_keyword_independently() {
+        let path = project();
+        let mut a = input("合同付款记录");
+        a.category = "合同".into();
+        create_audit_log(path.to_str().unwrap(), &a).unwrap();
+        let mut b = input("银行余额记录");
+        b.category = "资金".into();
+        create_audit_log(path.to_str().unwrap(), &b).unwrap();
+        assert_eq!(list_audit_logs(path.to_str().unwrap(), "合同", "").unwrap().len(), 1);
+        assert_eq!(list_audit_logs(path.to_str().unwrap(), "", "资金").unwrap().len(), 1);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn supports_empty_markdown_body() {
+        let path = project();
+        let mut value = input("");
+        value.tags.clear();
+        let saved = create_audit_log(path.to_str().unwrap(), &value).unwrap();
+        assert!(saved.body_markdown.is_empty());
+        assert!(saved.tags.is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_markdown_over_byte_limit_even_with_unicode() {
+        let path = project();
+        let value = input(&"界".repeat(MAX_LOG_BYTES / 2 + 1));
+        assert!(create_audit_log(path.to_str().unwrap(), &value).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
