@@ -1,6 +1,7 @@
 mod app_registry;
 mod asset_store;
 mod project_store;
+mod sql_store;
 
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
@@ -149,6 +150,74 @@ fn import_asset(
     asset_store::import_asset(&project_path, &source_path, &category)
 }
 
+
+#[tauri::command]
+fn create_sql_script(
+    project_path: String,
+    title: String,
+    dialect: String,
+    category: String,
+    content: String,
+) -> Result<sql_store::SqlScriptRecord, String> {
+    sql_store::create_sql_script(&project_path, &title, &dialect, &category, &content)
+}
+
+#[tauri::command]
+fn list_sql_scripts(project_path: String) -> Result<Vec<sql_store::SqlScriptRecord>, String> {
+    sql_store::list_sql_scripts(&project_path)
+}
+
+#[tauri::command]
+fn list_sql_script_versions(
+    project_path: String,
+    script_id: String,
+) -> Result<Vec<sql_store::SqlScriptVersionRecord>, String> {
+    sql_store::list_sql_script_versions(&project_path, &script_id)
+}
+
+#[tauri::command]
+fn create_sql_script_version(
+    project_path: String,
+    script_id: String,
+    content: String,
+    change_note: String,
+) -> Result<sql_store::SqlScriptVersionRecord, String> {
+    sql_store::create_sql_script_version(&project_path, &script_id, &content, &change_note)
+}
+
+#[tauri::command]
+fn record_manual_sql_run(
+    project_path: String,
+    script_id: String,
+    script_version_id: String,
+    run_at: String,
+    executor: String,
+    environment: String,
+    outcome: String,
+    summary: String,
+    note: String,
+) -> Result<sql_store::SqlRunRecord, String> {
+    sql_store::record_manual_sql_run(
+        &project_path,
+        &script_id,
+        &script_version_id,
+        &run_at,
+        &executor,
+        &environment,
+        &outcome,
+        &summary,
+        &note,
+    )
+}
+
+#[tauri::command]
+fn list_manual_sql_runs(
+    project_path: String,
+    script_id: String,
+) -> Result<Vec<sql_store::SqlRunRecord>, String> {
+    sql_store::list_manual_sql_runs(&project_path, &script_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -169,7 +238,13 @@ pub fn run() {
             restore_asset_version,
             import_assets_from_directory,
             create_duplicate_reference,
-            list_duplicate_references
+            list_duplicate_references,
+            create_sql_script,
+            list_sql_scripts,
+            list_sql_script_versions,
+            create_sql_script_version,
+            record_manual_sql_run,
+            list_manual_sql_runs
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
