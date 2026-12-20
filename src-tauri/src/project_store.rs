@@ -940,6 +940,16 @@ mod tests {
                 );
                 INSERT INTO project VALUES
                     ('legacy-2', '现有项目', NULL, 'MySQL', '[]', 'created', 'updated');
+                CREATE TABLE audit_logs (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    log_date TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    body_markdown TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO audit_logs (id, log_date, title, body_markdown, created_at, updated_at)
+                    VALUES ('log-1', '2026-12-20', '历史日志', '保留内容', 'created', 'updated');
                 CREATE TABLE assets (
                     id TEXT PRIMARY KEY NOT NULL,
                     relative_path TEXT NOT NULL UNIQUE,
@@ -965,7 +975,16 @@ mod tests {
         let version: i64 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, CURRENT_SCHEMA_VERSION);
+        let (log_category, log_body): (String, String) = connection
+            .query_row(
+                "SELECT category, body_markdown FROM audit_logs WHERE id = 'log-1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(log_category, "日常检查");
+        assert_eq!(log_body, "保留内容");
         let asset_name: String = connection
             .query_row(
                 "SELECT original_name FROM assets WHERE id = 'asset-1'",
