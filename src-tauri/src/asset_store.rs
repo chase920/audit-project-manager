@@ -370,11 +370,15 @@ pub fn export_asset_manifest(project_path: &str) -> Result<String, String> {
     let assets = list_assets(project_path)?;
     let mut entries = Vec::with_capacity(assets.len());
     for asset in assets {
+        let asset_id = asset.id.clone();
+        let metadata = get_asset_metadata(project_path, &asset_id)?;
+        let versions = list_asset_versions(project_path, &asset_id)?;
+        let duplicate_references = list_duplicate_references(project_path, &asset_id)?;
         entries.push(serde_json::json!({
             "asset": asset,
-            "metadata": get_asset_metadata(project_path, &asset.id)?,
-            "versions": list_asset_versions(project_path, &asset.id)?,
-            "duplicateReferences": list_duplicate_references(project_path, &asset.id)?,
+            "metadata": metadata,
+            "versions": versions,
+            "duplicateReferences": duplicate_references,
         }));
     }
     let exported_at = now();
@@ -1647,4 +1651,95 @@ mod tests {
         fs::remove_file(invalid).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn bulk_metadata_updates_category_and_tags_for_multiple_assets() {
+        let (root, _) = fixture();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        for id in ["asset-a", "asset-b"] {
+            connection.execute(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+                 VALUES (?1, ?2, ?3, 1, ?4, '未分类', '{\"source\":\"被审计单位\"}', 'now')",
+                params![id, format!("assets/{id}.txt"), format!("{id}.txt"), "a".repeat(64)],
+            ).unwrap();
+        }
+        drop(connection);
+        let updated = bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &vec!["asset-a".into(), "asset-b".into()],
+            "公共",
+            &["重点".into(), "银行".into()],
+        ).unwrap();
+        assert_eq!(updated, 2);
+        let first = get_asset_metadata(root.to_str().unwrap(), "asset-a").unwrap();
+        assert_eq!(first.category, "公共");
+        assert_eq!(first.tags, vec!["重点", "银行"]);
+        assert_eq!(first.source, "被审计单位");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_deduplicates_asset_ids() {
+        let (root, _) = fixture();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-a', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        drop(connection);
+        assert_eq!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into(), "asset-a".into()], "公共", &[]).unwrap(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rolls_back_when_any_asset_is_missing() {
+        let (root, _) = fixture();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-a', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        drop(connection);
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into(), "missing".into()], "公共", &[]).is_err());
+        assert_eq!(get_asset_metadata(root.to_str().unwrap(), "asset-a").unwrap().category, "未分类");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rejects_empty_selection_and_more_than_500_assets() {
+        let (root, _) = fixture();
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &[], "公共", &[]).is_err());
+        let ids = (0..501).map(|n| format!("asset-{n}")).collect::<Vec<_>>();
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &ids, "公共", &[]).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rejects_invalid_tags() {
+        let (root, _) = fixture();
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into()], "公共", &[" ".into()]).is_err());
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into()], "公共", &vec!["t".repeat(41)]).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rejects_invalid_category() {
+        let (root, _) = fixture();
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &vec!["asset-a".into()], "未知分类", &[]).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn exports_asset_manifest_with_versions_metadata_and_sha256() {
+        let (root, source) = fixture();
+        let imported = import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let manifest = export_asset_manifest(root.to_str().unwrap()).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(parsed["manifest"]["assetCount"], 1);
+        assert_eq!(parsed["manifest"]["payloadSha256"].as_str().unwrap().len(), 64);
+        assert_eq!(parsed["payload"]["assets"][0]["asset"]["id"], imported.asset_id.unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
 }
