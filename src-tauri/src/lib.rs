@@ -1,5 +1,7 @@
 mod app_registry;
+mod asset_store;
 mod project_store;
+mod sql_store;
 
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
@@ -74,6 +76,143 @@ fn set_active_project(
     app_registry::set_active_project(&app, project_id.as_deref())
 }
 
+#[tauri::command]
+fn list_assets(project_path: String) -> Result<Vec<asset_store::AssetRecord>, String> {
+    asset_store::list_assets(&project_path)
+}
+
+#[tauri::command]
+fn list_asset_versions(
+    project_path: String,
+    asset_id: String,
+) -> Result<Vec<asset_store::AssetVersionRecord>, String> {
+    asset_store::list_asset_versions(&project_path, &asset_id)
+}
+
+#[tauri::command]
+fn add_asset_version(
+    project_path: String,
+    asset_id: String,
+    source_path: String,
+    note: String,
+) -> Result<asset_store::AssetVersionRecord, String> {
+    asset_store::add_asset_version(&project_path, &asset_id, &source_path, &note)
+}
+
+#[tauri::command]
+fn restore_asset_version(
+    project_path: String,
+    asset_id: String,
+    version_no: u32,
+) -> Result<asset_store::AssetVersionRecord, String> {
+    asset_store::restore_asset_version(&project_path, &asset_id, version_no)
+}
+
+#[tauri::command]
+fn import_assets_from_directory(
+    project_path: String,
+    source_directory: String,
+    category: String,
+    duplicate_policy: String,
+) -> Result<asset_store::AssetBatchResult, String> {
+    asset_store::import_assets_from_directory(
+        &project_path,
+        &source_directory,
+        &category,
+        &duplicate_policy,
+    )
+}
+
+#[tauri::command]
+fn create_duplicate_reference(
+    project_path: String,
+    asset_id: String,
+    source_path: String,
+    sha256: String,
+) -> Result<asset_store::AssetDuplicateReference, String> {
+    asset_store::create_duplicate_reference(&project_path, &asset_id, &source_path, &sha256)
+}
+
+#[tauri::command]
+fn list_duplicate_references(
+    project_path: String,
+    asset_id: String,
+) -> Result<Vec<asset_store::AssetDuplicateReference>, String> {
+    asset_store::list_duplicate_references(&project_path, &asset_id)
+}
+
+#[tauri::command]
+fn import_asset(
+    project_path: String,
+    source_path: String,
+    category: String,
+) -> Result<asset_store::AssetImportResult, String> {
+    asset_store::import_asset(&project_path, &source_path, &category)
+}
+
+
+#[tauri::command]
+fn create_sql_script(
+    project_path: String,
+    title: String,
+    dialect: String,
+    category: String,
+    content: String,
+) -> Result<sql_store::SqlScriptRecord, String> {
+    sql_store::create_sql_script(&project_path, &title, &dialect, &category, &content)
+}
+
+#[tauri::command]
+fn list_sql_scripts(project_path: String) -> Result<Vec<sql_store::SqlScriptRecord>, String> {
+    sql_store::list_sql_scripts(&project_path)
+}
+
+#[tauri::command]
+fn list_sql_script_versions(
+    project_path: String,
+    script_id: String,
+) -> Result<Vec<sql_store::SqlScriptVersionRecord>, String> {
+    sql_store::list_sql_script_versions(&project_path, &script_id)
+}
+
+#[tauri::command]
+fn create_sql_script_version(
+    project_path: String,
+    script_id: String,
+    content: String,
+    change_note: String,
+) -> Result<sql_store::SqlScriptVersionRecord, String> {
+    sql_store::create_sql_script_version(&project_path, &script_id, &content, &change_note)
+}
+
+#[tauri::command]
+fn record_manual_sql_run(
+    project_path: String,
+    script_id: String,
+    script_version_id: String,
+    input: sql_store::SqlManualRunInput,
+) -> Result<sql_store::SqlRunRecord, String> {
+    sql_store::record_manual_sql_run(
+        &project_path,
+        &script_id,
+        &script_version_id,
+        &input,
+    )
+}
+
+#[tauri::command]
+fn validate_sql_text(content: String) -> Result<sql_store::SqlValidationResult, String> {
+    sql_store::validate_sql_text(&content)
+}
+
+#[tauri::command]
+fn list_manual_sql_runs(
+    project_path: String,
+    script_id: String,
+) -> Result<Vec<sql_store::SqlRunRecord>, String> {
+    sql_store::list_manual_sql_runs(&project_path, &script_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -86,7 +225,22 @@ pub fn run() {
             save_profile,
             save_project_checklist,
             get_active_project,
-            set_active_project
+            set_active_project,
+            import_asset,
+            list_assets,
+            list_asset_versions,
+            add_asset_version,
+            restore_asset_version,
+            import_assets_from_directory,
+            create_duplicate_reference,
+            list_duplicate_references,
+            create_sql_script,
+            list_sql_scripts,
+            list_sql_script_versions,
+            create_sql_script_version,
+            record_manual_sql_run,
+            list_manual_sql_runs,
+            validate_sql_text
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
