@@ -262,12 +262,7 @@ export default function App() {
       const saved = await invoke<AssetMetadataRecord>("update_asset_metadata", {
         projectPath: active.folderPath,
         assetId: assetMetadataId,
-        category: assetMetadataDraft.category,
-        tags: assetMetadataDraft.tags,
-        source: assetMetadataDraft.source,
-        sourceDate: assetMetadataDraft.sourceDate,
-        responsible: assetMetadataDraft.responsible,
-        note: assetMetadataDraft.note,
+        metadata: assetMetadataDraft,
       });
       setAssetMetadataDraft(saved);
       setAssets(items => items.map(item => item.id === assetMetadataId ? { ...item, category: saved.category } : item));
