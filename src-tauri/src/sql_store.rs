@@ -674,10 +674,19 @@ mod tests {
 
     #[test]
     fn offline_validator_reports_unclosed_string_and_block_comment() {
-        let result = validate_sql_text("SELECT 'unfinished /* unfinished").unwrap();
-        assert!(!result.valid);
-        assert!(result.issues.iter().any(|issue| issue.contains("引号未闭合")));
-        assert!(result.issues.iter().any(|issue| issue.contains("块注释未闭合")));
+        let string_result = validate_sql_text("SELECT 'unfinished").unwrap();
+        assert!(!string_result.valid);
+        assert!(string_result
+            .issues
+            .iter()
+            .any(|issue| issue.contains("引号未闭合")));
+
+        let comment_result = validate_sql_text("SELECT 1 /* unfinished").unwrap();
+        assert!(!comment_result.valid);
+        assert!(comment_result
+            .issues
+            .iter()
+            .any(|issue| issue.contains("块注释未闭合")));
     }
 
     #[test]
