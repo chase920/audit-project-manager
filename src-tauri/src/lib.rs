@@ -225,6 +225,16 @@ fn list_manual_sql_runs(
 }
 
 #[tauri::command]
+fn compare_asset_versions(
+    project_path: String,
+    asset_id: String,
+    from_version_no: u32,
+    to_version_no: u32,
+) -> Result<asset_store::AssetVersionComparison, String> {
+    asset_store::compare_asset_versions(&project_path, &asset_id, from_version_no, to_version_no)
+}
+
+#[tauri::command]
 fn bulk_update_asset_metadata(
     project_path: String,
     asset_ids: Vec<String>,
@@ -257,6 +267,7 @@ pub fn run() {
             list_asset_versions,
             add_asset_version,
             restore_asset_version,
+            compare_asset_versions,
             import_assets_from_directory,
             create_duplicate_reference,
             list_duplicate_references,
