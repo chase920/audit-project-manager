@@ -84,6 +84,7 @@ export default function App() {
   const [logBacklinks, setLogBacklinks] = useState<LogLinkRecord[]>([]);
   const [anomalies, setAnomalies] = useState<AnomalyRecord[]>([]);
   const [anomalyStats, setAnomalyStats] = useState<AnomalyDashboardStats | null>(null);
+  const [anomalyStatsRefresh, setAnomalyStatsRefresh] = useState(0);
   const [selectedAnomalyId, setSelectedAnomalyId] = useState("");
   const [anomalyNumber, setAnomalyNumber] = useState("");
   const [anomalyTitle, setAnomalyTitle] = useState("");
@@ -216,7 +217,7 @@ export default function App() {
       .then(stats => { if (!cancelled) setAnomalyStats(stats); })
       .catch(error => { if (!cancelled) setNotice("读取异常事项统计失败：" + String(error)); });
     return () => { cancelled = true; };
-  }, [active?.folderPath, anomalies.length]);
+  }, [active?.folderPath, anomalyStatsRefresh]);
 
   useEffect(() => {
     let cancelled = false;
@@ -484,6 +485,7 @@ export default function App() {
         : await invoke<AnomalyRecord>("create_anomaly", { projectPath: active.folderPath, input: { issueNumber: anomalyNumber, title: anomalyTitle, category: anomalyCategory, description: anomalyDescription, occurrenceDate: anomalyDate, assignedTo: anomalyAssignee } });
       const records = await invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter });
       setAnomalies(records);
+      setAnomalyStatsRefresh(value => value + 1);
       await selectAnomaly(saved);
       setNotice("异常事项已保存。状态变更将单独留痕。");
     } catch (error) { setNotice("保存异常事项失败：" + String(error)); }
@@ -501,6 +503,7 @@ export default function App() {
       });
       const records = await invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter });
       setAnomalies(records);
+      setAnomalyStatsRefresh(value => value + 1);
       await selectAnomaly(saved);
       setAnomalyTransitionNote("");
       setNotice("异常事项状态已流转，操作人、前后状态和说明已写入历史。");
