@@ -431,4 +431,22 @@ mod tests {
     }
     #[test] fn refuses_empty_backup_path() { assert!(verify_backup("").is_err()); }
 
+
+    #[test] fn manifest_file_entries_are_sorted() {
+        let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap();
+        let m:BackupManifest=serde_json::from_slice(&fs::read(d.join("manifest.json")).unwrap()).unwrap();
+        assert!(m.files.windows(2).all(|pair|pair[0].relative_path<pair[1].relative_path));
+        fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap();
+    }
+    #[test] fn manifest_schema_matches_database_version() {
+        let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap();
+        let m:BackupManifest=serde_json::from_slice(&fs::read(d.join("manifest.json")).unwrap()).unwrap();
+        let db=Connection::open(d.join(".audit/project.db")).unwrap(); let v:i64=db.pragma_query_value(None,"user_version",|r|r.get(0)).unwrap();
+        assert_eq!(m.schema_version as i64,v); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap();
+    }
+    #[test] fn backup_contains_manifest_checksum_file() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); assert_eq!(fs::read_to_string(d.join("manifest.sha256")).unwrap().trim().len(),64); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
+    #[test] fn restore_rejects_tampered_database_file() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let target=p.parent().unwrap().join(format!("restore-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); fs::write(d.join(".audit/project.db"),b"bad").unwrap(); assert!(restore_backup(d.to_str().unwrap(),target.to_str().unwrap()).is_err()); assert!(!target.exists()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
+    #[test] fn backup_preserves_original_project() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let before=fs::read_to_string(p.join("01_调阅资料/bank.txt")).unwrap(); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); assert_eq!(fs::read_to_string(p.join("01_调阅资料/bank.txt")).unwrap(),before); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
+    #[test] fn restore_failure_leaves_no_partial_target() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let target=p.parent().unwrap().join(format!("restore-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); fs::remove_file(d.join(".audit/project.db")).unwrap(); assert!(restore_backup(d.to_str().unwrap(),target.to_str().unwrap()).is_err()); assert!(!target.exists()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
+
 }
