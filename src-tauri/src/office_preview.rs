@@ -518,9 +518,9 @@ pub fn read_office_preview(
         return Err("Office 文件包含过多压缩条目".into());
     }
     match extension.as_str() {
-        "docx" | "dotx" | "docm" | "dotm" | "wps" | "wpt" if archive.file_names().any(|name| name == "word/document.xml") => docx_preview(&mut archive),
-        "xlsx" | "xltx" | "xlsm" | "xltm" | "xlsb" | "et" | "ett" if archive.file_names().any(|name| name == "xl/workbook.xml") => xlsx_preview(&mut archive),
-        "pptx" | "ppsx" | "potx" | "pptm" | "ppsm" | "potm" | "dps" | "dpt" if archive.file_names().any(|name| name.starts_with("ppt/slides/slide") && name.ends_with(".xml")) => pptx_preview(&mut archive),
+        "docx" | "dotx" | "docm" | "dotm" | "wps" | "wpt" => docx_preview(&mut archive),
+        "xlsx" | "xltx" | "xlsm" | "xltm" | "xlsb" | "et" | "ett" => xlsx_preview(&mut archive),
+        "pptx" | "ppsx" | "potx" | "pptm" | "ppsm" | "potm" | "dps" | "dpt" => pptx_preview(&mut archive),
         "wps" | "wpt" | "et" | "ett" | "dps" | "dpt" => Err("此 WPS 文件使用旧版二进制容器或非 OOXML ZIP 结构；当前安全预览不执行外部转换器，请先在 WPS 中另存为 DOCX/XLSX/PPTX。".into()),
         _ => Err("当前 Office 预览支持 DOCX/XLSX/PPTX 及兼容的 OOXML/WPS ZIP 容器；旧版 OLE 文件需先转换。".into()),
     }
