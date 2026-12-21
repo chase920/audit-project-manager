@@ -7,7 +7,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 4;
+const CURRENT_SCHEMA_VERSION: i64 = 6;
+const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -166,6 +167,63 @@ const MIGRATIONS: &[(i64, &str)] = &[
         "ALTER TABLE audit_logs ADD COLUMN category TEXT NOT NULL DEFAULT '日常检查';
         ALTER TABLE audit_logs ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
         CREATE INDEX idx_audit_logs_category_date ON audit_logs(category, log_date);",
+    ),
+    (
+        3,
+        "CREATE TABLE asset_duplicate_references (
+            id TEXT PRIMARY KEY NOT NULL,
+            asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE RESTRICT,
+            source_name TEXT NOT NULL,
+            source_path TEXT NOT NULL,
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            created_at TEXT NOT NULL,
+            UNIQUE(asset_id, source_path)
+        );
+        CREATE INDEX idx_asset_duplicate_references_asset
+            ON asset_duplicate_references(asset_id, created_at);",
+    ),
+    (
+        4,
+        "ALTER TABLE audit_logs ADD COLUMN category TEXT NOT NULL DEFAULT '日常检查';
+        ALTER TABLE audit_logs ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
+        CREATE INDEX idx_audit_logs_category_date ON audit_logs(category, log_date);",
+    ),
+    (
+        5,
+        "ALTER TABLE anomalies ADD COLUMN occurrence_date TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN assigned_to TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN resolution TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN review_note TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN closed_at TEXT;
+        CREATE INDEX idx_anomalies_category_date ON anomalies(category, occurrence_date);
+        CREATE TABLE anomaly_status_history (
+            id TEXT PRIMARY KEY NOT NULL,
+            anomaly_id TEXT NOT NULL REFERENCES anomalies(id) ON DELETE RESTRICT,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            actor TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
+        CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
+    ),
+    (
+        6,
+        "CREATE TABLE anomaly_evidence_snapshots (
+            evidence_link_id TEXT PRIMARY KEY NOT NULL REFERENCES evidence_links(id) ON DELETE RESTRICT,
+            source_version_id TEXT,
+            source_version_no INTEGER,
+            source_relative_path TEXT NOT NULL DEFAULT '',
+            snapshot_json TEXT NOT NULL,
+            snapshot_sha256 TEXT NOT NULL CHECK(length(snapshot_sha256) = 64),
+            captured_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_anomaly_evidence_snapshot_hash ON anomaly_evidence_snapshots(snapshot_sha256);
+        CREATE TRIGGER prevent_anomaly_delete_with_evidence
+        BEFORE DELETE ON anomalies
+        WHEN EXISTS (SELECT 1 FROM evidence_links WHERE source_type = 'anomaly' AND source_id = OLD.id)
+        BEGIN SELECT RAISE(ABORT, 'anomaly has linked evidence'); END;",
     ),
 ];
 
@@ -952,6 +1010,73 @@ mod tests {
             .unwrap();
         assert_eq!(log_category, "日常检查");
         assert_eq!(log_body, "保留内容");
+        let asset_name: String = connection
+            .query_row(
+                "SELECT original_name FROM assets WHERE id = 'asset-1'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(asset_name, "evidence.csv");
+        let table_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type = 'table' AND name = 'asset_duplicate_references'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(table_count, 1);
+
+        drop(connection);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn upgrades_v2_database_with_duplicate_reference_table_and_preserves_assets() {
+        let directory = temp();
+        fs::create_dir(directory.join(".audit")).unwrap();
+        let database_path = directory.join(".audit").join("project.db");
+        let connection = Connection::open(&database_path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE project (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    audit_period TEXT,
+                    dialect TEXT NOT NULL,
+                    tags_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO project VALUES
+                    ('legacy-2', '现有项目', NULL, 'MySQL', '[]', 'created', 'updated');
+                CREATE TABLE assets (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    relative_path TEXT NOT NULL UNIQUE,
+                    original_name TEXT NOT NULL,
+                    media_type TEXT,
+                    size_bytes INTEGER NOT NULL,
+                    sha256 TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT '未分类',
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
+                    imported_at TEXT NOT NULL,
+                    deleted_at TEXT
+                );
+                INSERT INTO assets
+                    (id, relative_path, original_name, size_bytes, sha256, imported_at)
+                    VALUES ('asset-1', '.audit/assets/hash', 'evidence.csv', 10,
+                    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now');
+                PRAGMA user_version = 2;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = db(&directory).unwrap();
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 3);
         let asset_name: String = connection
             .query_row(
                 "SELECT original_name FROM assets WHERE id = 'asset-1'",
