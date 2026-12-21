@@ -27,6 +27,9 @@ type AuditLogRecord = { id: string; logDate: string; title: string; category: st
 type AuditLogTemplateRecord = { id: string; name: string; versionNo: number; templateContent: string; updatedAt: string };
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
 type SqlVersionDiff = { scriptId: string; fromVersionId: string; toVersionId: string; identical: boolean; addedLines: number; removedLines: number; preview: string[]; previewTruncated: boolean };
+type AnomalyRecord = { id: string; issueNumber: string; title: string; category: string; status: string; description: string; occurrenceDate: string; assignedTo: string; resolution: string; reviewNote: string; createdAt: string; updatedAt: string; closedAt: string | null };
+type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string; toStatus: string; actor: string; note: string; changedAt: string };
+type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -92,6 +95,26 @@ export default function App() {
   const [logBusy, setLogBusy] = useState(false);
   const [sqlVersionDiff, setSqlVersionDiff] = useState<SqlVersionDiff | null>(null);
   const [validatingSql, setValidatingSql] = useState(false);
+  const [anomalies, setAnomalies] = useState<AnomalyRecord[]>([]);
+  const [selectedAnomalyId, setSelectedAnomalyId] = useState("");
+  const [anomalyNumber, setAnomalyNumber] = useState("");
+  const [anomalyTitle, setAnomalyTitle] = useState("");
+  const [anomalyCategory, setAnomalyCategory] = useState("资金");
+  const [anomalyDescription, setAnomalyDescription] = useState("");
+  const [anomalyDate, setAnomalyDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [anomalyAssignee, setAnomalyAssignee] = useState("");
+  const [anomalyResolution, setAnomalyResolution] = useState("");
+  const [anomalyReviewNote, setAnomalyReviewNote] = useState("");
+  const [anomalySearch, setAnomalySearch] = useState("");
+  const [anomalyStatusFilter, setAnomalyStatusFilter] = useState("");
+  const [anomalyNextStatus, setAnomalyNextStatus] = useState("核实中");
+  const [anomalyTransitionNote, setAnomalyTransitionNote] = useState("");
+  const [anomalyEvidenceType, setAnomalyEvidenceType] = useState("asset");
+  const [anomalyEvidenceId, setAnomalyEvidenceId] = useState("");
+  const [anomalyEvidenceRelation, setAnomalyEvidenceRelation] = useState("supports");
+  const [anomalyHistory, setAnomalyHistory] = useState<AnomalyHistoryRecord[]>([]);
+  const [anomalyEvidence, setAnomalyEvidence] = useState<AnomalyEvidenceRecord[]>([]);
+  const [anomalyBusy, setAnomalyBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -174,13 +197,7 @@ export default function App() {
     return () => { cancelled = true; };
   }, [active?.folderPath]);
 
-  useEffect(() => {
-    let cancelled = false;
     if (!active?.folderPath || !selectedSqlScriptId) {
-      setSqlVersions([]);
-      setSqlRuns([]);
-      return;
-    }
     Promise.all([
       invoke<SqlScriptVersionRecord[]>("list_sql_script_versions", { projectPath: active.folderPath, scriptId: selectedSqlScriptId }),
       invoke<SqlRunRecord[]>("list_manual_sql_runs", { projectPath: active.folderPath, scriptId: selectedSqlScriptId }),
@@ -193,31 +210,23 @@ export default function App() {
         setSqlContent(versions[0].content);
       }
     }).catch(error => { if (!cancelled) setNotice("读取 SQL 版本或运行记录失败：" + String(error)); });
-    return () => { cancelled = true; };
   }, [active?.folderPath, selectedSqlScriptId]);
-
-  useEffect(() => {
-    let cancelled = false;
     if (!active?.folderPath) { setLogTemplates([]); return; }
     invoke<AuditLogTemplateRecord[]>("list_audit_log_templates", { projectPath: active.folderPath })
       .then(templates => { if (!cancelled) { setLogTemplates(templates); if (!selectedLogTemplateId && templates[0]) setSelectedLogTemplateId(templates[0].id); } })
       .catch(error => { if (!cancelled) setNotice("读取日志模板失败：" + String(error)); });
-    return () => { cancelled = true; };
-  }, [active?.folderPath]);
-
-  useEffect(() => {
-    let cancelled = false;
     if (!active?.folderPath) { setAuditLogs([]); setSelectedLogId(""); return; }
     invoke<AuditLogRecord[]>("list_audit_logs", { projectPath: active.folderPath, query: logSearch, category: "" })
-      .then(records => {
-        if (cancelled) return;
         setAuditLogs(records);
         if (selectedLogId && !records.some(record => record.id === selectedLogId)) setSelectedLogId("");
-      })
       .catch(error => { if (!cancelled) setNotice("读取检查日志失败：" + String(error)); });
-    return () => { cancelled = true; };
   }, [active?.folderPath, logSearch]);
-
+    if (!active?.folderPath) { setAnomalies([]); setSelectedAnomalyId(""); return; }
+    invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter })
+        setAnomalies(records);
+        if (selectedAnomalyId && !records.some(record => record.id === selectedAnomalyId)) setSelectedAnomalyId("");
+      .catch(error => { if (!cancelled) setNotice("读取异常事项失败：" + String(error)); });
+  }, [active?.folderPath, anomalySearch, anomalyStatusFilter]);
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
   useEffect(() => { let cancelled = false; loadCustomFont().then(async (buffer) => { if (!buffer || cancelled) return; try { const face = await new FontFace("AuditCustomFont", buffer).load(); if (!cancelled) { document.fonts.add(face); setFontName("AuditCustomFont"); } } catch { setNotice("已保存的自定义字体无法载入，请重新导入字体文件。"); } }).catch(() => { if (!cancelled) setNotice("读取自定义字体失败，可在设置中重新导入。"); }); return () => { cancelled = true; }; }, []);
@@ -292,11 +301,8 @@ export default function App() {
       setNotice("已批量更新 " + updated + " 份资料的分类和标签；其他元数据保持不变。");
     } catch (error) { setNotice("批量更新资料元数据失败：" + String(error)); }
     finally { setBulkAssetBusy(false); }
-  }
-
   async function exportAssetCatalog() {
     if (!active?.folderPath) return;
-    try {
       const manifest = await invoke<string>("export_asset_manifest", { projectPath: active.folderPath });
       const url = URL.createObjectURL(new Blob([manifest], { type: "application/json;charset=utf-8" }));
       const anchor = document.createElement("a");
@@ -308,20 +314,16 @@ export default function App() {
       URL.revokeObjectURL(url);
       setNotice("资料清单、元数据、版本、重复引用及 SHA-256 manifest 已导出。");
     } catch (error) { setNotice("导出资料清单失败：" + String(error)); }
-  }
-
   async function importAssets() {
     if (!active?.folderPath) {
       setNotice("当前项目尚未关联有效文件夹，无法导入资料。");
       return;
     }
     if (importingAssets) return;
-    try {
       const selected = await open({
         multiple: true,
         directory: false,
         title: "选择需要导入的审计资料",
-      });
       const paths = Array.isArray(selected) ? selected : selected ? [selected] : [];
       if (paths.length === 0) return;
       setImportingAssets(true);
@@ -355,62 +357,41 @@ export default function App() {
       }
       const summary = `导入完成：新增 ${imported} 份，重复 ${duplicates} 份，建立引用 ${referenced} 条，失败 ${failures.length} 份。`;
       setAssetImportSummary(failures.length ? summary + " " + failures.slice(0, 3).join("；") : summary);
-      const catalog = await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath });
-      setAssets(catalog);
     } catch (error) {
       setNotice("选择或导入资料失败：" + String(error));
     } finally {
       setImportingAssets(false);
-    }
-  }
-
   async function validateSqlDraft() {
     if (validatingSql) return;
     setValidatingSql(true);
-    try {
       const result = await invoke<SqlValidationResult>("validate_sql_text", { content: sqlContent });
       setSqlValidation(result);
     } catch (error) { setNotice("SQL 静态检查失败：" + String(error)); }
     finally { setValidatingSql(false); }
-  }
-
   async function openAssetMetadata(asset: AssetRecord) {
-    if (!active?.folderPath) return;
-    try {
       const metadata = await invoke<AssetMetadataRecord>("get_asset_metadata", {
-        projectPath: active.folderPath,
         assetId: asset.id,
-      });
       setAssetMetadataId(asset.id);
       setAssetMetadataDraft(metadata);
     } catch (error) { setNotice("读取资料元数据失败：" + String(error)); }
-  }
-
   async function saveAssetMetadata() {
     if (!active?.folderPath || !assetMetadataId || savingAssetMetadata) return;
     setSavingAssetMetadata(true);
-    try {
       const saved = await invoke<AssetMetadataRecord>("update_asset_metadata", {
-        projectPath: active.folderPath,
         assetId: assetMetadataId,
         metadata: assetMetadataDraft,
-      });
       setAssetMetadataDraft(saved);
       setAssets(items => items.map(item => item.id === assetMetadataId ? { ...item, category: saved.category } : item));
       setNotice("资料分类、标签和来源信息已保存。");
     } catch (error) { setNotice("保存资料元数据失败：" + String(error)); }
     finally { setSavingAssetMetadata(false); }
-  }
-
   async function selectAuditLog(record: AuditLogRecord) {
-    if (!active?.folderPath) return;
     setSelectedLogId(record.id);
     setLogDate(record.logDate);
     setLogTitle(record.title);
     setLogCategory(record.category);
     setLogTagsText(record.tags.join(", "));
     setLogBody(record.bodyMarkdown);
-    try {
       const [links, backlinks] = await Promise.all([
         invoke<LogLinkRecord[]>("list_log_links", { projectPath: active.folderPath, logId: record.id }),
         invoke<LogLinkRecord[]>("list_log_backlinks", { projectPath: active.folderPath, targetType: "log", targetId: record.id }),
@@ -418,8 +399,6 @@ export default function App() {
       setLogLinks(links);
       setLogBacklinks(backlinks);
     } catch (error) { setNotice("读取日志关联关系失败：" + String(error)); }
-  }
-
   function resetAuditLogDraft() {
     setSelectedLogId("");
     setLogDate(new Date().toISOString().slice(0, 10));
@@ -429,42 +408,28 @@ export default function App() {
     setLogBody("");
     setLogLinks([]);
     setLogBacklinks([]);
-  }
-
   async function applyLogTemplate() {
     if (!active?.folderPath || !selectedLogTemplateId) return;
-    try {
       const content = await invoke<string>("render_audit_log_template", {
-        projectPath: active.folderPath,
         templateId: selectedLogTemplateId,
         logDate,
-      });
       setLogBody(content);
       setNotice("日志模板已插入正文，可继续编辑后保存。");
     } catch (error) { setNotice("应用日志模板失败：" + String(error)); }
-  }
-
   async function saveCurrentLogAsTemplate() {
     if (!active?.folderPath || !logTemplateName.trim() || !logBody.trim()) return;
-    try {
       const template = await invoke<AuditLogTemplateRecord>("save_audit_log_template", {
-        projectPath: active.folderPath,
         input: { id: null, name: logTemplateName, templateContent: logBody },
-      });
       const templates = await invoke<AuditLogTemplateRecord[]>("list_audit_log_templates", { projectPath: active.folderPath });
       setLogTemplates(templates);
       setSelectedLogTemplateId(template.id);
       setLogTemplateName("");
       setNotice("已将当前日志正文保存为自定义模板。");
     } catch (error) { setNotice("保存自定义日志模板失败：" + String(error)); }
-  }
-
   async function saveAuditLog() {
     if (!active?.folderPath || logBusy) return;
     setLogBusy(true);
-    try {
       const input = {
-        logDate,
         title: logTitle,
         category: logCategory,
         tags: logTagsText.split(/[，,]/).map(tag => tag.trim()).filter(Boolean),
@@ -479,8 +444,6 @@ export default function App() {
       setNotice("检查日志已保存，内部链接已校验并更新反向引用。");
     } catch (error) { setNotice("保存检查日志失败：" + String(error)); }
     finally { setLogBusy(false); }
-  }
-
   async function compareSqlVersion(versionId: string) {
     if (!active?.folderPath || !selectedSqlScriptId) return;
     const current = sqlScripts.find(script => script.id === selectedSqlScriptId);
@@ -495,7 +458,6 @@ export default function App() {
     if (!active?.folderPath || !selectedSqlScriptId || sqlBusy) return;
     setSqlBusy(true);
       const restored = await invoke<SqlScriptVersionRecord>("restore_sql_script_version", {
-        scriptId: selectedSqlScriptId,
         versionId: version.id,
         changeNote: "恢复自版本 " + version.versionNo,
       const versions = await invoke<SqlScriptVersionRecord[]>("list_sql_script_versions", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
@@ -508,68 +470,39 @@ export default function App() {
     } catch (error) { setNotice("恢复 SQL 历史版本失败：" + String(error)); }
     finally { setSqlBusy(false); }
   async function exportSqlScript() {
-    if (!active?.folderPath || !selectedSqlScriptId) return;
       const bundle = await invoke<string>("export_sql_script_bundle", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
       const script = sqlScripts.find(item => item.id === selectedSqlScriptId);
       const safeName = (script?.title || "sql-script").replace(/[\\/:*?"<>|]/g, "_");
       const url = URL.createObjectURL(new Blob([bundle], { type: "application/json;charset=utf-8" }));
-      const anchor = document.createElement("a");
-      anchor.href = url;
       anchor.download = safeName + "-archive.json";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
       setNotice("SQL 脚本、不可变版本、人工运行记录和 SHA-256 manifest 已导出。");
     } catch (error) { setNotice("导出 SQL 脚本归档失败：" + String(error)); }
   async function createSqlScript() {
     if (!active?.folderPath || sqlBusy) return;
-    setSqlBusy(true);
-    try {
       const record = await invoke<SqlScriptRecord>("create_sql_script", {
-        projectPath: active.folderPath,
         title: sqlTitle,
         dialect: active.dialect || "标准 SQL",
         category: sqlCategory,
         content: sqlContent,
-      });
       setSqlScripts(items => [record, ...items]);
       setSelectedSqlScriptId(record.id);
       setSqlTitle("");
       setSqlChangeNote("");
       setNotice("SQL 脚本及首个不可变版本已保存。软件不会连接数据库或执行 SQL。");
     } catch (error) { setNotice("创建 SQL 脚本失败：" + String(error)); }
-    finally { setSqlBusy(false); }
-  }
-
   async function saveSqlVersion() {
-    if (!active?.folderPath || !selectedSqlScriptId || sqlBusy) return;
-    setSqlBusy(true);
-    try {
       const version = await invoke<SqlScriptVersionRecord>("create_sql_script_version", {
-        projectPath: active.folderPath,
-        scriptId: selectedSqlScriptId,
-        content: sqlContent,
         changeNote: sqlChangeNote,
-      });
       setSqlVersions(items => [version, ...items]);
       setSelectedSqlVersionId(version.id);
       setSqlScripts(items => items.map(item => item.id === selectedSqlScriptId
         ? { ...item, currentVersionId: version.id, currentVersionNo: version.versionNo, updatedAt: version.createdAt }
         : item));
-      setSqlChangeNote("");
       setNotice("已保存新的 SQL 脚本版本，历史版本保持不变。");
     } catch (error) { setNotice("保存 SQL 版本失败：" + String(error)); }
-    finally { setSqlBusy(false); }
-  }
-
   async function saveManualSqlRun() {
     if (!active?.folderPath || !selectedSqlScriptId || !selectedSqlVersionId || sqlBusy) return;
-    setSqlBusy(true);
-    try {
       const record = await invoke<SqlRunRecord>("record_manual_sql_run", {
-        projectPath: active.folderPath,
-        scriptId: selectedSqlScriptId,
         scriptVersionId: selectedSqlVersionId,
         input: {
           runAt: sqlRunAt,
@@ -579,129 +512,130 @@ export default function App() {
           summary: sqlRunSummary,
           note: sqlRunNote,
         },
-      });
       setSqlRuns(items => [record, ...items]);
       setSqlRunSummary("");
       setSqlRunNote("");
       setNotice("已登记人工运行结果，并绑定到所选脚本版本。");
     } catch (error) { setNotice("登记 SQL 运行结果失败：" + String(error)); }
-    finally { setSqlBusy(false); }
-  }
-
   async function importAssetDirectory() {
     if (!active?.folderPath || importingAssets) return;
-    try {
-      const selected = await open({
         multiple: false,
         directory: true,
         title: "选择需要批量导入的审计资料目录",
-      });
       if (!selected || Array.isArray(selected)) return;
-      setImportingAssets(true);
       const report = await invoke<AssetBatchResult>("import_assets_from_directory", {
-        projectPath: active.folderPath,
         sourceDirectory: selected,
         category: assetCategory,
         duplicatePolicy,
-      });
       const failures = report.items.filter(item => item.error).slice(0, 3);
       setAssetImportSummary(
         `目录导入完成：扫描 ${report.total} 个文件，新增 ${report.imported} 份，重复 ${report.duplicates} 份，建立引用 ${report.referenced} 条，失败 ${report.failed} 份。` +
         (failures.length ? " 失败示例：" + failures.map(item => (item.sourcePath || "目录项") + "：" + item.error).join("；") : ""),
       );
       setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
-    } catch (error) {
       setNotice("目录批量导入失败：" + String(error));
-    } finally {
-      setImportingAssets(false);
-    }
-  }
-
   async function openAssetVersions(asset: AssetRecord) {
-    if (!active?.folderPath) return;
     setSelectedAssetId(asset.id);
     setLoadingAssetVersions(true);
-    try {
       const [versions, references] = await Promise.all([
         invoke<AssetVersionRecord[]>("list_asset_versions", {
           projectPath: active.folderPath,
           assetId: asset.id,
         }),
         invoke<AssetDuplicateReference[]>("list_duplicate_references", {
-          projectPath: active.folderPath,
-          assetId: asset.id,
-        }),
-      ]);
       setAssetVersions(versions);
       setAssetReferences(references);
-    } catch (error) {
       setNotice("读取资料版本失败：" + String(error));
       setAssetVersions([]);
       setAssetReferences([]);
-    } finally {
       setLoadingAssetVersions(false);
-    }
-  }
-
   async function addAssetVersion() {
     const asset = assets.find(item => item.id === selectedAssetId);
     if (!asset || !active?.folderPath || addingAssetVersion) return;
-    try {
-      const selected = await open({
-        multiple: false,
-        directory: false,
         title: "选择该资料的新版本文件",
-      });
-      if (!selected || Array.isArray(selected)) return;
       setAddingAssetVersion(true);
       await invoke<AssetVersionRecord>("add_asset_version", {
-        projectPath: active.folderPath,
-        assetId: asset.id,
         sourcePath: selected,
         note: assetVersionNote,
-      });
       setAssetVersionNote("");
       await openAssetVersions(asset);
-      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
       setAssetImportSummary("资料新版本已保存，历史版本保持不变。");
-    } catch (error) {
       setNotice("新增资料版本失败：" + String(error));
-    } finally {
       setAddingAssetVersion(false);
-    }
-  }
-
   async function compareAssetVersion(version: AssetVersionRecord) {
     if (!active?.folderPath || !selectedAssetId || !assetVersions[0] || version.versionNo === assetVersions[0].versionNo) return;
-    try {
       const comparison = await invoke<AssetVersionComparison>("compare_asset_versions", {
-        projectPath: active.folderPath,
         assetId: selectedAssetId,
         fromVersionNo: version.versionNo,
         toVersionNo: assetVersions[0].versionNo,
-      });
       setAssetVersionComparison(comparison);
     } catch (error) { setNotice("比较资料版本失败：" + String(error)); }
-  }
-
   async function restoreAssetVersion(version: AssetVersionRecord) {
-    const asset = assets.find(item => item.id === selectedAssetId);
     if (!asset || !active?.folderPath) return;
     if (!window.confirm(`将版本 ${version.versionNo} 恢复为当前版本？系统会新增一个版本记录，不会覆盖历史版本。`)) return;
-    try {
       await invoke<AssetVersionRecord>("restore_asset_version", {
-        projectPath: active.folderPath,
-        assetId: asset.id,
         versionNo: version.versionNo,
-      });
-      await openAssetVersions(asset);
-      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
       setAssetImportSummary(`已从版本 ${version.versionNo} 创建新的恢复版本。`);
-    } catch (error) {
       setNotice("恢复资料版本失败：" + String(error));
-    }
-  }
-
+  async function selectAnomaly(item: AnomalyRecord) {
+    setSelectedAnomalyId(item.id);
+    setAnomalyNumber(item.issueNumber);
+    setAnomalyTitle(item.title);
+    setAnomalyCategory(item.category);
+    setAnomalyDescription(item.description);
+    setAnomalyDate(item.occurrenceDate);
+    setAnomalyAssignee(item.assignedTo);
+    setAnomalyResolution(item.resolution);
+    setAnomalyReviewNote(item.reviewNote);
+      const [history, evidence] = await Promise.all([
+        invoke<AnomalyHistoryRecord[]>("list_anomaly_history", { projectPath: active.folderPath, anomalyId: item.id }),
+        invoke<AnomalyEvidenceRecord[]>("list_anomaly_evidence", { projectPath: active.folderPath, anomalyId: item.id }),
+      setAnomalyHistory(history);
+      setAnomalyEvidence(evidence);
+      setAnomalyNextStatus(item.status === "待核实" ? "核实中" : item.status === "核实中" ? "待整改" : item.status === "待整改" ? "整改中" : item.status === "整改中" ? "待复核" : item.status === "待复核" ? "已关闭" : "核实中");
+    } catch (error) { setNotice("读取异常事项历史或证据失败：" + String(error)); }
+  function resetAnomalyDraft() {
+    setSelectedAnomalyId("");
+    setAnomalyNumber("");
+    setAnomalyTitle("");
+    setAnomalyCategory("资金");
+    setAnomalyDescription("");
+    setAnomalyDate(new Date().toISOString().slice(0, 10));
+    setAnomalyAssignee(profile.name || "");
+    setAnomalyResolution("");
+    setAnomalyReviewNote("");
+    setAnomalyHistory([]);
+    setAnomalyEvidence([]);
+  async function saveAnomaly() {
+    if (!active?.folderPath || anomalyBusy) return;
+    setAnomalyBusy(true);
+      const saved = selectedAnomalyId
+        ? await invoke<AnomalyRecord>("update_anomaly", { projectPath: active.folderPath, anomalyId: selectedAnomalyId, update: { title: anomalyTitle, category: anomalyCategory, description: anomalyDescription, occurrenceDate: anomalyDate, assignedTo: anomalyAssignee, resolution: anomalyResolution, reviewNote: anomalyReviewNote } })
+        : await invoke<AnomalyRecord>("create_anomaly", { projectPath: active.folderPath, input: { issueNumber: anomalyNumber, title: anomalyTitle, category: anomalyCategory, description: anomalyDescription, occurrenceDate: anomalyDate, assignedTo: anomalyAssignee } });
+      const records = await invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter });
+      setAnomalies(records);
+      await selectAnomaly(saved);
+      setNotice("异常事项已保存。状态变更将单独留痕。");
+    } catch (error) { setNotice("保存异常事项失败：" + String(error)); }
+    finally { setAnomalyBusy(false); }
+  async function transitionAnomaly() {
+    if (!active?.folderPath || !selectedAnomalyId || anomalyBusy) return;
+      const saved = await invoke<AnomalyRecord>("transition_anomaly_status", {
+        anomalyId: selectedAnomalyId,
+        input: { toStatus: anomalyNextStatus, actor: profile.name || anomalyAssignee, note: anomalyTransitionNote },
+      setAnomalyTransitionNote("");
+      setNotice("异常事项状态已流转，操作人、前后状态和说明已写入历史。");
+    } catch (error) { setNotice("状态流转失败：" + String(error)); }
+  async function linkAnomalyEvidence() {
+    if (!active?.folderPath || !selectedAnomalyId || !anomalyEvidenceId.trim() || anomalyBusy) return;
+      await invoke("link_anomaly_evidence", {
+        targetType: anomalyEvidenceType,
+        targetId: anomalyEvidenceId.trim(),
+        relationType: anomalyEvidenceRelation,
+      setAnomalyEvidence(await invoke<AnomalyEvidenceRecord[]>("list_anomaly_evidence", { projectPath: active.folderPath, anomalyId: selectedAnomalyId }));
+      setAnomalyEvidenceId("");
+      setNotice("证据关联已建立，系统已验证目标对象存在。");
+    } catch (error) { setNotice("建立证据关联失败：" + String(error)); }
   async function toggleStageTask(project: Project, taskId: string, done: boolean) {
     const checklist = { ...(project.checklist || {}), [taskId]: !done };
     const updated = new Date().toLocaleDateString("zh-CN");
@@ -924,6 +858,32 @@ export default function App() {
             </div>
           </section>
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
+                  {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
+              <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+          <section className="workspace-settings anomaly-workbench">
+            <div className="section-heading"><h3>异常事项与证据链</h3><span>{anomalies.length} 项 · 按项目隔离</span></div>
+            <div className="anomaly-layout">
+              <aside className="anomaly-index">
+                <input value={anomalySearch} onChange={event => setAnomalySearch(event.target.value)} placeholder="搜索编号、标题、描述或责任人" />
+                <select value={anomalyStatusFilter} onChange={event => setAnomalyStatusFilter(event.target.value)}><option value="">全部状态</option>{["待核实","核实中","待整改","整改中","待复核","已关闭","暂缓"].map(status => <option key={status}>{status}</option>)}</select>
+                <button type="button" className="outline-button" onClick={resetAnomalyDraft}>登记新异常</button>
+                {anomalies.map(item => <button type="button" key={item.id} className={"anomaly-index-item " + (selectedAnomalyId === item.id ? "active" : "")} onClick={() => void selectAnomaly(item)}><b>{item.issueNumber} · {item.title}</b><small>{item.status} · {item.assignedTo || "未分派"}</small><small>{item.occurrenceDate}</small></button>)}
+                {anomalies.length === 0 && <small className="asset-empty">暂无匹配异常事项</small>}
+              <div className="anomaly-editor">
+                {!selectedAnomalyId && <label>事项编号<input value={anomalyNumber} onChange={event => setAnomalyNumber(event.target.value)} maxLength={40} placeholder="例如：YC-2026-001" /></label>}
+                  <label>事项标题<input value={anomalyTitle} onChange={event => setAnomalyTitle(event.target.value)} maxLength={160} /></label>
+                  <label>事项分类<select value={anomalyCategory} onChange={event => setAnomalyCategory(event.target.value)}><option>资金</option><option>收入</option><option>成本费用</option><option>往来</option><option>资产</option><option>合规</option><option>其他</option></select></label>
+                  <label>发生日期<input value={anomalyDate} onChange={event => setAnomalyDate(event.target.value)} maxLength={40} placeholder="YYYY-MM-DD" /></label>
+                  <label>责任人<input value={anomalyAssignee} onChange={event => setAnomalyAssignee(event.target.value)} maxLength={120} /></label>
+                <label>异常描述<textarea value={anomalyDescription} onChange={event => setAnomalyDescription(event.target.value)} rows={3} maxLength={32768} /></label>
+                {selectedAnomalyId && <>
+                  <label>整改情况<textarea value={anomalyResolution} onChange={event => setAnomalyResolution(event.target.value)} rows={2} maxLength={16384} /></label>
+                  <label>复核意见<textarea value={anomalyReviewNote} onChange={event => setAnomalyReviewNote(event.target.value)} rows={2} maxLength={16384} /></label>
+                </>}
+                <button type="button" className="outline-button" onClick={() => void saveAnomaly()} disabled={anomalyBusy || !anomalyTitle.trim() || (!selectedAnomalyId && !anomalyNumber.trim())}>{anomalyBusy ? "正在保存…" : selectedAnomalyId ? "保存事项信息" : "登记异常事项"}</button>
+                  <div className="anomaly-transition"><b>状态流转：当前 {anomalies.find(item => item.id === selectedAnomalyId)?.status}</b><div className="sql-editor-grid"><label>目标状态<select value={anomalyNextStatus} onChange={event => setAnomalyNextStatus(event.target.value)}>{["待核实","核实中","待整改","整改中","待复核","已关闭","暂缓"].map(status => <option key={status}>{status}</option>)}</select></label><label>流转说明<input value={anomalyTransitionNote} onChange={event => setAnomalyTransitionNote(event.target.value)} maxLength={2000} placeholder="核实依据、整改安排或复核意见" /></label></div><button type="button" className="outline-button" onClick={() => void transitionAnomaly()} disabled={anomalyBusy}>提交状态流转</button></div>
+                  <div className="anomaly-evidence"><b>证据关联</b><div className="sql-editor-grid"><label>证据类型<select value={anomalyEvidenceType} onChange={event => setAnomalyEvidenceType(event.target.value)}><option value="asset">资料</option><option value="log">检查日志</option><option value="sql">SQL 脚本</option><option value="sql_run">SQL 人工运行记录</option></select></label><label>关系类型<select value={anomalyEvidenceRelation} onChange={event => setAnomalyEvidenceRelation(event.target.value)}><option value="supports">支持证据</option><option value="contradicts">反向证据</option><option value="context">背景资料</option><option value="remediation">整改材料</option></select></label></div><label>目标对象 ID<input value={anomalyEvidenceId} onChange={event => setAnomalyEvidenceId(event.target.value)} placeholder="粘贴资料、日志、SQL 或运行记录 ID" /></label><button type="button" className="outline-button" onClick={() => void linkAnomalyEvidence()} disabled={anomalyBusy || !anomalyEvidenceId.trim()}>验证并关联证据</button>{anomalyEvidence.map(item => <small key={item.id}>{item.targetType} · {item.targetId} · {item.relationType}</small>)}</div>
+                  <div className="anomaly-history"><b>状态历史（{anomalyHistory.length}）</b>{anomalyHistory.map(item => <small key={item.id}>{item.fromStatus || "新建"} → {item.toStatus} · {item.actor || "未填写操作人"} · {item.note || "无说明"}</small>)}</div>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
           <div className="stat-grid"><article className="stat-card"><div className="stat-icon blue"><FolderKanban size={18} /></div><span>项目总数</span><strong>{projects.length}</strong><small>本机已登记项目</small></article><article className="stat-card"><div className="stat-icon violet"><Archive size={18} /></div><span>已关联项目文件夹</span><strong>{linkedFolders}</strong><small>已配置本地工作目录</small></article><article className="stat-card"><div className="stat-icon amber"><FileSearch size={18} /></div><span>待完成阶段任务</span><strong>{openTasks}</strong><small>按项目驾驶舱任务清单统计</small></article><article className="stat-card"><div className="stat-icon green"><BookOpen size={18} /></div><span>已设置审计期间</span><strong>{scheduledProjects}</strong><small>已填写审计时间范围的项目</small></article></div>
           <div className="section-heading recent-heading"><h2>最近项目</h2><button className="text-button" onClick={() => setShowCreate(true)}>创建第一个项目 <ArrowDownToLine size={14} /></button></div>
