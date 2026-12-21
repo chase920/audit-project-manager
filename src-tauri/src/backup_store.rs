@@ -283,7 +283,8 @@ fn load_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, Strin
     let mut total = 0u64;
     for entry in &manifest.entries {
         let relative = safe_relative_path(&entry.relative_path)?;
-        if !seen.insert(entry.relative_path.clone()) { return Err("备份清单存在重复路径。".into()); }
+        let normalized_key = relative.to_string_lossy().replace('\\\\', "/");
+        if !seen.insert(normalized_key) { return Err("备份清单存在重复路径。".into()); }
         let path = resolve_backup_file(&root, &relative)?;
         let (size, hash) = hash_file(&path)?;
         if size != entry.size_bytes || hash != entry.sha256 { return Err(format!("备份文件完整性校验失败：{}",entry.relative_path)); }
@@ -374,5 +375,15 @@ mod tests {
     #[test] fn restore_rejects_target_inside_backup_package(){let p=project();let root=temp("inside");let out=root.join("backup");backup_project(p.to_str().unwrap(),out.to_str().unwrap()).unwrap();assert!(restore_project(out.to_str().unwrap(),out.join("restored").to_str().unwrap()).is_err());fs::remove_dir_all(p).unwrap();fs::remove_dir_all(root).unwrap();}
     #[test] fn refuses_backup_from_uninitialized_folder(){let p=temp("not-project");let out=temp("not-project-out").join("backup");assert!(backup_project(p.to_str().unwrap(),out.to_str().unwrap()).is_err());fs::remove_dir_all(p).unwrap();fs::remove_dir_all(out.parent().unwrap()).unwrap();}
     #[test] fn rejects_symlink_inside_backup_package(){#[cfg(unix)]{use std::os::unix::fs::symlink;let p=project();let root=temp("backup-link");let out=root.join("backup");backup_project(p.to_str().unwrap(),out.to_str().unwrap()).unwrap();let outside=root.join("outside");fs::write(&outside,"x").unwrap();symlink(&outside,out.join("link")).unwrap();assert!(verify_backup(out.to_str().unwrap()).is_err());fs::remove_file(out.join("link")).unwrap();fs::remove_dir_all(p).unwrap();fs::remove_dir_all(root).unwrap();}}
+
+
+    #[test] fn rejects_manifest_version_mismatch(){let p=project();let root=temp("manifest-version");let out=root.join("backup");backup_project(p.to_str().unwrap(),out.to_str().unwrap()).unwrap();let path=out.join("manifest.json");let mut m:BackupManifest=serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();m.schema_version=99;let bytes=serde_json::to_vec_pretty(&m).unwrap();let hash=format!("{:x}",Sha256::digest(&bytes));fs::write(&path,bytes).unwrap();fs::write(out.join("manifest.sha256"),hash).unwrap();assert!(verify_backup(out.to_str().unwrap()).is_err());fs::remove_dir_all(p).unwrap();fs::remove_dir_all(root).unwrap();}
+    #[test] fn rejects_duplicate_paths_after_separator_normalization(){let p=project();let root=temp("dup-normalized");let out=root.join("backup");backup_project(p.to_str().unwrap(),out.to_str().unwrap()).unwrap();let path=out.join("manifest.json");let mut m:BackupManifest=serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();let mut duplicate=m.entries[0].clone();duplicate.relative_path=duplicate.relative_path.replace('/',"\\\\");m.entries.push(duplicate);let bytes=serde_json::to_vec_pretty(&m).unwrap();let hash=format!("{:x}",Sha256::digest(&bytes));fs::write(&path,bytes).unwrap();fs::write(out.join("manifest.sha256"),hash).unwrap();assert!(verify_backup(out.to_str().unwrap()).is_err());fs::remove_dir_all(p).unwrap();fs::remove_dir_all(root).unwrap();}
+    #[test] fn rejects_symlink_backup_root(){#[cfg(unix)]{use std::os::unix::fs::symlink;let p=project();let root=temp("root-link");let out=root.join("backup");backup_project(p.to_str().unwrap(),out.to_str().unwrap()).unwrap();let link=root.join("link");symlink(&out,&link).unwrap();assert!(verify_backup(link.to_str().unwrap()).is_err());fs::remove_file(link).unwrap();fs::remove_dir_all(p).unwrap();fs::remove_dir_all(root).unwrap();}}
+    #[test] fn rejects_restore_parent_symlink(){#[cfg(unix)]{use std::os::unix::fs::symlink;let root=temp("parent-link");let outside=temp("outside-parent");let link=root.join("link");symlink(&outside,&link).unwrap();assert!(validate_destination(&link.join("restored")).is_err());fs::remove_file(link).unwrap();fs::remove_dir_all(root).unwrap();fs::remove_dir_all(outside).unwrap();}}
+    #[test] fn rejects_path_with_empty_segment(){assert!(safe_relative_path("folder//file.txt").is_err());}
+    #[test] fn rejects_windows_drive_relative_path(){assert!(safe_relative_path("D:relative\\\\file.txt").is_err());}
+    #[test] fn backup_contains_project_database_snapshot(){let p=project();let root=temp("db-snapshot");let out=root.join("backup");backup_project(p.to_str().unwrap(),out.to_str().unwrap()).unwrap();let m:BackupManifest=serde_json::from_slice(&fs::read(out.join("manifest.json")).unwrap()).unwrap();let db=m.entries.iter().find(|e|e.relative_path==".audit/project.db").unwrap();assert_eq!(db.sha256.len(),64);assert!(db.size_bytes>0);fs::remove_dir_all(p).unwrap();fs::remove_dir_all(root).unwrap();}
+    #[test] fn refuses_destination_parent_that_is_missing(){let p=project();let root=temp("missing-parent");let target=root.join("not-created").join("backup");assert!(backup_project(p.to_str().unwrap(),target.to_str().unwrap()).is_err());fs::remove_dir_all(p).unwrap();fs::remove_dir_all(root).unwrap();}
 
 }
