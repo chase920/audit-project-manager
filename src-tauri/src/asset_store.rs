@@ -315,6 +315,270 @@ pub fn update_asset_metadata(
     parse_asset_metadata(category, &serialized)
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetVersionComparison {
+    pub asset_id: String,
+    pub from_version_no: u32,
+    pub to_version_no: u32,
+    pub same_content: bool,
+    pub from_sha256: String,
+    pub to_sha256: String,
+    pub from_size_bytes: u64,
+    pub to_size_bytes: u64,
+    pub added_lines: usize,
+    pub removed_lines: usize,
+    pub text_comparable: bool,
+    pub diff_preview: Vec<String>,
+    pub preview_truncated: bool,
+}
+
+fn resolve_managed_file(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
+    let relative = Path::new(relative_path);
+    if relative.is_absolute()
+        || relative
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err("资料版本相对路径无效。".into());
+    }
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        current.push(component.as_os_str());
+        let metadata = fs::symlink_metadata(&current)
+            .map_err(|error| format!("读取受管资料版本路径失败：{error}"))?;
+        if metadata.file_type().is_symlink() {
+            return Err("资料版本路径包含符号链接，拒绝读取。".into());
+        }
+    }
+    let metadata = fs::metadata(&current).map_err(|error| error.to_string())?;
+    if !metadata.is_file() {
+        return Err("资料版本路径不是普通文件。".into());
+    }
+    let canonical = current.canonicalize().map_err(|error| error.to_string())?;
+    if !canonical.starts_with(root) {
+        return Err("资料版本路径超出项目目录。".into());
+    }
+    Ok(canonical)
+}
+
+pub fn compare_asset_versions(
+    project_path: &str,
+    asset_id: &str,
+    from_version_no: u32,
+    to_version_no: u32,
+) -> Result<AssetVersionComparison, String> {
+    if from_version_no == 0 || to_version_no == 0 || from_version_no == to_version_no {
+        return Err("请选择两个不同且有效的资料版本。".into());
+    }
+    let root = project_root(project_path)?;
+    let connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    let load = |version_no: u32| -> Result<(String, u64, String), String> {
+        connection
+            .query_row(
+                "SELECT relative_path, size_bytes, sha256 FROM asset_versions
+             WHERE asset_id = ?1 AND version_no = ?2",
+                params![asset_id, version_no],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get::<_, i64>(1)?.max(0) as u64,
+                        row.get(2)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("资料版本不存在：v{version_no}"))
+    };
+    let (from_path, from_size, from_sha) = load(from_version_no)?;
+    let (to_path, to_size, to_sha) = load(to_version_no)?;
+    drop(connection);
+    let same_content = from_sha == to_sha;
+    let mut result = AssetVersionComparison {
+        asset_id: asset_id.to_string(),
+        from_version_no,
+        to_version_no,
+        same_content,
+        from_sha256: from_sha,
+        to_sha256: to_sha,
+        from_size_bytes: from_size,
+        to_size_bytes: to_size,
+        added_lines: 0,
+        removed_lines: 0,
+        text_comparable: false,
+        diff_preview: Vec::new(),
+        preview_truncated: false,
+    };
+    if same_content || from_size > 1024 * 1024 || to_size > 1024 * 1024 {
+        return Ok(result);
+    }
+    let from_file = resolve_managed_file(&root, &from_path)?;
+    let to_file = resolve_managed_file(&root, &to_path)?;
+    let from_bytes = fs::read(from_file).map_err(|error| format!("读取旧版本失败：{error}"))?;
+    let to_bytes = fs::read(to_file).map_err(|error| format!("读取新版本失败：{error}"))?;
+    let (Ok(from_text), Ok(to_text)) = (
+        std::str::from_utf8(&from_bytes),
+        std::str::from_utf8(&to_bytes),
+    ) else {
+        return Ok(result);
+    };
+    let old_lines: Vec<&str> = from_text.lines().collect();
+    let new_lines: Vec<&str> = to_text.lines().collect();
+    if old_lines.len().saturating_mul(new_lines.len()) > 250_000 {
+        return Ok(result);
+    }
+    let mut lcs = vec![vec![0_u32; new_lines.len() + 1]; old_lines.len() + 1];
+    for old_index in (0..old_lines.len()).rev() {
+        for new_index in (0..new_lines.len()).rev() {
+            lcs[old_index][new_index] = if old_lines[old_index] == new_lines[new_index] {
+                lcs[old_index + 1][new_index + 1] + 1
+            } else {
+                lcs[old_index + 1][new_index].max(lcs[old_index][new_index + 1])
+            };
+        }
+    }
+    let (mut old_index, mut new_index) = (0, 0);
+    while old_index < old_lines.len() || new_index < new_lines.len() {
+        if old_index < old_lines.len()
+            && new_index < new_lines.len()
+            && old_lines[old_index] == new_lines[new_index]
+        {
+            old_index += 1;
+            new_index += 1;
+        } else if new_index < new_lines.len()
+            && (old_index == old_lines.len()
+                || lcs[old_index][new_index + 1] >= lcs[old_index + 1][new_index])
+        {
+            result.added_lines += 1;
+            if result.diff_preview.len() < 100 {
+                result
+                    .diff_preview
+                    .push(format!("+ {}", new_lines[new_index]));
+            } else {
+                result.preview_truncated = true;
+            }
+            new_index += 1;
+        } else {
+            result.removed_lines += 1;
+            if result.diff_preview.len() < 100 {
+                result
+                    .diff_preview
+                    .push(format!("- {}", old_lines[old_index]));
+            } else {
+                result.preview_truncated = true;
+            }
+            old_index += 1;
+        }
+    }
+    result.text_comparable = true;
+    Ok(result)
+}
+
+pub fn bulk_update_asset_metadata(
+    project_path: &str,
+    asset_ids: &[String],
+    category_value: &str,
+    tags: &[String],
+) -> Result<usize, String> {
+    if asset_ids.is_empty() || asset_ids.len() > 500 {
+        return Err("批量更新必须选择 1 至 500 份资料。".into());
+    }
+    let category_value = category(category_value)?.to_string();
+    if tags.len() > 30
+        || tags
+            .iter()
+            .any(|tag| tag.trim().is_empty() || tag.chars().count() > 40)
+    {
+        return Err("批量标签最多 30 个，且每个标签须为 1 至 40 个字符。".into());
+    }
+    let unique_tags: std::collections::BTreeSet<String> =
+        tags.iter().map(|tag| tag.trim().to_string()).collect();
+    let root = project_root(project_path)?;
+    let mut connection = Connection::open(root.join(".audit").join("project.db"))
+        .map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| format!("启动批量元数据事务失败：{error}"))?;
+    let mut unique_ids = std::collections::BTreeSet::new();
+    for asset_id in asset_ids {
+        if !unique_ids.insert(asset_id) {
+            continue;
+        }
+        let existing: String = transaction
+            .query_row(
+                "SELECT metadata_json FROM assets WHERE id = ?1 AND deleted_at IS NULL",
+                [asset_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| format!("读取资料元数据失败：{error}"))?
+            .ok_or_else(|| format!("资料不存在或已删除：{asset_id}"))?;
+        let mut metadata: serde_json::Value = serde_json::from_str(&existing)
+            .map_err(|error| format!("资料元数据损坏，已取消全部批量更新：{error}"))?;
+        let object = metadata
+            .as_object_mut()
+            .ok_or_else(|| "资料元数据必须为 JSON 对象，已取消全部批量更新。".to_string())?;
+        object.insert(
+            "tags".into(),
+            serde_json::Value::Array(
+                unique_tags
+                    .iter()
+                    .cloned()
+                    .map(serde_json::Value::String)
+                    .collect(),
+            ),
+        );
+        let serialized = serde_json::to_string(&metadata).map_err(|error| error.to_string())?;
+        transaction.execute(
+            "UPDATE assets SET category = ?1, metadata_json = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            params![category_value, serialized, asset_id],
+        ).map_err(|error| format!("批量更新资料元数据失败：{error}"))?;
+    }
+    let updated = unique_ids.len();
+    transaction
+        .commit()
+        .map_err(|error| format!("提交批量元数据事务失败：{error}"))?;
+    Ok(updated)
+}
+
+pub fn export_asset_manifest(project_path: &str) -> Result<String, String> {
+    let assets = list_assets(project_path)?;
+    let mut entries = Vec::with_capacity(assets.len());
+    for asset in assets {
+        let asset_id = asset.id.clone();
+        let metadata = get_asset_metadata(project_path, &asset_id)?;
+        let versions = list_asset_versions(project_path, &asset_id)?;
+        let duplicate_references = list_duplicate_references(project_path, &asset_id)?;
+        entries.push(serde_json::json!({
+            "asset": asset,
+            "metadata": metadata,
+            "versions": versions,
+            "duplicateReferences": duplicate_references,
+        }));
+    }
+    let exported_at = now();
+    let payload = serde_json::json!({
+        "schemaVersion": 1,
+        "exportedAt": exported_at,
+        "assetCount": entries.len(),
+        "assets": entries,
+    });
+    let bytes = serde_json::to_vec(&payload).map_err(|error| error.to_string())?;
+    let digest = format!("{:x}", Sha256::digest(&bytes));
+    serde_json::to_string_pretty(&serde_json::json!({
+        "manifest": {
+            "schemaVersion": 1,
+            "exportedAt": exported_at,
+            "assetCount": entries.len(),
+            "payloadSha256": digest,
+        },
+        "payload": payload,
+    }))
+    .map_err(|error| format!("生成资料清单导出失败：{error}"))
+}
+
 pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
     let root = project_root(project_path)?;
     let database = root.join(".audit").join("project.db");
@@ -1563,6 +1827,247 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), invalid.to_str().unwrap(), "公共").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(invalid).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn bulk_metadata_updates_category_and_tags_for_multiple_assets() {
+        let (root, _) = fixture();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        for id in ["asset-a", "asset-b"] {
+            connection.execute(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+                 VALUES (?1, ?2, ?3, 1, ?4, '未分类', '{\"source\":\"被审计单位\"}', 'now')",
+                params![id, format!("assets/{id}.txt"), format!("{id}.txt"), "a".repeat(64)],
+            ).unwrap();
+        }
+        drop(connection);
+        let updated = bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &["asset-a".into(), "asset-b".into()],
+            "公共",
+            &["重点".into(), "银行".into()],
+        )
+        .unwrap();
+        assert_eq!(updated, 2);
+        let first = get_asset_metadata(root.to_str().unwrap(), "asset-a").unwrap();
+        assert_eq!(first.category, "公共资料");
+        assert_eq!(first.tags, vec!["重点", "银行"]);
+        assert_eq!(first.source, "被审计单位");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_deduplicates_asset_ids() {
+        let (root, _) = fixture();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-a', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        drop(connection);
+        assert_eq!(
+            bulk_update_asset_metadata(
+                root.to_str().unwrap(),
+                &["asset-a".into(), "asset-a".into()],
+                "公共",
+                &[]
+            )
+            .unwrap(),
+            1
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rolls_back_when_any_asset_is_missing() {
+        let (root, _) = fixture();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-a', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        drop(connection);
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &["asset-a".into(), "missing".into()],
+            "公共",
+            &[]
+        )
+        .is_err());
+        assert_eq!(
+            get_asset_metadata(root.to_str().unwrap(), "asset-a")
+                .unwrap()
+                .category,
+            "未分类"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rejects_empty_selection_and_more_than_500_assets() {
+        let (root, _) = fixture();
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &[], "公共", &[]).is_err());
+        let ids = (0..501).map(|n| format!("asset-{n}")).collect::<Vec<_>>();
+        assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &ids, "公共", &[]).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rejects_invalid_tags() {
+        let (root, _) = fixture();
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &["asset-a".into()],
+            "公共",
+            &[" ".into()]
+        )
+        .is_err());
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &["asset-a".into()],
+            "公共",
+            &["t".repeat(41)]
+        )
+        .is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn bulk_metadata_rejects_invalid_category() {
+        let (root, _) = fixture();
+        assert!(bulk_update_asset_metadata(
+            root.to_str().unwrap(),
+            &["asset-a".into()],
+            "未知分类",
+            &[]
+        )
+        .is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn exports_asset_manifest_with_versions_metadata_and_sha256() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let manifest = export_asset_manifest(root.to_str().unwrap()).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(parsed["manifest"]["assetCount"], 1);
+        assert_eq!(
+            parsed["manifest"]["payloadSha256"].as_str().unwrap().len(),
+            64
+        );
+        assert_eq!(
+            parsed["payload"]["assets"][0]["asset"]["id"],
+            imported.asset_id.unwrap()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn compares_text_asset_versions_with_line_diff() {
+        let (root, _) = fixture();
+        fs::create_dir_all(root.join("versions")).unwrap();
+        fs::write(root.join("versions/v1.txt"), "opening\n100\nclosing\n").unwrap();
+        fs::write(
+            root.join("versions/v2.txt"),
+            "opening\n120\nclosing\nreviewed\n",
+        )
+        .unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-1', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        for (id, number, path, size, hash) in [
+            ("v1", 1, "versions/v1.txt", 20, "b".repeat(64)),
+            ("v2", 2, "versions/v2.txt", 30, "c".repeat(64)),
+        ] {
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES (?1, 'asset-1', ?2, ?3, ?4, ?5, '', 'now')",
+                params![id, number, path, size, hash],
+            ).unwrap();
+        }
+        drop(connection);
+        let diff = compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).unwrap();
+        assert!(diff.text_comparable);
+        assert_eq!(diff.added_lines, 2);
+        assert_eq!(diff.removed_lines, 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rejects_comparing_same_or_zero_asset_version() {
+        let (root, _) = fixture();
+        assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 0, 1).is_err());
+        assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 1).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn refuses_asset_version_paths_containing_symlinks() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let (root, _) = fixture();
+            fs::create_dir_all(root.join("versions")).unwrap();
+            let outside = root.with_extension("outside");
+            fs::write(&outside, "secret").unwrap();
+            symlink(&outside, root.join("versions/v1.txt")).unwrap();
+            fs::write(root.join("versions/v2.txt"), "safe").unwrap();
+            let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+            connection.execute(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+                 VALUES ('asset-1', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+                ["a".repeat(64)],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES ('v1', 'asset-1', 1, 'versions/v1.txt', 6, ?1, '', 'now')",
+                ["b".repeat(64)],
+            ).unwrap();
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES ('v2', 'asset-1', 2, 'versions/v2.txt', 4, ?1, '', 'now')",
+                ["c".repeat(64)],
+            ).unwrap();
+            drop(connection);
+            assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).is_err());
+            fs::remove_file(root.join("versions/v1.txt")).unwrap();
+            fs::remove_file(outside).unwrap();
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn compares_large_asset_versions_by_hash_and_size_only() {
+        let (root, _) = fixture();
+        fs::create_dir_all(root.join("versions")).unwrap();
+        fs::write(root.join("versions/v1.txt"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
+        fs::write(root.join("versions/v2.txt"), vec![b'b'; 1024 * 1024 + 1]).unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        connection.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at)
+             VALUES ('asset-1', 'assets/a.txt', 'a.txt', 1, ?1, '未分类', '{}', 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        for (id, number, path, hash) in [
+            ("v1", 1, "versions/v1.txt", "b".repeat(64)),
+            ("v2", 2, "versions/v2.txt", "c".repeat(64)),
+        ] {
+            connection.execute(
+                "INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at)
+                 VALUES (?1, 'asset-1', ?2, ?3, 1048577, ?4, '', 'now')",
+                params![id, number, path, hash],
+            ).unwrap();
+        }
+        drop(connection);
+        let diff = compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).unwrap();
+        assert!(!diff.text_comparable);
+        assert_eq!(diff.from_size_bytes, 1048577);
         fs::remove_dir_all(root).unwrap();
     }
 }
