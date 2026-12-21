@@ -529,18 +529,23 @@ export default function App() {
     if (!active?.folderPath || !selectedSqlScriptId) return;
     const current = sqlScripts.find(script => script.id === selectedSqlScriptId);
     if (!current?.currentVersionId) return;
+    try {
       const diff = await invoke<SqlVersionDiff>("compare_sql_script_versions", {
-        scriptId: selectedSqlScriptId,
-        fromVersionId: versionId,
-        toVersionId: current.currentVersionId,
+        projectPath: active.folderPath, scriptId: selectedSqlScriptId,
+        fromVersionId: versionId, toVersionId: current.currentVersionId,
+      });
       setSqlVersionDiff(diff);
     } catch (error) { setNotice("比较 SQL 版本失败：" + String(error)); }
+  }
+
   async function restoreSqlVersion(version: SqlScriptVersionRecord) {
     if (!active?.folderPath || !selectedSqlScriptId || sqlBusy) return;
     setSqlBusy(true);
+    try {
       const restored = await invoke<SqlScriptVersionRecord>("restore_sql_script_version", {
-        versionId: version.id,
-        changeNote: "恢复自版本 " + version.versionNo,
+        projectPath: active.folderPath, scriptId: selectedSqlScriptId,
+        versionId: version.id, changeNote: "恢复自版本 " + version.versionNo,
+      });
       const versions = await invoke<SqlScriptVersionRecord[]>("list_sql_script_versions", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
       setSqlVersions(versions);
       setSelectedSqlVersionId(restored.id);
@@ -550,14 +555,22 @@ export default function App() {
       setNotice("已将历史内容恢复为一个新的 SQL 版本，原版本及其运行记录未被覆盖。");
     } catch (error) { setNotice("恢复 SQL 历史版本失败：" + String(error)); }
     finally { setSqlBusy(false); }
+  }
+
   async function exportSqlScript() {
+    if (!active?.folderPath || !selectedSqlScriptId) return;
+    try {
       const bundle = await invoke<string>("export_sql_script_bundle", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
       const script = sqlScripts.find(item => item.id === selectedSqlScriptId);
       const safeName = (script?.title || "sql-script").replace(/[\\/:*?"<>|]/g, "_");
       const url = URL.createObjectURL(new Blob([bundle], { type: "application/json;charset=utf-8" }));
-      anchor.download = safeName + "-archive.json";
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = safeName + "-archive.json";
+      document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
       setNotice("SQL 脚本、不可变版本、人工运行记录和 SHA-256 manifest 已导出。");
     } catch (error) { setNotice("导出 SQL 脚本归档失败：" + String(error)); }
+  }
+
   async function createSqlScript() {
     if (!active?.folderPath || sqlBusy) return;
       const record = await invoke<SqlScriptRecord>("create_sql_script", {
