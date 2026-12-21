@@ -125,3 +125,12 @@
 - `lib.rs`：6 个成果模板/草稿 Tauri IPC。
 - `App.tsx`：模板创建、来源 ID 关联、草稿正文编辑、提交复核/确认工作区。
 - 当前 30 个 Rust 测试；DOCX/XLSX 实际文件生成、模板版本更新、导出原子发布与回读校验仍未实现。
+
+
+## Round 8：项目备份、验证与恢复（当前集成基线）
+
+- `src-tauri/src/backup_store.rs`：SQLite 在线备份、目录型 manifest、SHA-256 文件校验、完整性验证、恢复到新目录和原子发布。
+- `src-tauri/Cargo.toml`：启用 rusqlite backup feature。
+- `src-tauri/src/lib.rs`：create_project_backup、verify_project_backup、restore_project_backup IPC。
+- `src/App.tsx`：项目备份/验证/恢复工作区。
+- 当前 30 个 Rust 测试；不支持覆盖恢复、ZIP、加密、定时备份或云同步。
