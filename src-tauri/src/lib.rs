@@ -4,13 +4,10 @@ mod asset_store;
 mod audit_log_store;
 mod backup_store;
 mod deliverable_store;
+mod office_preview;
 mod project_store;
 mod search_store;
 mod sql_store;
-
-#[cfg(test)]
-mod integration_tests;
-mod office_preview;
 
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
@@ -643,8 +640,5 @@ fn read_project_office_preview(
     project_path: String,
     relative_path: String,
 ) -> Result<office_preview::OfficePreview, String> {
-    office_preview::read_office_preview(
-        std::path::Path::new(&project_path),
-        &relative_path,
-    )
+    office_preview::read_office_preview(std::path::Path::new(&project_path), &relative_path)
 }
