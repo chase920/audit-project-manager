@@ -16,12 +16,14 @@ type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | n
 type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number; duplicateReferenceCount: number };
 type AssetMetadataRecord = { category: string; tags: string[]; source: string; sourceDate: string; responsible: string; note: string };
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
+type AssetVersionComparison = { assetId: string; fromVersionNo: number; toVersionNo: number; sameContent: boolean; fromSha256: string; toSha256: string; fromSizeBytes: number; toSizeBytes: number; addedLines: number; removedLines: number; textComparable: boolean; diffPreview: string[]; previewTruncated: boolean };
 type AssetDuplicateReference = { id: string; assetId: string; sourceName: string; sourcePath: string; sha256: string; createdAt: string };
 type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
 type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
 type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
 type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
 type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
+type SqlVersionDiff = { scriptId: string; fromVersionId: string; toVersionId: string; identical: boolean; addedLines: number; removedLines: number; preview: string[]; previewTruncated: boolean };
 type AuditLogRecord = { id: string; logDate: string; title: string; category: string; tags: string[]; bodyMarkdown: string; createdAt: string; updatedAt: string };
 type AuditLogTemplateRecord = { id: string; name: string; versionNo: number; templateContent: string; updatedAt: string };
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
@@ -42,6 +44,11 @@ export default function App() {
   const [importingAssets, setImportingAssets] = useState(false);
   const [assetImportSummary, setAssetImportSummary] = useState("");
   const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
+  const [bulkAssetCategory, setBulkAssetCategory] = useState("未分类");
+  const [bulkAssetTags, setBulkAssetTags] = useState("");
+  const [bulkAssetBusy, setBulkAssetBusy] = useState(false);
+  const [assetVersionComparison, setAssetVersionComparison] = useState<AssetVersionComparison | null>(null);
   const [loadingAssets, setLoadingAssets] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState("");
   const [assetVersions, setAssetVersions] = useState<AssetVersionRecord[]>([]);
@@ -69,6 +76,7 @@ export default function App() {
   const [sqlRunNote, setSqlRunNote] = useState("");
   const [sqlBusy, setSqlBusy] = useState(false);
   const [sqlValidation, setSqlValidation] = useState<SqlValidationResult | null>(null);
+  const [sqlVersionDiff, setSqlVersionDiff] = useState<SqlVersionDiff | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [logTemplates, setLogTemplates] = useState<AuditLogTemplateRecord[]>([]);
   const [selectedLogTemplateId, setSelectedLogTemplateId] = useState("");
@@ -262,6 +270,47 @@ export default function App() {
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
+  function toggleAssetSelection(assetId: string, checked: boolean) {
+    setSelectedAssetIds(current => checked ? (current.includes(assetId) ? current : [...current, assetId]) : current.filter(id => id !== assetId));
+  }
+
+  async function applyBulkAssetMetadata() {
+    if (!active?.folderPath || selectedAssetIds.length === 0 || bulkAssetBusy) return;
+    setBulkAssetBusy(true);
+    try {
+      const updated = await invoke<number>("bulk_update_asset_metadata", {
+        projectPath: active.folderPath, assetIds: selectedAssetIds, category: bulkAssetCategory,
+        tags: bulkAssetTags.split(/[，,]/).map(tag => tag.trim()).filter(Boolean),
+      });
+      setAssets(await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath }));
+      setSelectedAssetIds([]);
+      setNotice("已批量更新 " + updated + " 份资料的分类和标签；其他元数据保持不变。");
+    } catch (error) { setNotice("批量更新资料元数据失败：" + String(error)); }
+    finally { setBulkAssetBusy(false); }
+  }
+
+  async function exportAssetCatalog() {
+    if (!active?.folderPath) return;
+    try {
+      const manifest = await invoke<string>("export_asset_manifest", { projectPath: active.folderPath });
+      const url = URL.createObjectURL(new Blob([manifest], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = "audit-assets-manifest.json";
+      document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      setNotice("资料清单、元数据、版本、重复引用及 SHA-256 manifest 已导出。");
+    } catch (error) { setNotice("导出资料清单失败：" + String(error)); }
+  }
+
+  async function compareAssetVersion(version: AssetVersionRecord) {
+    if (!active?.folderPath || !selectedAssetId || !assetVersions[0] || version.versionNo === assetVersions[0].versionNo) return;
+    try {
+      const comparison = await invoke<AssetVersionComparison>("compare_asset_versions", {
+        projectPath: active.folderPath, assetId: selectedAssetId,
+        fromVersionNo: version.versionNo, toVersionNo: assetVersions[0].versionNo,
+      });
+      setAssetVersionComparison(comparison);
+    } catch (error) { setNotice("比较资料版本失败：" + String(error)); }
+  }
+
   async function importAssets() {
     if (!active?.folderPath) {
       setNotice("当前项目尚未关联有效文件夹，无法导入资料。");
@@ -431,6 +480,49 @@ export default function App() {
       setNotice("检查日志已保存，内部链接已校验并更新反向引用。");
     } catch (error) { setNotice("保存检查日志失败：" + String(error)); }
     finally { setLogBusy(false); }
+  }
+
+  async function compareSqlVersion(versionId: string) {
+    if (!active?.folderPath || !selectedSqlScriptId) return;
+    const current = sqlScripts.find(script => script.id === selectedSqlScriptId);
+    if (!current?.currentVersionId) return;
+    try {
+      const diff = await invoke<SqlVersionDiff>("compare_sql_script_versions", {
+        projectPath: active.folderPath, scriptId: selectedSqlScriptId,
+        fromVersionId: versionId, toVersionId: current.currentVersionId,
+      });
+      setSqlVersionDiff(diff);
+    } catch (error) { setNotice("比较 SQL 版本失败：" + String(error)); }
+  }
+
+  async function restoreSqlVersion(version: SqlScriptVersionRecord) {
+    if (!active?.folderPath || !selectedSqlScriptId || sqlBusy) return;
+    setSqlBusy(true);
+    try {
+      const restored = await invoke<SqlScriptVersionRecord>("restore_sql_script_version", {
+        projectPath: active.folderPath, scriptId: selectedSqlScriptId, versionId: version.id,
+        changeNote: "恢复自版本 " + version.versionNo,
+      });
+      const versions = await invoke<SqlScriptVersionRecord[]>("list_sql_script_versions", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
+      setSqlVersions(versions); setSelectedSqlVersionId(restored.id); setSqlContent(restored.content);
+      setSqlScripts(items => items.map(item => item.id === selectedSqlScriptId ? { ...item, currentVersionId: restored.id, currentVersionNo: restored.versionNo, updatedAt: restored.createdAt } : item));
+      setSqlVersionDiff(null);
+      setNotice("已将历史内容恢复为新的 SQL 版本，原版本及其运行记录未被覆盖。");
+    } catch (error) { setNotice("恢复 SQL 历史版本失败：" + String(error)); }
+    finally { setSqlBusy(false); }
+  }
+
+  async function exportSqlScript() {
+    if (!active?.folderPath || !selectedSqlScriptId) return;
+    try {
+      const bundle = await invoke<string>("export_sql_script_bundle", { projectPath: active.folderPath, scriptId: selectedSqlScriptId });
+      const script = sqlScripts.find(item => item.id === selectedSqlScriptId);
+      const safeName = (script?.title || "sql-script").replace(/[\\/:*?"<>|]/g, "_");
+      const url = URL.createObjectURL(new Blob([bundle], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = safeName + "-archive.json";
+      document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      setNotice("SQL 脚本、不可变版本、人工运行记录和 SHA-256 manifest 已导出。");
+    } catch (error) { setNotice("导出 SQL 脚本归档失败：" + String(error)); }
   }
 
   async function createSqlScript() {
@@ -710,6 +802,13 @@ export default function App() {
           </section>
           <section className="workspace-settings asset-catalog">
             <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
+            <div className="asset-bulk-toolbar">
+              <span>已选 {selectedAssetIds.length} 份</span>
+              <select value={bulkAssetCategory} onChange={event => setBulkAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select>
+              <input value={bulkAssetTags} onChange={event => setBulkAssetTags(event.target.value)} placeholder="批量标签，逗号分隔" />
+              <button type="button" className="outline-button" onClick={() => void applyBulkAssetMetadata()} disabled={bulkAssetBusy || selectedAssetIds.length === 0}>{bulkAssetBusy ? "正在更新…" : "批量应用分类和标签"}</button>
+              <button type="button" className="outline-button" onClick={() => void exportAssetCatalog()} disabled={assets.length === 0}>导出资料清单 JSON</button>
+            </div>
             {assets.length === 0 ? <p className="asset-empty">{loadingAssets ? "正在加载资料…" : "尚无导入资料。导入后将在此显示原件信息和版本数量。"}</p> :
               <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}>
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
@@ -722,7 +821,7 @@ export default function App() {
               {loadingAssetVersions ? <p className="asset-empty">正在读取版本历史…</p> : assetVersions.length === 0 ? <p className="asset-empty">尚无版本记录。</p> :
                 <div className="asset-version-list">{assetVersions.map(version => <article className="asset-version-row" key={version.id}>
                   <div><b>版本 {version.versionNo}</b><small>{version.note || "无备注"} · {(version.sizeBytes / 1024).toFixed(1)} KB</small><small title={version.sha256}>SHA-256 {version.sha256.slice(0, 16)}…</small></div>
-                  {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
+                  {version.versionNo !== assetVersions[0]?.versionNo && <div className="asset-version-actions"><button type="button" className="outline-button" onClick={() => void compareAssetVersion(version)}>与最新版本比较</button><button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button></div>}
                 </article>)}</div>}
               {assetReferences.length > 0 && <div className="asset-reference-list">
                 <b>重复来源引用（不重复存储文件）</b>
@@ -758,9 +857,10 @@ export default function App() {
               <button type="button" className="outline-button" onClick={() => void saveSqlVersion()} disabled={sqlBusy || !selectedSqlScriptId || !sqlContent.trim()}>保存新版本</button>
               <input value={sqlChangeNote} onChange={event => setSqlChangeNote(event.target.value)} placeholder="版本说明" maxLength={500} />
             </div>
-            <label>选择脚本<select value={selectedSqlScriptId} onChange={event => setSelectedSqlScriptId(event.target.value)}><option value="">请选择</option>{sqlScripts.map(script => <option key={script.id} value={script.id}>{script.title} · {script.dialect} · v{script.currentVersionNo}</option>)}</select></label>
-            {selectedSqlScriptId && <div className="sql-history">
-              <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+            <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void exportSqlScript()} disabled={!selectedSqlScriptId}>导出脚本归档（JSON）</button><span className="sql-validation-note">包含脚本版本、人工运行记录和 SHA-256 manifest。</span></div><label>选择脚本<select value={selectedSqlScriptId} onChange={event => setSelectedSqlScriptId(event.target.value)}><option value="">请选择</option>{sqlScripts.map(script => <option key={script.id} value={script.id}>{script.title} · {script.dialect} · v{script.currentVersionNo}</option>)}</select></label>
+            {selectedSqlScriptId && {sqlVersionDiff && <div className="sql-version-diff"><div className="section-heading"><b>版本差异</b><button type="button" className="text-button" onClick={() => setSqlVersionDiff(null)}>关闭</button></div><small>{sqlVersionDiff.identical ? "两个版本内容相同" : "新增 " + sqlVersionDiff.addedLines + " 行 · 删除 " + sqlVersionDiff.removedLines + " 行"}</small>{sqlVersionDiff.preview.map((line, index) => <pre key={index}>{line}</pre>)}{sqlVersionDiff.previewTruncated && <small>差异预览已截断，完整统计仍保留。</small>}</div>}
+            <div className="sql-history">
+              <div><b>版本历史</b>{sqlVersions.map(version => <div className="sql-version-actions" key={version.id}><button type="button" className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button><button type="button" className="text-button" onClick={() => void compareSqlVersion(version.id)}>比较</button><button type="button" className="text-button" onClick={() => void restoreSqlVersion(version)} disabled={sqlBusy}>恢复为新版本</button></div>)}</div>
               <div className="sql-run-form"><b>人工运行结果登记（不执行 SQL）</b>
                 <div className="sql-editor-grid">
                   <label>运行时间<input value={sqlRunAt} onChange={event => setSqlRunAt(event.target.value)} /></label>
