@@ -225,7 +225,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     {
         let mut statement = transaction
             .prepare(
-                "SELECT id, title, category, status, description, updated_at
+                "SELECT id, issue_number, title, category, status, description, updated_at
                  FROM anomalies ORDER BY id",
             )
             .map_err(|error| format!("准备异常事项索引查询失败：{error}"))?;
