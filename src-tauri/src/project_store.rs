@@ -239,6 +239,16 @@ const MIGRATIONS: &[(i64, &str)] = &[
             UNIQUE(draft_id, source_type, source_id, field_path)
         );
         CREATE INDEX idx_deliverable_sources_draft ON deliverable_sources(draft_id);
+        CREATE TABLE deliverable_status_history (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_deliverable_history_draft ON deliverable_status_history(draft_id, changed_at);
         CREATE TABLE deliverable_exports (
             id TEXT PRIMARY KEY NOT NULL,
             draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
