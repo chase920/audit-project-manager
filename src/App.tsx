@@ -29,7 +29,8 @@ type AuditLogTemplateRecord = { id: string; name: string; versionNo: number; tem
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
 type AnomalyRecord = { id: string; issueNumber: string; title: string; category: string; status: string; description: string; occurrenceDate: string; assignedTo: string; resolution: string; reviewNote: string; createdAt: string; updatedAt: string; closedAt: string | null };
 type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string; toStatus: string; actor: string; note: string; changedAt: string };
-type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
+type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string; sourceVersion: string; sourceSha256: string; sourceSnapshotJson: string };
+type AnomalyDashboard = { total: number; evidenceCount: number; statusCounts: { status: string; count: number }[] };
 type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string; updatedAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
@@ -114,6 +115,7 @@ export default function App() {
   const [anomalyHistory, setAnomalyHistory] = useState<AnomalyHistoryRecord[]>([]);
   const [anomalyEvidence, setAnomalyEvidence] = useState<AnomalyEvidenceRecord[]>([]);
   const [anomalyBusy, setAnomalyBusy] = useState(false);
+  const [anomalyDashboard, setAnomalyDashboard] = useState<AnomalyDashboard>({ total: 0, evidenceCount: 0, statusCounts: [] });
   const [logBusy, setLogBusy] = useState(false);
   const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
@@ -235,6 +237,7 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     if (!active?.folderPath) { setAnomalies([]); setSelectedAnomalyId(""); return; }
+    invoke<AnomalyDashboard>("get_anomaly_dashboard", { projectPath: active.folderPath }).then(value => { if (!cancelled) setAnomalyDashboard(value); }).catch(error => { if (!cancelled) setNotice("读取异常事项统计失败：" + String(error)); });
     invoke<AnomalyRecord[]>("list_anomalies", { projectPath: active.folderPath, query: anomalySearch, category: "", status: anomalyStatusFilter })
       .then(records => {
         if (cancelled) return;
@@ -1031,7 +1034,7 @@ export default function App() {
             </div>
           </section>
           <section className="workspace-settings anomaly-workbench">
-            <div className="section-heading"><h3>异常事项与证据链</h3><span>{anomalies.length} 项 · 按项目隔离</span></div>
+            <div className="section-heading"><h3>异常事项与证据链</h3><span>项目共 {anomalyDashboard.total} 项 · 证据关联 {anomalyDashboard.evidenceCount} 条 · 当前列表 {anomalies.length} 项</span></div>
             <div className="anomaly-layout">
               <aside className="anomaly-index">
                 <input value={anomalySearch} onChange={event => setAnomalySearch(event.target.value)} placeholder="搜索编号、标题、描述或责任人" />
@@ -1056,7 +1059,7 @@ export default function App() {
                 <button type="button" className="outline-button" onClick={() => void saveAnomaly()} disabled={anomalyBusy || !anomalyTitle.trim() || (!selectedAnomalyId && !anomalyNumber.trim())}>{anomalyBusy ? "正在保存…" : selectedAnomalyId ? "保存事项信息" : "登记异常事项"}</button>
                 {selectedAnomalyId && <>
                   <div className="anomaly-transition"><b>状态流转：当前 {anomalies.find(item => item.id === selectedAnomalyId)?.status}</b><div className="sql-editor-grid"><label>目标状态<select value={anomalyNextStatus} onChange={event => setAnomalyNextStatus(event.target.value)}>{["待核实","核实中","待整改","整改中","待复核","已关闭","暂缓"].map(status => <option key={status}>{status}</option>)}</select></label><label>流转说明<input value={anomalyTransitionNote} onChange={event => setAnomalyTransitionNote(event.target.value)} maxLength={2000} placeholder="核实依据、整改安排或复核意见" /></label></div><button type="button" className="outline-button" onClick={() => void transitionAnomaly()} disabled={anomalyBusy}>提交状态流转</button></div>
-                  <div className="anomaly-evidence"><b>证据关联</b><div className="sql-editor-grid"><label>证据类型<select value={anomalyEvidenceType} onChange={event => setAnomalyEvidenceType(event.target.value)}><option value="asset">资料</option><option value="log">检查日志</option><option value="sql">SQL 脚本</option><option value="sql_run">SQL 人工运行记录</option></select></label><label>关系类型<select value={anomalyEvidenceRelation} onChange={event => setAnomalyEvidenceRelation(event.target.value)}><option value="supports">支持证据</option><option value="contradicts">反向证据</option><option value="context">背景资料</option><option value="remediation">整改材料</option></select></label></div><label>目标对象 ID<input value={anomalyEvidenceId} onChange={event => setAnomalyEvidenceId(event.target.value)} placeholder="粘贴资料、日志、SQL 或运行记录 ID" /></label><button type="button" className="outline-button" onClick={() => void linkAnomalyEvidence()} disabled={anomalyBusy || !anomalyEvidenceId.trim()}>验证并关联证据</button>{anomalyEvidence.map(item => <small key={item.id}>{item.targetType} · {item.targetId} · {item.relationType}</small>)}</div>
+                  <div className="anomaly-evidence"><b>证据关联</b><div className="sql-editor-grid"><label>证据类型<select value={anomalyEvidenceType} onChange={event => setAnomalyEvidenceType(event.target.value)}><option value="asset">资料</option><option value="log">检查日志</option><option value="sql">SQL 脚本</option><option value="sql_run">SQL 人工运行记录</option></select></label><label>关系类型<select value={anomalyEvidenceRelation} onChange={event => setAnomalyEvidenceRelation(event.target.value)}><option value="supports">支持证据</option><option value="contradicts">反向证据</option><option value="context">背景资料</option><option value="remediation">整改材料</option></select></label></div><label>目标对象 ID<input value={anomalyEvidenceId} onChange={event => setAnomalyEvidenceId(event.target.value)} placeholder="粘贴资料、日志、SQL 或运行记录 ID" /></label><button type="button" className="outline-button" onClick={() => void linkAnomalyEvidence()} disabled={anomalyBusy || !anomalyEvidenceId.trim()}>验证并关联证据</button>{anomalyEvidence.map(item => <small key={item.id}>{item.targetType} · {item.targetId} · {item.relationType} · {item.sourceVersion || "快照"} · SHA-256 {item.sourceSha256.slice(0, 12)}…</small>)}</div>
                   <div className="anomaly-history"><b>状态历史（{anomalyHistory.length}）</b>{anomalyHistory.map(item => <small key={item.id}>{item.fromStatus || "新建"} → {item.toStatus} · {item.actor || "未填写操作人"} · {item.note || "无说明"}</small>)}</div>
                 </>}
               </div>
