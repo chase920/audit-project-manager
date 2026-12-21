@@ -77,7 +77,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     {
         let mut statement = transaction.prepare(
             "SELECT id, original_name, relative_path, category, metadata_json, imported_at
-             FROM assets WHERE deleted_at IS NULL"
+             FROM assets WHERE deleted_at IS NULL ORDER BY id"
         ).map_err(|error| format!("准备资料索引查询失败：{error}"))?;
         let rows = statement.query_map([], |row| Ok((
             row.get::<_, String>(0)?, row.get::<_, String>(1)?,
@@ -94,7 +94,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
         let mut statement = transaction.prepare(
             "SELECT s.id, s.title, s.dialect, s.category, COALESCE(v.content, ''), s.updated_at
              FROM sql_scripts s
-             LEFT JOIN sql_script_versions v ON v.id = s.current_version_id"
+             LEFT JOIN sql_script_versions v ON v.id = s.current_version_id ORDER BY s.id"
         ).map_err(|error| format!("准备 SQL 索引查询失败：{error}"))?;
         let rows = statement.query_map([], |row| Ok((
             row.get::<_, String>(0)?, row.get::<_, String>(1)?,
@@ -109,7 +109,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     }
     {
         let mut statement = transaction.prepare(
-            "SELECT id, title, category, tags_json, body_markdown, updated_at FROM audit_logs"
+            "SELECT id, title, category, tags_json, body_markdown, updated_at FROM audit_logs ORDER BY id"
         ).map_err(|error| format!("准备日志索引查询失败：{error}"))?;
         let rows = statement.query_map([], |row| Ok((
             row.get::<_, String>(0)?, row.get::<_, String>(1)?,
@@ -124,7 +124,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     }
     {
         let mut statement = transaction.prepare(
-            "SELECT id, title, category, status, description, updated_at FROM anomalies"
+            "SELECT id, title, category, status, description, updated_at FROM anomalies ORDER BY id"
         ).map_err(|error| format!("准备异常事项索引查询失败：{error}"))?;
         let rows = statement.query_map([], |row| Ok((
             row.get::<_, String>(0)?, row.get::<_, String>(1)?,
@@ -139,7 +139,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     }
     {
         let mut statement = transaction.prepare(
-            "SELECT id, name, template_content, updated_at FROM document_templates"
+            "SELECT id, name, template_content, updated_at FROM document_templates ORDER BY id"
         ).map_err(|error| format!("准备模板索引查询失败：{error}"))?;
         let rows = statement.query_map([], |row| Ok((
             row.get::<_, String>(0)?, row.get::<_, String>(1)?,
@@ -259,8 +259,13 @@ mod tests {
         let path = project();
         seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a2', 'a.txt', '旧文件.txt', 1, 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'now')");
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
-        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
         let db = Connection::open(path.join(".audit").join("project.db")).unwrap();
+        let first_fingerprint: String = db.query_row(
+            "SELECT source_fingerprint FROM search_index_meta WHERE id = 1",
+            [],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
         let (indexed_at, fingerprint): (String, String) = db.query_row(
             "SELECT indexed_at, source_fingerprint FROM search_index_meta WHERE id = 1",
             [],
@@ -268,6 +273,7 @@ mod tests {
         ).unwrap();
         assert!(!indexed_at.is_empty());
         assert_eq!(fingerprint.len(), 64);
+        assert_eq!(fingerprint, first_fingerprint);
         db.execute("DELETE FROM assets WHERE id = 'a2'", []).unwrap();
         drop(db);
         rebuild_search_index(&path.to_string_lossy()).unwrap();
