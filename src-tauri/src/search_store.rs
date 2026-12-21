@@ -1,0 +1,283 @@
+use rusqlite::{params, Connection, TransactionBehavior};
+use serde::Serialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+const MAX_QUERY_CHARS: usize = 256;
+const DEFAULT_LIMIT: usize = 50;
+const MAX_LIMIT: usize = 100;
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub id: String,
+    pub entity_type: String,
+    pub title: String,
+    pub snippet: String,
+    pub relative_path: String,
+    pub updated_at: String,
+}
+
+fn project_database(project_path: &str) -> Result<(PathBuf, Connection), String> {
+    crate::project_store::open_project(project_path)?;
+    let root = Path::new(project_path);
+    let metadata = fs::symlink_metadata(root).map_err(|error| format!("无法读取项目目录：{error}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err("项目目录必须是普通目录，不能是符号链接。".into());
+    }
+    let root = root.canonicalize().map_err(|error| format!("无法解析项目目录：{error}"))?;
+    let database = root.join(".audit").join("project.db");
+    let metadata = fs::symlink_metadata(&database).map_err(|error| format!("无法读取项目数据库：{error}"))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("项目数据库必须是普通文件。".into());
+    }
+    let connection = Connection::open(&database).map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    connection.pragma_update(None, "foreign_keys", "ON").map_err(|error| error.to_string())?;
+    connection.busy_timeout(Duration::from_secs(5)).map_err(|error| error.to_string())?;
+    Ok((root, connection))
+}
+
+fn insert_document(
+    connection: &Connection,
+    id: &str,
+    entity_type: &str,
+    title: &str,
+    body: &str,
+    tags: &str,
+    relative_path: &str,
+    updated_at: &str,
+) -> Result<(), String> {
+    connection.execute(
+        "INSERT INTO search_documents
+         (id, entity_type, title, body, tags, relative_path, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![id, entity_type, title, body, tags, relative_path, updated_at],
+    ).map_err(|error| format!("写入全文索引失败：{error}"))?;
+    Ok(())
+}
+
+pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
+    let (_root, mut connection) = project_database(project_path)?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| format!("启动索引重建事务失败：{error}"))?;
+    transaction.execute("DELETE FROM search_documents", [])
+        .map_err(|error| format!("清空旧索引失败：{error}"))?;
+    let mut indexed = 0usize;
+
+    {
+        let mut statement = transaction.prepare(
+            "SELECT id, original_name, relative_path, category, metadata_json, imported_at
+             FROM assets WHERE deleted_at IS NULL"
+        ).map_err(|error| format!("准备资料索引查询失败：{error}"))?;
+        let rows = statement.query_map([], |row| Ok((
+            row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?, row.get::<_, String>(5)?
+        ))).map_err(|error| error.to_string())?;
+        for row in rows {
+            let (id, title, path, category, metadata, updated) = row.map_err(|error| error.to_string())?;
+            insert_document(&transaction, &id, "asset", &title, &format!("{path} {category} {metadata}"), &metadata, &path, &updated)?;
+            indexed += 1;
+        }
+    }
+    {
+        let mut statement = transaction.prepare(
+            "SELECT s.id, s.title, s.dialect, s.category, COALESCE(v.content, ''), s.updated_at
+             FROM sql_scripts s
+             LEFT JOIN sql_script_versions v ON v.id = s.current_version_id"
+        ).map_err(|error| format!("准备 SQL 索引查询失败：{error}"))?;
+        let rows = statement.query_map([], |row| Ok((
+            row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?, row.get::<_, String>(5)?
+        ))).map_err(|error| error.to_string())?;
+        for row in rows {
+            let (id, title, dialect, category, content, updated) = row.map_err(|error| error.to_string())?;
+            insert_document(&transaction, &id, "sql", &title, &format!("{dialect} {category} {content}"), &category, "", &updated)?;
+            indexed += 1;
+        }
+    }
+    {
+        let mut statement = transaction.prepare(
+            "SELECT id, title, category, tags_json, body_markdown, updated_at FROM audit_logs"
+        ).map_err(|error| format!("准备日志索引查询失败：{error}"))?;
+        let rows = statement.query_map([], |row| Ok((
+            row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?, row.get::<_, String>(5)?
+        ))).map_err(|error| error.to_string())?;
+        for row in rows {
+            let (id, title, category, tags, body, updated) = row.map_err(|error| error.to_string())?;
+            insert_document(&transaction, &id, "log", &title, &format!("{category} {body}"), &tags, "", &updated)?;
+            indexed += 1;
+        }
+    }
+    {
+        let mut statement = transaction.prepare(
+            "SELECT id, title, category, status, description, updated_at FROM anomalies"
+        ).map_err(|error| format!("准备异常事项索引查询失败：{error}"))?;
+        let rows = statement.query_map([], |row| Ok((
+            row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?, row.get::<_, String>(5)?
+        ))).map_err(|error| error.to_string())?;
+        for row in rows {
+            let (id, title, category, status, description, updated) = row.map_err(|error| error.to_string())?;
+            insert_document(&transaction, &id, "anomaly", &title, &format!("{category} {status} {description}"), "", "", &updated)?;
+            indexed += 1;
+        }
+    }
+    {
+        let mut statement = transaction.prepare(
+            "SELECT id, name, template_content, updated_at FROM document_templates"
+        ).map_err(|error| format!("准备模板索引查询失败：{error}"))?;
+        let rows = statement.query_map([], |row| Ok((
+            row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?, row.get::<_, String>(3)?
+        ))).map_err(|error| error.to_string())?;
+        for row in rows {
+            let (id, title, content, updated) = row.map_err(|error| error.to_string())?;
+            insert_document(&transaction, &id, "template", &title, &content, "", "", &updated)?;
+            indexed += 1;
+        }
+    }
+
+    transaction.commit().map_err(|error| format!("提交全文索引失败：{error}"))?;
+    Ok(indexed)
+}
+
+pub fn search_project(project_path: &str, query: &str, limit: usize) -> Result<Vec<SearchHit>, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    if query.chars().count() > MAX_QUERY_CHARS {
+        return Err(format!("搜索内容不得超过 {MAX_QUERY_CHARS} 个字符。"));
+    }
+    let limit = if limit == 0 { DEFAULT_LIMIT } else { limit.min(MAX_LIMIT) };
+    let (_root, connection) = project_database(project_path)?;
+    let phrase = format!("\"{}\"", query.replace('"', "\"\""));
+    let mut statement = connection.prepare(
+        "SELECT id, entity_type, title, snippet(search_documents, 3, '⟦', '⟧', 24, '…'),
+                relative_path, updated_at
+         FROM search_documents
+         WHERE search_documents MATCH ?1
+         ORDER BY bm25(search_documents), updated_at DESC
+         LIMIT ?2"
+    ).map_err(|error| format!("准备全文检索失败：{error}"))?;
+    let rows = statement.query_map(params![phrase, limit as i64], |row| Ok(SearchHit {
+        id: row.get(0)?,
+        entity_type: row.get(1)?,
+        title: row.get(2)?,
+        snippet: row.get(3)?,
+        relative_path: row.get(4)?,
+        updated_at: row.get(5)?,
+    })).map_err(|error| format!("执行全文检索失败：{error}"))?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|error| format!("读取全文检索结果失败：{error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, path::PathBuf, sync::atomic::{AtomicU64, Ordering}};
+
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+    fn project() -> PathBuf {
+        let path = std::env::temp_dir().join(format!("apm-search-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)));
+        fs::create_dir_all(&path).unwrap();
+        crate::project_store::initialize_project(&path.to_string_lossy(), "search-project", "检索项目", None, "标准 SQL", &[]).unwrap();
+        path
+    }
+
+    fn seed(path: &Path, table: &str, sql: &str) {
+        let db = Connection::open(path.join(".audit").join("project.db")).unwrap();
+        db.execute(sql, []).unwrap();
+        drop(db);
+        let _ = table;
+    }
+
+    #[test]
+    fn indexes_and_finds_asset_filename_and_metadata() {
+        let path = project();
+        seed(&path, "assets", "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at) VALUES ('a1', '01_调阅资料/公共/银行流水.xlsx', '银行流水.xlsx', 12, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '银行', '{\"tags\":[\"资金\"],\"note\":\"账户明细\"}', 'now')");
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
+        let hits = search_project(&path.to_string_lossy(), "银行流水", 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].entity_type, "asset");
+        assert_eq!(hits[0].relative_path, "01_调阅资料/公共/银行流水.xlsx");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn indexes_sql_current_version_content_without_running_sql() {
+        let path = project();
+        seed(&path, "sql", "INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at) VALUES ('s1', '资金核对', 'MySQL', '银行', 'v1', 'now', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v1', 's1', 1, 'SELECT account_no FROM bank_ledger', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let hits = search_project(&path.to_string_lossy(), "bank_ledger", 10).unwrap();
+        assert_eq!(hits[0].entity_type, "sql");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn indexes_audit_log_body_and_tags() {
+        let path = project();
+        seed(&path, "logs", "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at) VALUES ('l1', '2026-12-21', '现场盘点', '现场检查', '[\"存货\"]', '核对仓库盘点表与总账', 'now', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert_eq!(search_project(&path.to_string_lossy(), "仓库盘点表", 10).unwrap()[0].id, "l1");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn indexes_anomaly_title_and_description() {
+        let path = project();
+        seed(&path, "anomalies", "INSERT INTO anomalies (id, issue_number, title, category, status, description, created_at, updated_at) VALUES ('n1', 'APM-1', '异常收入', '收入', '待核实', '合同金额与入账金额不一致', 'now', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert_eq!(search_project(&path.to_string_lossy(), "合同金额", 10).unwrap()[0].entity_type, "anomaly");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rebuild_is_idempotent_and_removes_deleted_records() {
+        let path = project();
+        seed(&path, "assets", "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a2', 'a.txt', '旧文件.txt', 1, 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'now')");
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
+        let db = Connection::open(path.join(".audit").join("project.db")).unwrap();
+        db.execute("DELETE FROM assets WHERE id = 'a2'", []).unwrap();
+        drop(db);
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert!(search_project(&path.to_string_lossy(), "旧文件", 10).unwrap().is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn empty_query_returns_no_hits_and_long_query_is_rejected() {
+        let path = project();
+        assert!(search_project(&path.to_string_lossy(), "   ", 10).unwrap().is_empty());
+        assert!(search_project(&path.to_string_lossy(), &"检".repeat(257), 10).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn query_limit_is_bounded() {
+        let path = project();
+        assert!(search_project(&path.to_string_lossy(), "项目", 1000).unwrap().len() <= MAX_LIMIT);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn search_is_project_scoped() {
+        let first = project();
+        let second = project();
+        seed(&first, "assets", "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a3', 'secret.txt', '机密测试词.txt', 1, 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'now')");
+        rebuild_search_index(&first.to_string_lossy()).unwrap();
+        rebuild_search_index(&second.to_string_lossy()).unwrap();
+        assert!(search_project(&second.to_string_lossy(), "机密测试词", 10).unwrap().is_empty());
+        fs::remove_dir_all(first).unwrap();
+        fs::remove_dir_all(second).unwrap();
+    }
+}
