@@ -3,6 +3,7 @@ mod app_registry;
 mod asset_store;
 mod audit_log_store;
 mod project_store;
+mod search_store;
 mod sql_store;
 
 use app_registry::ProfileRecord;
@@ -422,6 +423,20 @@ fn list_anomaly_history(
     anomaly_store::list_anomaly_history(&project_path, &anomaly_id)
 }
 
+#[tauri::command]
+fn rebuild_search_index(project_path: String) -> Result<usize, String> {
+    search_store::rebuild_search_index(&project_path)
+}
+
+#[tauri::command]
+fn search_project(
+    project_path: String,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<search_store::SearchHit>, String> {
+    search_store::search_project(&project_path, &query, limit.unwrap_or(50))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -474,6 +489,8 @@ pub fn run() {
             link_anomaly_evidence,
             list_anomaly_evidence,
             list_anomaly_history,
+            rebuild_search_index,
+            search_project,
             render_audit_log_template
         ])
         .run(tauri::generate_context!())
