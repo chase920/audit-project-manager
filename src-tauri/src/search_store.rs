@@ -310,6 +310,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     transaction
         .commit()
         .map_err(|error| format!("提交全文索引失败：{error}"))?;
+    drop(connection);
     Ok(indexed)
 }
 
