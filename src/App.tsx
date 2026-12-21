@@ -33,6 +33,7 @@ type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string
 type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string; updatedAt: string };
 type DeliverableTemplateRecord = { id: string; name: string; outputFormat: string; versionNo: number; fieldsJson: string; templateContent: string; createdAt: string; updatedAt: string };
 type DeliverableDraftRecord = { id: string; templateId: string; templateVersionNo: number; title: string; status: string; contentMarkdown: string; createdAt: string; updatedAt: string; reviewedAt: string | null; confirmedAt: string | null; sourceCount: number };
+type BackupReport = { backupPath: string; projectId: string; fileCount: number; totalBytes: number; manifestSha256: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -132,6 +133,11 @@ export default function App() {
   const [deliverableSourceId, setDeliverableSourceId] = useState("");
   const [deliverableDraft, setDeliverableDraft] = useState<DeliverableDraftRecord | null>(null);
   const [deliverableBusy, setDeliverableBusy] = useState(false);
+  const [backupDestination, setBackupDestination] = useState("");
+  const [restoreSource, setRestoreSource] = useState("");
+  const [restoreDestination, setRestoreDestination] = useState("");
+  const [backupReport, setBackupReport] = useState<BackupReport | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -287,6 +293,33 @@ export default function App() {
       setDeliverableDraft(draft); setNotice("成果草稿状态已更新为 " + draft.status + "。");
     } catch (error) { setNotice("成果草稿状态更新失败：" + String(error)); }
     finally { setDeliverableBusy(false); }
+  }
+  async function createProjectBackup() {
+    if (!active?.folderPath || !backupDestination.trim() || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const report = await invoke<BackupReport>("create_project_backup", { projectPath: active.folderPath, destinationPath: backupDestination.trim() });
+      setBackupReport(report); setNotice("项目备份完成，文件 " + report.fileCount + " 个，SHA-256 " + report.manifestSha256.slice(0, 12) + "…");
+    } catch (error) { setNotice("项目备份失败：" + String(error)); }
+    finally { setBackupBusy(false); }
+  }
+  async function verifyProjectBackup() {
+    if (!restoreSource.trim() || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const report = await invoke<BackupReport>("verify_project_backup", { backupPath: restoreSource.trim() });
+      setBackupReport(report); setNotice("备份完整性验证通过，项目 " + report.projectId + "，文件 " + report.fileCount + " 个。");
+    } catch (error) { setNotice("备份验证失败：" + String(error)); }
+    finally { setBackupBusy(false); }
+  }
+  async function restoreProjectBackup() {
+    if (!restoreSource.trim() || !restoreDestination.trim() || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const report = await invoke<BackupReport>("restore_project_backup", { backupPath: restoreSource.trim(), targetPath: restoreDestination.trim() });
+      setBackupReport(report); setNotice("项目已恢复到新目录：" + report.backupPath);
+    } catch (error) { setNotice("项目恢复失败：" + String(error)); }
+    finally { setBackupBusy(false); }
   }
   useEffect(() => {
     let cancelled = false;
@@ -941,6 +974,17 @@ export default function App() {
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
                   {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
               <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+          <section className="workspace-settings backup-workbench">
+            <div className="section-heading"><h3>项目备份与完整性</h3><span>SQLite 一致性快照 · SHA-256</span></div>
+            <label>备份目标目录<input value={backupDestination} onChange={event => setBackupDestination(event.target.value)} placeholder="输入一个尚不存在的备份目录完整路径" /></label>
+            <button type="button" className="outline-button" onClick={() => void createProjectBackup()} disabled={backupBusy || !backupDestination.trim()}>创建项目备份</button>
+            <label>备份来源目录<input value={restoreSource} onChange={event => setRestoreSource(event.target.value)} placeholder="输入备份目录完整路径" /></label>
+            <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void verifyProjectBackup()} disabled={backupBusy || !restoreSource.trim()}>验证备份完整性</button></div>
+            <label>恢复到新项目目录<input value={restoreDestination} onChange={event => setRestoreDestination(event.target.value)} placeholder="输入一个尚不存在的恢复目标目录" /></label>
+            <button type="button" className="outline-button" onClick={() => void restoreProjectBackup()} disabled={backupBusy || !restoreSource.trim() || !restoreDestination.trim()}>恢复到新目录</button>
+            {backupReport && <div className="deliverable-draft-status"><b>项目 {backupReport.projectId}</b><small>{backupReport.fileCount} 个文件 · {backupReport.totalBytes.toLocaleString()} bytes</small><small>Manifest SHA-256：{backupReport.manifestSha256}</small><small>{backupReport.backupPath}</small></div>}
+            <small className="sql-validation-note">备份采用目录形式，数据库使用 SQLite 在线备份 API；恢复默认创建新目录，不覆盖现有项目。当前不支持覆盖恢复。</small>
+          </section>
           <section className="workspace-settings deliverable-workbench">
             <div className="section-heading"><h3>审计成果模板与草稿</h3><span>{deliverableTemplates.length} 个模板</span></div>
             <div className="sql-editor-grid">
