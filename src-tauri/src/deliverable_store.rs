@@ -203,7 +203,7 @@ fn source_snapshot(
 pub fn list_templates(project_path: &str) -> Result<Vec<DeliverableTemplate>, String> {
     let connection = project_db(project_path)?;
     let mut stmt = connection.prepare("SELECT id,name,output_format,version_no,template_content,created_at,updated_at FROM deliverable_templates ORDER BY name,id").map_err(|e| e.to_string())?;
-    stmt.query_map([], |r| {
+    let rows = stmt.query_map([], |r| {
         Ok(DeliverableTemplate {
             id: r.get(0)?,
             name: r.get(1)?,
@@ -216,7 +216,8 @@ pub fn list_templates(project_path: &str) -> Result<Vec<DeliverableTemplate>, St
     })
     .map_err(|e| e.to_string())?
     .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    Ok(rows)
 }
 
 pub fn save_template(
@@ -342,7 +343,7 @@ pub fn get_draft(project_path: &str, draft_id: &str) -> Result<DeliverableDraft,
 pub fn list_drafts(project_path: &str) -> Result<Vec<DeliverableDraft>, String> {
     let connection = project_db(project_path)?;
     let mut stmt = connection.prepare("SELECT id,template_id,template_version,title,status,body_markdown,created_at,updated_at,reviewed_at,confirmed_at FROM deliverable_drafts ORDER BY updated_at DESC").map_err(|e| e.to_string())?;
-    stmt.query_map([], |r| {
+    let rows = stmt.query_map([], |r| {
         Ok(DeliverableDraft {
             id: r.get(0)?,
             template_id: r.get(1)?,
@@ -358,13 +359,14 @@ pub fn list_drafts(project_path: &str) -> Result<Vec<DeliverableDraft>, String> 
     })
     .map_err(|e| e.to_string())?
     .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    Ok(rows)
 }
 
 pub fn list_sources(project_path: &str, draft_id: &str) -> Result<Vec<DeliverableSource>, String> {
     let connection = project_db(project_path)?;
     let mut stmt = connection.prepare("SELECT id,draft_id,source_type,source_id,source_version,source_sha256,field_path,snapshot_json,created_at FROM deliverable_sources WHERE draft_id=?1 ORDER BY created_at,id").map_err(|e| e.to_string())?;
-    stmt.query_map([draft_id], |r| {
+    let rows = stmt.query_map([draft_id], |r| {
         Ok(DeliverableSource {
             id: r.get(0)?,
             draft_id: r.get(1)?,
@@ -379,7 +381,8 @@ pub fn list_sources(project_path: &str, draft_id: &str) -> Result<Vec<Deliverabl
     })
     .map_err(|e| e.to_string())?
     .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    Ok(rows)
 }
 
 pub fn transition_draft(
