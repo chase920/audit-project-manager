@@ -695,6 +695,7 @@ export default function App() {
       const sources = deliverableSourceId.trim() ? [{ sourceType: deliverableSourceType, sourceId: deliverableSourceId.trim(), fieldPath: deliverableFieldPath.trim() || "record" }] : [];
       const draft = await invoke<DeliverableDraft>("create_deliverable_draft", { projectPath: active.folderPath, input: { templateId: deliverableTemplateId, title: deliverableTitle, bodyMarkdown: deliverableBody, sources } });
       setDeliverableDrafts(items => [draft, ...items]); setSelectedDeliverableId(draft.id);
+      setDeliverableTitle(draft.title); setDeliverableBody(draft.bodyMarkdown);
       setDeliverableSources(await invoke<DeliverableSource[]>("list_deliverable_sources", { projectPath: active.folderPath, draftId: draft.id }));
       setNotice("成果草稿已保存，并固定来源版本与 SHA-256 快照。");
     } catch (error) { setNotice("创建成果草稿失败：" + String(error)); }
