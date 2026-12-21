@@ -1,9 +1,9 @@
 mod anomaly_store;
-mod deliverable_store;
 mod app_registry;
-mod backup_store;
 mod asset_store;
 mod audit_log_store;
+mod backup_store;
+mod deliverable_store;
 mod project_store;
 mod search_store;
 mod sql_store;
@@ -311,7 +311,12 @@ fn compare_sql_script_versions(
     from_version_id: String,
     to_version_id: String,
 ) -> Result<sql_store::SqlVersionDiff, String> {
-    sql_store::compare_sql_script_versions(&project_path, &script_id, &from_version_id, &to_version_id)
+    sql_store::compare_sql_script_versions(
+        &project_path,
+        &script_id,
+        &from_version_id,
+        &to_version_id,
+    )
 }
 
 #[tauri::command]
@@ -406,7 +411,13 @@ fn link_anomaly_evidence(
     target_id: String,
     relation_type: String,
 ) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
-    anomaly_store::link_anomaly_evidence(&project_path, &anomaly_id, &target_type, &target_id, &relation_type)
+    anomaly_store::link_anomaly_evidence(
+        &project_path,
+        &anomaly_id,
+        &target_type,
+        &target_id,
+        &relation_type,
+    )
 }
 
 #[tauri::command]
@@ -445,52 +456,85 @@ fn get_anomaly_dashboard(project_path: String) -> Result<anomaly_store::AnomalyD
 }
 
 #[tauri::command]
-fn list_deliverable_templates(project_path: String) -> Result<Vec<deliverable_store::DeliverableTemplate>, String> {
+fn list_deliverable_templates(
+    project_path: String,
+) -> Result<Vec<deliverable_store::DeliverableTemplate>, String> {
     deliverable_store::list_templates(&project_path)
 }
 
 #[tauri::command]
-fn save_deliverable_template(project_path: String, input: deliverable_store::DeliverableTemplateInput) -> Result<deliverable_store::DeliverableTemplate, String> {
+fn save_deliverable_template(
+    project_path: String,
+    input: deliverable_store::DeliverableTemplateInput,
+) -> Result<deliverable_store::DeliverableTemplate, String> {
     deliverable_store::save_template(&project_path, &input)
 }
 
 #[tauri::command]
-fn create_deliverable_draft(project_path: String, input: deliverable_store::CreateDraftInput) -> Result<deliverable_store::DeliverableDraft, String> {
+fn create_deliverable_draft(
+    project_path: String,
+    input: deliverable_store::CreateDraftInput,
+) -> Result<deliverable_store::DeliverableDraft, String> {
     deliverable_store::create_draft(&project_path, &input)
 }
 
 #[tauri::command]
-fn update_deliverable_draft(project_path: String, draft_id: String, title: String, body: String) -> Result<deliverable_store::DeliverableDraft, String> {
+fn update_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+    title: String,
+    body: String,
+) -> Result<deliverable_store::DeliverableDraft, String> {
     deliverable_store::update_draft(&project_path, &draft_id, &title, &body)
 }
 
 #[tauri::command]
-fn get_deliverable_draft(project_path: String, draft_id: String) -> Result<deliverable_store::DeliverableDraft, String> {
+fn get_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+) -> Result<deliverable_store::DeliverableDraft, String> {
     deliverable_store::get_draft(&project_path, &draft_id)
 }
 
 #[tauri::command]
-fn list_deliverable_drafts(project_path: String) -> Result<Vec<deliverable_store::DeliverableDraft>, String> {
+fn list_deliverable_drafts(
+    project_path: String,
+) -> Result<Vec<deliverable_store::DeliverableDraft>, String> {
     deliverable_store::list_drafts(&project_path)
 }
 
 #[tauri::command]
-fn list_deliverable_sources(project_path: String, draft_id: String) -> Result<Vec<deliverable_store::DeliverableSource>, String> {
+fn list_deliverable_sources(
+    project_path: String,
+    draft_id: String,
+) -> Result<Vec<deliverable_store::DeliverableSource>, String> {
     deliverable_store::list_sources(&project_path, &draft_id)
 }
 
 #[tauri::command]
-fn transition_deliverable_draft(project_path: String, draft_id: String, to_status: String, actor: String, note: String) -> Result<deliverable_store::DeliverableDraft, String> {
+fn transition_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+    to_status: String,
+    actor: String,
+    note: String,
+) -> Result<deliverable_store::DeliverableDraft, String> {
     deliverable_store::transition_draft(&project_path, &draft_id, &to_status, &actor, &note)
 }
 
 #[tauri::command]
-fn export_deliverable_draft_manifest(project_path: String, draft_id: String) -> Result<String, String> {
+fn export_deliverable_draft_manifest(
+    project_path: String,
+    draft_id: String,
+) -> Result<String, String> {
     deliverable_store::export_draft_manifest(&project_path, &draft_id)
 }
 
 #[tauri::command]
-fn create_project_backup(project_path: String, destination_path: String) -> Result<backup_store::BackupResult, String> {
+fn create_project_backup(
+    project_path: String,
+    destination_path: String,
+) -> Result<backup_store::BackupResult, String> {
     backup_store::backup_project(&project_path, &destination_path)
 }
 
@@ -500,7 +544,10 @@ fn verify_project_backup(backup_path: String) -> Result<backup_store::BackupResu
 }
 
 #[tauri::command]
-fn restore_project_backup(backup_path: String, destination_path: String) -> Result<backup_store::RestoreReport, String> {
+fn restore_project_backup(
+    backup_path: String,
+    destination_path: String,
+) -> Result<backup_store::RestoreReport, String> {
     backup_store::restore_project(&backup_path, &destination_path)
 }
 
