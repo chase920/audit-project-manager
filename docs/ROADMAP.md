@@ -195,3 +195,11 @@
 - 已有 Rust 索引服务、Tauri IPC 和项目全文检索 UI；首次索引需手动触发。
 - Clippy 发现的索引函数参数过多问题已改为 SearchDocument 结构体。
 - 文档正文提取、增量索引、删除同步、筛选、原件定位、取消和大项目性能验收仍待完成。
+
+
+## Round 7 当前基线集成
+
+- 成果模板/草稿服务与 UI 已从独立开发分支移植到当前 Round 6 搜索基线。
+- schema v8 新增模板、草稿、来源快照和导出记录表。
+- 来源支持 asset/log/sql/anomaly，草稿状态 draft→reviewed→confirmed。
+- DOCX/XLSX 实际导出、字段自动映射、模板版本更新和导出完整性验收仍待完成。
