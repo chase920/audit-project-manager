@@ -76,7 +76,7 @@ fn resolve_office_path(
     ]
     .contains(&extension.to_ascii_lowercase().as_str())
     {
-        return Err("当前文件格式不在本地 Office 预览支持范围内".into());
+        return Err("仅支持 DOCX/XLSX/PPTX 及兼容的 OOXML/WPS ZIP 文件预览".into());
     }
 
     let mut current = root.clone();
@@ -468,7 +468,7 @@ fn pptx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
     let mut truncated = false;
     for (index, name) in slide_names.iter().take(100).enumerate() {
         let xml = read_zip_entry(archive, name)?;
-        let texts = text_nodes(&xml, "t");
+        let texts = text_nodes(&xml, "a:t");
         let text = texts.join(" ").trim().to_string();
         if !text.is_empty() {
             let remaining = MAX_DOCX_TEXT_CHARS.saturating_sub(total_chars);
@@ -511,7 +511,7 @@ pub fn read_office_preview(
         if ["doc", "dot", "xls", "ppt", "pps", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.as_str()) {
             format!("此文件属于旧版二进制 Office/WPS 容器，当前安全预览器不会执行外部转换器。请在 Microsoft Office 或 WPS 中另存为 DOCX/XLSX/PPTX 后预览。({error})")
         } else {
-            format!("Office 文件不是有效的 ZIP/OOXML 容器：{error}")
+            format!("Office 文件不是有效的 ZIP 容器或 OOXML 文件：{error}")
         }
     })?;
     if archive.len() > MAX_ARCHIVE_ENTRIES {
