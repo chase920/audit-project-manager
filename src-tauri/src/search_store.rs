@@ -753,4 +753,27 @@ mod tests {
         fs::remove_dir_all(path).unwrap();
     }
 
+
+    #[test]
+    fn indexes_sql_dialect_and_category_fields() {
+        let path = project();
+        seed(&path, "INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at) VALUES ('s3', '成本费用核查', 'PostgreSQL', '成本费用', 'v3', 'now', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v3', 's3', 1, 'SELECT 1', '3333333333333333333333333333333333333333333333333333333333333333', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert_eq!(search_project(&path.to_string_lossy(), "PostgreSQL", 10).unwrap()[0].id, "s3");
+        assert_eq!(search_project(&path.to_string_lossy(), "成本费用", 10).unwrap()[0].entity_type, "sql");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rebuild_without_sources_creates_empty_index_metadata() {
+        let path = project();
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 0);
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        let count: i64 = db.query_row("SELECT COUNT(*) FROM search_documents", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 0);
+        let fingerprint: String = db.query_row("SELECT source_fingerprint FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
+        assert_eq!(fingerprint.len(), 64);
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
