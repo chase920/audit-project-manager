@@ -136,3 +136,12 @@
 ### Round 7 模板版本补充
 - deliverable_template_versions 保存不可变模板版本；草稿创建时固定 template_version，导出 manifest 读取对应历史版本内容。
 - 空白草稿正文以固定版本模板内容初始化；编辑后重置复核状态。
+
+
+### 当前模块与验收状态（2026-12-21）
+- Round 5 anomaly_store：异常状态、历史、证据快照/哈希和仪表盘接口；34个Rust测试函数。
+- Round 6 search_store：SQLite FTS5本地全文索引、重建/删除同步与搜索；30个Rust测试函数。
+- Round 7 deliverable_store：模板不可变版本、草稿固定模板版本、来源快照/哈希、人工复核和manifest；36个Rust测试函数。
+- Round 8 backup_store：SQLite项目快照、manifest SHA-256、包完整性验证和恢复预检；32个Rust测试函数。
+- PR #88 为集成候选，最新 backup_store rustfmt 修复提交 049013d 尚待 CI 复验；不可将此前 fmt 失败的 Actions run 记作通过。
+- Round 9/10 准备分别见 GitHub issues #103/#104；本阶段仅完成任务拆解，不宣称开发已开始或验收完成。
