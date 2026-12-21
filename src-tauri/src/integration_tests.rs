@@ -148,5 +148,5 @@ fn cross_module_audit_workflow_survives_backup_and_restore() {
     assert_eq!(deliverable_store::get_draft(&restored, &draft.id).unwrap().status, "confirmed");
     let restored_hits = search_store::search_project(&restored, "round9-marker", 20).unwrap();
     assert!(restored_hits.iter().any(|hit| hit.entity_type == "sql"));
-    assert_eq!(sql.id.is_empty(), false);
+    assert!(!sql.id.is_empty());
 }
