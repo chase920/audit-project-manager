@@ -53,6 +53,10 @@ export default function OfficePreviewModal({
                 {preview.paragraphs.length === 0 ? <p style={{ color: "var(--muted)" }}>文档中未提取到正文文本。</p>
                   : preview.paragraphs.map((paragraph, index) => <p key={index} style={{ margin: "0 0 12px" }}>{paragraph}</p>)}
               </article>
+            ) : preview?.format === "pptx" ? (
+              <article style={{ maxWidth: 900, margin: "0 auto", lineHeight: 1.8, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {preview.paragraphs.length === 0 ? <p style={{ color: "var(--muted)" }}>幻灯片中未提取到文本。</p> : preview.paragraphs.map((paragraph, index) => <section key={index} style={{ margin: "0 0 18px", padding: 14, border: "1px solid var(--border)", borderRadius: 8 }}><b>幻灯片 {index + 1}</b><p>{paragraph}</p></section>)}
+              </article>
             ) : preview?.format === "xlsx" ? (
               <div>
                 {preview.sheets.map((sheet) => (
