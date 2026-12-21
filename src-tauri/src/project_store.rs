@@ -185,6 +185,9 @@ const MIGRATIONS: &[(i64, &str)] = &[
             changed_at TEXT NOT NULL
         );
         CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
+        ALTER TABLE evidence_links ADD COLUMN source_snapshot_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE evidence_links ADD COLUMN source_sha256 TEXT NOT NULL DEFAULT '';
+        ALTER TABLE evidence_links ADD COLUMN source_version TEXT NOT NULL DEFAULT '';
         CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
     ),    (
         6,
