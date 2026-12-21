@@ -326,60 +326,31 @@ fn export_asset_manifest(project_path: String) -> Result<String, String> {
     asset_store::export_asset_manifest(&project_path)
 }
 
+#[tauri::command]
 fn compare_sql_script_versions(
+    project_path: String,
     script_id: String,
     from_version_id: String,
     to_version_id: String,
 ) -> Result<sql_store::SqlVersionDiff, String> {
-    sql_store::compare_sql_script_versions(
-        &project_path,
-        &script_id,
-        &from_version_id,
-        &to_version_id,
-    )
+    sql_store::compare_sql_script_versions(&project_path, &script_id, &from_version_id, &to_version_id)
+}
+
+#[tauri::command]
 fn restore_sql_script_version(
+    project_path: String,
     script_id: String,
     version_id: String,
     change_note: String,
 ) -> Result<sql_store::SqlScriptVersionRecord, String> {
     sql_store::restore_sql_script_version(&project_path, &script_id, &version_id, &change_note)
+}
+
+#[tauri::command]
 fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<String, String> {
     sql_store::export_sql_script_bundle(&project_path, &script_id)
-fn create_anomaly(
-    input: anomaly_store::AnomalyInput,
-) -> Result<anomaly_store::AnomalyRecord, String> {
-    anomaly_store::create_anomaly(&project_path, &input)
-fn get_anomaly(
-    anomaly_id: String,
-) -> Result<anomaly_store::AnomalyRecord, String> {
-    anomaly_store::get_anomaly(&project_path, &anomaly_id)
-fn list_anomalies(
-    status: String,
-) -> Result<Vec<anomaly_store::AnomalyRecord>, String> {
-    anomaly_store::list_anomalies(&project_path, &query, &category, &status)
-fn update_anomaly(
-    anomaly_id: String,
-    update: anomaly_store::AnomalyUpdate,
-) -> Result<anomaly_store::AnomalyRecord, String> {
-    anomaly_store::update_anomaly(&project_path, &anomaly_id, &update)
-fn transition_anomaly_status(
-    anomaly_id: String,
-    input: anomaly_store::StatusTransitionInput,
-) -> Result<anomaly_store::AnomalyRecord, String> {
-    anomaly_store::transition_anomaly_status(&project_path, &anomaly_id, &input)
-fn link_anomaly_evidence(
-    anomaly_id: String,
-    relation_type: String,
-) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
-    anomaly_store::link_anomaly_evidence(&project_path, &anomaly_id, &target_type, &target_id, &relation_type)
-fn list_anomaly_evidence(
-    anomaly_id: String,
-) -> Result<Vec<anomaly_store::AnomalyEvidenceRecord>, String> {
-    anomaly_store::list_anomaly_evidence(&project_path, &anomaly_id)
-fn list_anomaly_history(
-    anomaly_id: String,
-) -> Result<Vec<anomaly_store::AnomalyHistoryRecord>, String> {
-    anomaly_store::list_anomaly_history(&project_path, &anomaly_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
