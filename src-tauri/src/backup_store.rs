@@ -185,7 +185,9 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         let mut paths = Vec::new();
         collect_project_files(&root, &root, &mut paths)?;
         paths.sort();
-        if paths.len() + 1 > MAX_ENTRIES { return Err("项目文件数量超过备份上限。".into()); }
+        if paths.len() + 1 > MAX_ENTRIES {
+            return Err("项目文件数量超过备份上限。".into());
+        }
         let database = root.join(".audit").join("project.db");
         let database_metadata = fs::symlink_metadata(&database).map_err(|e| format!("读取项目数据库失败：{e}"))?;
         if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
