@@ -894,6 +894,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(fingerprint.len(), 64);
+        drop(db);
         fs::remove_dir_all(path).unwrap();
     }
 }
