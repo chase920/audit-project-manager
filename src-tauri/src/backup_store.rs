@@ -457,4 +457,20 @@ mod tests {
     #[test] fn backup_preserves_original_project() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let before=fs::read_to_string(p.join("01_调阅资料/bank.txt")).unwrap(); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); assert_eq!(fs::read_to_string(p.join("01_调阅资料/bank.txt")).unwrap(),before); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
     #[test] fn restore_failure_leaves_no_partial_target() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let target=p.parent().unwrap().join(format!("restore-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); fs::remove_file(d.join(".audit/project.db")).unwrap(); assert!(restore_backup(d.to_str().unwrap(),target.to_str().unwrap()).is_err()); assert!(!target.exists()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
 
+
+    #[test] fn refuses_reserved_manifest_name_in_project_root() {
+        let p=project(); fs::write(p.join("manifest.json"),"user file").unwrap();
+        let d=p.parent().unwrap().join(format!("backup-{}",id()));
+        assert!(create_backup(p.to_str().unwrap(),d.to_str().unwrap()).is_err());
+        assert!(!d.exists()); fs::remove_dir_all(p).unwrap();
+    }
+    #[cfg(unix)]
+    #[test] fn refuses_symlink_project_root() {
+        use std::os::unix::fs::symlink;
+        let p=project(); let link=p.parent().unwrap().join(format!("project-link-{}",id()));
+        symlink(&p,&link).unwrap(); let d=p.parent().unwrap().join(format!("backup-{}",id()));
+        assert!(create_backup(link.to_str().unwrap(),d.to_str().unwrap()).is_err());
+        fs::remove_file(link).unwrap(); fs::remove_dir_all(p).unwrap();
+    }
+
 }
