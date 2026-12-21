@@ -1041,6 +1041,26 @@ mod tests {
                     (id, relative_path, original_name, size_bytes, sha256, imported_at)
                     VALUES ('asset-1', '.audit/assets/hash', 'evidence.csv', 10,
                     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now');
+                CREATE TABLE anomalies (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    issue_number TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT '待分类',
+                    status TEXT NOT NULL DEFAULT '待核实',
+                    description TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE evidence_links (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    source_type TEXT NOT NULL,
+                    source_id TEXT NOT NULL,
+                    target_type TEXT NOT NULL,
+                    target_id TEXT NOT NULL,
+                    relation_type TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(source_type, source_id, target_type, target_id, relation_type)
+                );
                 PRAGMA user_version = 2;",
             )
             .unwrap();
