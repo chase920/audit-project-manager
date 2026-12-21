@@ -259,7 +259,10 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
             let (size, hash) = copy_and_hash(&source, &target)?;
             let source_after = hash_file(&source)?;
             if source_before != (size, hash.clone()) || source_after != source_before {
-                return Err(format!("源文件在备份期间发生变化，已中止备份：{}", relative.display()));
+                return Err(format!(
+                    "源文件在备份期间发生变化，已中止备份：{}",
+                    relative.display()
+                ));
             }
             total_bytes = total_bytes.checked_add(size).ok_or("备份总大小溢出。")?;
             if total_bytes > MAX_TOTAL_BYTES {
