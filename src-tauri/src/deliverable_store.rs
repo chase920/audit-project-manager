@@ -255,6 +255,10 @@ pub fn save_template(
     }
     let result = tx.query_row("SELECT id,name,output_format,version_no,template_content,created_at,updated_at FROM deliverable_templates WHERE id=?1",
         [&template_id], |r| Ok(DeliverableTemplate { id:r.get(0)?,name:r.get(1)?,output_format:r.get(2)?,version_no:r.get(3)?,template_content:r.get(4)?,created_at:r.get(5)?,updated_at:r.get(6)? })).map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO deliverable_template_versions (id,template_id,version_no,output_format,template_content,created_at) VALUES (?1,?2,?3,?4,?5,?6)",
+        params![id("deliverable-template-version"), result.id, result.version_no, result.output_format, result.template_content, timestamp],
+    ).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     Ok(result)
 }
@@ -276,19 +280,24 @@ pub fn create_draft(
     let tx = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|e| e.to_string())?;
-    let template_version: u32 = tx
+    let (template_version, template_content): (u32, String) = tx
         .query_row(
-            "SELECT version_no FROM deliverable_templates WHERE id=?1",
+            "SELECT version_no, template_content FROM deliverable_template_versions WHERE template_id=?1 ORDER BY version_no DESC LIMIT 1",
             [&input.template_id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
         .map_err(|e| e.to_string())?
         .ok_or("成果模板不存在。")?;
+    let draft_body = if input.body_markdown.trim().is_empty() {
+        template_content
+    } else {
+        input.body_markdown.clone()
+    };
     let draft_id = id("deliverable-draft");
     let timestamp = now();
     tx.execute("INSERT INTO deliverable_drafts (id,template_id,template_version,title,status,body_markdown,created_at,updated_at) VALUES (?1,?2,?3,?4,'draft',?5,?6,?6)",
-        params![draft_id,input.template_id,template_version,input.title.trim(),input.body_markdown,timestamp]).map_err(|e| e.to_string())?;
+        params![draft_id,input.template_id,template_version,input.title.trim(),draft_body,timestamp]).map_err(|e| e.to_string())?;
     let mut seen = std::collections::BTreeSet::new();
     for source in &input.sources {
         if source.source_id.trim().is_empty()
@@ -426,7 +435,13 @@ pub fn transition_draft(
 pub fn export_draft_manifest(project_path: &str, draft_id: &str) -> Result<String, String> {
     let draft = get_draft(project_path, draft_id)?;
     let sources = list_sources(project_path, draft_id)?;
-    let payload = json!({"draft":draft,"sources":sources});
+    let connection = project_db(project_path)?;
+    let template = connection.query_row(
+        "SELECT output_format, template_content FROM deliverable_template_versions WHERE template_id=?1 AND version_no=?2",
+        params![draft.template_id, draft.template_version],
+        |row| Ok(json!({"id":draft.template_id,"versionNo":draft.template_version,"outputFormat":row.get::<_,String>(0)?,"templateContent":row.get::<_,String>(1)?})),
+    ).map_err(|e| format!("读取成果模板历史版本失败：{e}"))?;
+    let payload = json!({"draft":draft,"template":template,"sources":sources});
     let bytes = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
     let digest = format!("{:x}", Sha256::digest(bytes));
     serde_json::to_string_pretty(
