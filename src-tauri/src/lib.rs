@@ -512,6 +512,14 @@ fn list_deliverable_sources(
 }
 
 #[tauri::command]
+fn list_deliverable_status_history(
+    project_path: String,
+    draft_id: String,
+) -> Result<Vec<deliverable_store::DeliverableStatusEvent>, String> {
+    deliverable_store::list_status_history(&project_path, &draft_id)
+}
+
+#[tauri::command]
 fn transition_deliverable_draft(
     project_path: String,
     draft_id: String,
@@ -610,6 +618,7 @@ pub fn run() {
             create_project_backup,
             transition_deliverable_draft,
             list_deliverable_sources,
+            list_deliverable_status_history,
             list_deliverable_drafts,
             get_deliverable_draft,
             update_deliverable_draft,
