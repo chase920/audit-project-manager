@@ -80,7 +80,13 @@ fn hash_file(path: &Path) -> Result<(u64, String), String> {
 fn safe_relative_path(value: &str) -> Result<PathBuf, String> {
     let normalized = value.replace('\\', "/");
     let path = Path::new(&normalized);
-    if normalized.trim().is_empty() || path.is_absolute() || normalized.contains(':') || normalized.starts_with("//") || normalized.contains('\0') {
+    if normalized.trim().is_empty()
+        || path.is_absolute()
+        || normalized.contains(':')
+        || normalized.starts_with("//")
+        || normalized.contains('\0')
+        || normalized.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+    {
         return Err("备份清单包含空路径或绝对路径。".into());
     }
     for component in path.components() {
