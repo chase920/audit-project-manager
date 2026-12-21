@@ -602,7 +602,7 @@ mod tests {
         let (_temp, root) = project_with_file("missing.docx", &bytes);
         assert!(read_office_preview(&root, "missing.docx")
             .unwrap_err()
-            .contains("缺少必要内容"));
+            .contains("ZIP 中缺少必要内容"));
     }
 
     #[test]
