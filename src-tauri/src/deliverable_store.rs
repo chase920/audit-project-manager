@@ -91,6 +91,18 @@ pub struct DeliverableDraft {
     pub confirmed_at: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliverableStatusEvent {
+    pub id: String,
+    pub draft_id: String,
+    pub from_status: String,
+    pub to_status: String,
+    pub actor: String,
+    pub note: String,
+    pub changed_at: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeliverableSourceInput {
