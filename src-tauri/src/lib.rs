@@ -2,6 +2,7 @@ mod app_registry;
 mod asset_store;
 mod audit_log_store;
 mod anomaly_store;
+mod deliverable_store;
 mod project_store;
 mod search_store;
 mod sql_store;
@@ -372,6 +373,59 @@ fn search_project(
     limit: Option<usize>,
 ) -> Result<Vec<search_store::SearchHit>, String> {
     search_store::search_project(&project_path, &query, limit.unwrap_or(50))
+#[tauri::command]
+fn create_deliverable_template(
+    project_path: String,
+    input: deliverable_store::DeliverableTemplateInput,
+) -> Result<deliverable_store::DeliverableTemplateRecord, String> {
+    deliverable_store::create_template(&project_path, &input)
+}
+
+#[tauri::command]
+fn list_deliverable_templates(
+    project_path: String,
+) -> Result<Vec<deliverable_store::DeliverableTemplateRecord>, String> {
+    deliverable_store::list_templates(&project_path)
+}
+
+#[tauri::command]
+fn create_deliverable_draft(
+    project_path: String,
+    template_id: String,
+    title: String,
+    content_markdown: String,
+    sources: Vec<deliverable_store::DeliverableSourceInput>,
+) -> Result<deliverable_store::DeliverableDraftRecord, String> {
+    deliverable_store::create_draft(&project_path, &template_id, &title, &content_markdown, &sources)
+}
+
+#[tauri::command]
+fn get_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+) -> Result<deliverable_store::DeliverableDraftRecord, String> {
+    deliverable_store::get_draft(&project_path, &draft_id)
+}
+
+#[tauri::command]
+fn update_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+    title: String,
+    content_markdown: String,
+) -> Result<deliverable_store::DeliverableDraftRecord, String> {
+    deliverable_store::update_draft(&project_path, &draft_id, &title, &content_markdown)
+}
+
+#[tauri::command]
+fn transition_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+    to_status: String,
+) -> Result<deliverable_store::DeliverableDraftRecord, String> {
+    deliverable_store::transition_draft(&project_path, &draft_id, &to_status)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -426,7 +480,13 @@ pub fn run() {
             transition_anomaly_status,
             link_anomaly_evidence,
             list_anomaly_evidence,
-            list_anomaly_history
+            list_anomaly_history,
+            create_deliverable_template,
+            list_deliverable_templates,
+            create_deliverable_draft,
+            get_deliverable_draft,
+            update_deliverable_draft,
+            transition_deliverable_draft
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
