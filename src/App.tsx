@@ -1064,7 +1064,7 @@ export default function App() {
               <button type="button" className="outline-button" onClick={() => void exportAssetCatalog()} disabled={assets.length === 0}>导出资料清单 JSON</button>
             </div>
             {assets.length === 0 ? <p className="asset-empty">{loadingAssets ? "正在加载资料…" : "尚无导入资料。导入后将在此显示原件信息和版本数量。"}</p> :
-              <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}>
+              <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}><input type="checkbox" aria-label={"选择资料 " + asset.originalName} checked={selectedAssetIds.includes(asset.id)} onChange={event => toggleAssetSelection(asset.id, event.target.checked)} />
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
                 <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用</span>
                 <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
