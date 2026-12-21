@@ -524,4 +524,132 @@ mod tests {
         fs::remove_dir_all(first).unwrap();
         fs::remove_dir_all(second).unwrap();
     }
+
+    #[test]
+    fn indexes_document_template_content() {
+        let path = project();
+        seed(&path, "INSERT INTO document_templates (id, name, output_format, version_no, template_content, created_at, updated_at) VALUES ('t1', '资金核查模板', 'markdown', 1, '核对银行账户余额与对账单', 'now', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let hits = search_project(&path.to_string_lossy(), "对账单", 10).unwrap();
+        assert_eq!(hits[0].entity_type, "template");
+        assert_eq!(hits[0].id, "t1");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn trims_search_query_whitespace() {
+        let path = project();
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a4', 'assets/余额.txt', '余额.txt', 1, 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let hits = search_project(&path.to_string_lossy(), "  余额  ", 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn search_is_case_insensitive_for_ascii() {
+        let path = project();
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a5', 'assets/BankLedger.txt', 'BankLedger.txt', 1, 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert_eq!(search_project(&path.to_string_lossy(), "bankledger", 10).unwrap().len(), 1);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn search_snippet_marks_matching_terms() {
+        let path = project();
+        seed(&path, "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at) VALUES ('l2', '2026-12-21', '现金盘点', '现场', '[]', '核对现金盘点表及库存现金', 'now', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let hit = search_project(&path.to_string_lossy(), "库存现金", 10).unwrap().remove(0);
+        assert!(hit.snippet.contains("⟦") && hit.snippet.contains("⟧"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn unknown_search_term_returns_empty_results() {
+        let path = project();
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert!(search_project(&path.to_string_lossy(), "不存在的检索词", 10).unwrap().is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn excludes_soft_deleted_assets_from_index() {
+        let path = project();
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at, deleted_at) VALUES ('a6', 'assets/deleted.txt', '已删除资料特征词.txt', 1, 'abababababababababababababababababababababababababababababababab', 'now', 'deleted')");
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 0);
+        assert!(search_project(&path.to_string_lossy(), "已删除资料特征词", 10).unwrap().is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn source_fingerprint_changes_when_indexed_source_changes() {
+        let path = project();
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a7', 'assets/before.txt', '更新前特征词.txt', 1, 'acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        let before: String = db.query_row("SELECT source_fingerprint FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
+        db.execute("UPDATE assets SET original_name='更新后特征词.txt' WHERE id='a7'", []).unwrap();
+        drop(db);
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        let after: String = db.query_row("SELECT source_fingerprint FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
+        assert_ne!(before, after);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn zero_limit_uses_default_limit() {
+        let path = project();
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        for index in 0..55 {
+            db.execute(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES (?1, ?2, ?3, 1, ?4, 'now')",
+                params![format!("default-{index}"),format!("assets/default-{index}.txt"),format!("default-token-{index}.txt"),format!("{:064x}",index+1000)],
+            ).unwrap();
+        }
+        drop(db);
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert_eq!(search_project(&path.to_string_lossy(), "default-token", 0).unwrap().len(), DEFAULT_LIMIT);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn accepts_query_at_exact_character_limit() {
+        let path = project();
+        assert!(search_project(&path.to_string_lossy(), &"z".repeat(MAX_QUERY_CHARS), 10).is_ok());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_uninitialized_project_path() {
+        let path = std::env::temp_dir().join(format!("apm-search-missing-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed)));
+        fs::create_dir_all(&path).unwrap();
+        assert!(search_project(&path.to_string_lossy(), "term", 10).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn indexes_only_current_sql_script_version() {
+        let path = project();
+        seed(&path, "INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at) VALUES ('s2', '版本检索', 'SQLite', '测试', 'v-new', 'now', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v-old', 's2', 1, 'SELECT old_secret_token', '1111111111111111111111111111111111111111111111111111111111111111', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v-new', 's2', 2, 'SELECT current_public_token', '2222222222222222222222222222222222222222222222222222222222222222', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert!(search_project(&path.to_string_lossy(), "old_secret_token", 10).unwrap().is_empty());
+        assert_eq!(search_project(&path.to_string_lossy(), "current_public_token", 10).unwrap()[0].id, "s2");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn search_result_contains_stable_entity_fields() {
+        let path = project();
+        seed(&path, "INSERT INTO anomalies (id, issue_number, title, category, status, description, created_at, updated_at) VALUES ('n2', 'APM-2', '应收账款异常', '往来', '待核实', '客户余额差异待核实', 'now', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let hit = search_project(&path.to_string_lossy(), "APM-2", 10).unwrap().remove(0);
+        assert_eq!(hit.id, "n2");
+        assert_eq!(hit.title, "应收账款异常");
+        assert_eq!(hit.entity_type, "anomaly");
+        assert!(!hit.updated_at.is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
