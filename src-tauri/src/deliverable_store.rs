@@ -203,20 +203,21 @@ fn source_snapshot(
 pub fn list_templates(project_path: &str) -> Result<Vec<DeliverableTemplate>, String> {
     let connection = project_db(project_path)?;
     let mut stmt = connection.prepare("SELECT id,name,output_format,version_no,template_content,created_at,updated_at FROM deliverable_templates ORDER BY name,id").map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([], |r| {
-        Ok(DeliverableTemplate {
-            id: r.get(0)?,
-            name: r.get(1)?,
-            output_format: r.get(2)?,
-            version_no: r.get(3)?,
-            template_content: r.get(4)?,
-            created_at: r.get(5)?,
-            updated_at: r.get(6)?,
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(DeliverableTemplate {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                output_format: r.get(2)?,
+                version_no: r.get(3)?,
+                template_content: r.get(4)?,
+                created_at: r.get(5)?,
+                updated_at: r.get(6)?,
+            })
         })
-    })
-    .map_err(|e| e.to_string())?
-    .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
     Ok(rows)
 }
 
@@ -343,45 +344,47 @@ pub fn get_draft(project_path: &str, draft_id: &str) -> Result<DeliverableDraft,
 pub fn list_drafts(project_path: &str) -> Result<Vec<DeliverableDraft>, String> {
     let connection = project_db(project_path)?;
     let mut stmt = connection.prepare("SELECT id,template_id,template_version,title,status,body_markdown,created_at,updated_at,reviewed_at,confirmed_at FROM deliverable_drafts ORDER BY updated_at DESC").map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([], |r| {
-        Ok(DeliverableDraft {
-            id: r.get(0)?,
-            template_id: r.get(1)?,
-            template_version: r.get(2)?,
-            title: r.get(3)?,
-            status: r.get(4)?,
-            body_markdown: r.get(5)?,
-            created_at: r.get(6)?,
-            updated_at: r.get(7)?,
-            reviewed_at: r.get(8)?,
-            confirmed_at: r.get(9)?,
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(DeliverableDraft {
+                id: r.get(0)?,
+                template_id: r.get(1)?,
+                template_version: r.get(2)?,
+                title: r.get(3)?,
+                status: r.get(4)?,
+                body_markdown: r.get(5)?,
+                created_at: r.get(6)?,
+                updated_at: r.get(7)?,
+                reviewed_at: r.get(8)?,
+                confirmed_at: r.get(9)?,
+            })
         })
-    })
-    .map_err(|e| e.to_string())?
-    .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
     Ok(rows)
 }
 
 pub fn list_sources(project_path: &str, draft_id: &str) -> Result<Vec<DeliverableSource>, String> {
     let connection = project_db(project_path)?;
     let mut stmt = connection.prepare("SELECT id,draft_id,source_type,source_id,source_version,source_sha256,field_path,snapshot_json,created_at FROM deliverable_sources WHERE draft_id=?1 ORDER BY created_at,id").map_err(|e| e.to_string())?;
-    let rows = stmt.query_map([draft_id], |r| {
-        Ok(DeliverableSource {
-            id: r.get(0)?,
-            draft_id: r.get(1)?,
-            source_type: r.get(2)?,
-            source_id: r.get(3)?,
-            source_version: r.get(4)?,
-            source_sha256: r.get(5)?,
-            field_path: r.get(6)?,
-            snapshot_json: r.get(7)?,
-            created_at: r.get(8)?,
+    let rows = stmt
+        .query_map([draft_id], |r| {
+            Ok(DeliverableSource {
+                id: r.get(0)?,
+                draft_id: r.get(1)?,
+                source_type: r.get(2)?,
+                source_id: r.get(3)?,
+                source_version: r.get(4)?,
+                source_sha256: r.get(5)?,
+                field_path: r.get(6)?,
+                snapshot_json: r.get(7)?,
+                created_at: r.get(8)?,
+            })
         })
-    })
-    .map_err(|e| e.to_string())?
-    .collect::<Result<Vec<_>, _>>()
-    .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
     Ok(rows)
 }
 
@@ -489,7 +492,8 @@ mod tests {
                     field_path: "asset.name".into(),
                 }],
             },
-        ).unwrap()
+        )
+        .unwrap()
     }
 
     #[test]
@@ -724,7 +728,16 @@ mod tests {
     fn lists_empty_sources_for_new_draft() {
         let p = project();
         let t = template(&p);
-        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "空来源草稿".into(), body_markdown: "内容".into(), sources: vec![] }).unwrap();
+        let d = create_draft(
+            p.to_str().unwrap(),
+            &CreateDraftInput {
+                template_id: t.id,
+                title: "空来源草稿".into(),
+                body_markdown: "内容".into(),
+                sources: vec![],
+            },
+        )
+        .unwrap();
         assert!(list_sources(p.to_str().unwrap(), &d.id).unwrap().is_empty());
         fs::remove_dir_all(p).unwrap();
     }
@@ -739,7 +752,12 @@ mod tests {
     #[test]
     fn rejects_template_name_over_limit() {
         let p = project();
-        let input = DeliverableTemplateInput { id: None, name: "x".repeat(121), output_format: "markdown".into(), template_content: String::new() };
+        let input = DeliverableTemplateInput {
+            id: None,
+            name: "x".repeat(121),
+            output_format: "markdown".into(),
+            template_content: String::new(),
+        };
         assert!(save_template(p.to_str().unwrap(), &input).is_err());
         fs::remove_dir_all(p).unwrap();
     }
@@ -747,7 +765,12 @@ mod tests {
     #[test]
     fn rejects_update_for_unknown_template_id() {
         let p = project();
-        let input = DeliverableTemplateInput { id: Some("missing".into()), name: "template".into(), output_format: "markdown".into(), template_content: "x".into() };
+        let input = DeliverableTemplateInput {
+            id: Some("missing".into()),
+            name: "template".into(),
+            output_format: "markdown".into(),
+            template_content: "x".into(),
+        };
         assert!(save_template(p.to_str().unwrap(), &input).is_err());
         fs::remove_dir_all(p).unwrap();
     }
@@ -755,16 +778,36 @@ mod tests {
     #[test]
     fn accepts_docx_template_format() {
         let p = project();
-        let input = DeliverableTemplateInput { id: None, name: "DOCX".into(), output_format: "docx".into(), template_content: "body".into() };
-        assert_eq!(save_template(p.to_str().unwrap(), &input).unwrap().output_format, "docx");
+        let input = DeliverableTemplateInput {
+            id: None,
+            name: "DOCX".into(),
+            output_format: "docx".into(),
+            template_content: "body".into(),
+        };
+        assert_eq!(
+            save_template(p.to_str().unwrap(), &input)
+                .unwrap()
+                .output_format,
+            "docx"
+        );
         fs::remove_dir_all(p).unwrap();
     }
 
     #[test]
     fn accepts_xlsx_template_format() {
         let p = project();
-        let input = DeliverableTemplateInput { id: None, name: "XLSX".into(), output_format: "xlsx".into(), template_content: "sheet".into() };
-        assert_eq!(save_template(p.to_str().unwrap(), &input).unwrap().output_format, "xlsx");
+        let input = DeliverableTemplateInput {
+            id: None,
+            name: "XLSX".into(),
+            output_format: "xlsx".into(),
+            template_content: "sheet".into(),
+        };
+        assert_eq!(
+            save_template(p.to_str().unwrap(), &input)
+                .unwrap()
+                .output_format,
+            "xlsx"
+        );
         fs::remove_dir_all(p).unwrap();
     }
 
@@ -773,7 +816,16 @@ mod tests {
         let p = project();
         let t = template(&p);
         insert_asset(&p, "source-asset");
-        let input = CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![DeliverableSourceInput { source_type: "asset".into(), source_id: "source-asset".into(), field_path: " ".into() }] };
+        let input = CreateDraftInput {
+            template_id: t.id,
+            title: "报告".into(),
+            body_markdown: "正文".into(),
+            sources: vec![DeliverableSourceInput {
+                source_type: "asset".into(),
+                source_id: "source-asset".into(),
+                field_path: " ".into(),
+            }],
+        };
         assert!(create_draft(p.to_str().unwrap(), &input).is_err());
         assert!(list_drafts(p.to_str().unwrap()).unwrap().is_empty());
         fs::remove_dir_all(p).unwrap();
@@ -784,8 +836,21 @@ mod tests {
         let p = project();
         let t = template(&p);
         insert_asset(&p, "source-asset");
-        let source = DeliverableSourceInput { source_type: "asset".into(), source_id: "source-asset".into(), field_path: "asset.name".into() };
-        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![source.clone(), source] }).unwrap();
+        let source = DeliverableSourceInput {
+            source_type: "asset".into(),
+            source_id: "source-asset".into(),
+            field_path: "asset.name".into(),
+        };
+        let d = create_draft(
+            p.to_str().unwrap(),
+            &CreateDraftInput {
+                template_id: t.id,
+                title: "报告".into(),
+                body_markdown: "正文".into(),
+                sources: vec![source.clone(), source],
+            },
+        )
+        .unwrap();
         assert_eq!(list_sources(p.to_str().unwrap(), &d.id).unwrap().len(), 1);
         fs::remove_dir_all(p).unwrap();
     }
@@ -810,7 +875,11 @@ mod tests {
         let d = draft_with_asset(&p, t.id);
         let before = list_sources(p.to_str().unwrap(), &d.id).unwrap().remove(0);
         let db = Connection::open(p.join(".audit/project.db")).unwrap();
-        db.execute("UPDATE assets SET original_name='更新后的资料.xlsx' WHERE id='source-asset'", []).unwrap();
+        db.execute(
+            "UPDATE assets SET original_name='更新后的资料.xlsx' WHERE id='source-asset'",
+            [],
+        )
+        .unwrap();
         drop(db);
         let after = list_sources(p.to_str().unwrap(), &d.id).unwrap().remove(0);
         assert_eq!(before.source_sha256, after.source_sha256);
@@ -822,9 +891,20 @@ mod tests {
     fn confirmed_status_requires_at_least_one_source() {
         let p = project();
         let t = template(&p);
-        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![] }).unwrap();
+        let d = create_draft(
+            p.to_str().unwrap(),
+            &CreateDraftInput {
+                template_id: t.id,
+                title: "报告".into(),
+                body_markdown: "正文".into(),
+                sources: vec![],
+            },
+        )
+        .unwrap();
         transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "reviewer", "已检查").unwrap();
-        assert!(transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "确认").is_err());
+        assert!(
+            transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "确认").is_err()
+        );
         fs::remove_dir_all(p).unwrap();
     }
 
@@ -833,8 +913,16 @@ mod tests {
         let p = project();
         let t = template(&p);
         let d = draft_with_asset(&p, t.id);
-        transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "reviewer", "复核通过").unwrap();
-        let confirmed = transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "owner", "确认").unwrap();
+        transition_draft(
+            p.to_str().unwrap(),
+            &d.id,
+            "reviewed",
+            "reviewer",
+            "复核通过",
+        )
+        .unwrap();
+        let confirmed =
+            transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "owner", "确认").unwrap();
         assert_eq!(confirmed.status, "confirmed");
         assert!(confirmed.confirmed_at.is_some());
         fs::remove_dir_all(p).unwrap();
@@ -845,7 +933,9 @@ mod tests {
         let p = project();
         let t = template(&p);
         let d = draft_with_asset(&p, t.id);
-        assert!(transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "跳过").is_err());
+        assert!(
+            transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "跳过").is_err()
+        );
         fs::remove_dir_all(p).unwrap();
     }
 
@@ -853,8 +943,19 @@ mod tests {
     fn rejects_unknown_deliverable_status() {
         let p = project();
         let t = template(&p);
-        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![] }).unwrap();
-        assert!(transition_draft(p.to_str().unwrap(), &d.id, "exported", "reviewer", "无效").is_err());
+        let d = create_draft(
+            p.to_str().unwrap(),
+            &CreateDraftInput {
+                template_id: t.id,
+                title: "报告".into(),
+                body_markdown: "正文".into(),
+                sources: vec![],
+            },
+        )
+        .unwrap();
+        assert!(
+            transition_draft(p.to_str().unwrap(), &d.id, "exported", "reviewer", "无效").is_err()
+        );
         fs::remove_dir_all(p).unwrap();
     }
 
@@ -862,7 +963,16 @@ mod tests {
     fn requires_actor_for_review_transition() {
         let p = project();
         let t = template(&p);
-        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![] }).unwrap();
+        let d = create_draft(
+            p.to_str().unwrap(),
+            &CreateDraftInput {
+                template_id: t.id,
+                title: "报告".into(),
+                body_markdown: "正文".into(),
+                sources: vec![],
+            },
+        )
+        .unwrap();
         assert!(transition_draft(p.to_str().unwrap(), &d.id, "reviewed", " ", "复核").is_err());
         fs::remove_dir_all(p).unwrap();
     }
@@ -872,8 +982,16 @@ mod tests {
         let p = project();
         let t = template(&p);
         let d = draft_with_asset(&p, t.id);
-        let payload: serde_json::Value = serde_json::from_str(&export_draft_manifest(p.to_str().unwrap(), &d.id).unwrap()).unwrap();
-        assert_eq!(payload["payload"]["sources"][0]["sourceSha256"].as_str().unwrap().len(), 64);
+        let payload: serde_json::Value =
+            serde_json::from_str(&export_draft_manifest(p.to_str().unwrap(), &d.id).unwrap())
+                .unwrap();
+        assert_eq!(
+            payload["payload"]["sources"][0]["sourceSha256"]
+                .as_str()
+                .unwrap()
+                .len(),
+            64
+        );
         fs::remove_dir_all(p).unwrap();
     }
 
@@ -894,8 +1012,19 @@ mod tests {
     fn enforces_source_count_limit() {
         let p = project();
         let t = template(&p);
-        let sources = (0..501).map(|i| DeliverableSourceInput { source_type: "asset".into(), source_id: format!("source-{i}"), field_path: "record".into() }).collect();
-        let input = CreateDraftInput { template_id: t.id, title: "过量来源".into(), body_markdown: String::new(), sources };
+        let sources = (0..501)
+            .map(|i| DeliverableSourceInput {
+                source_type: "asset".into(),
+                source_id: format!("source-{i}"),
+                field_path: "record".into(),
+            })
+            .collect();
+        let input = CreateDraftInput {
+            template_id: t.id,
+            title: "过量来源".into(),
+            body_markdown: String::new(),
+            sources,
+        };
         assert!(create_draft(p.to_str().unwrap(), &input).is_err());
         fs::remove_dir_all(p).unwrap();
     }
@@ -905,12 +1034,24 @@ mod tests {
         let p = project();
         let t = template(&p);
         let d = draft_with_asset(&p, t.id);
-        transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "auditor", "复核记录").unwrap();
+        transition_draft(
+            p.to_str().unwrap(),
+            &d.id,
+            "reviewed",
+            "auditor",
+            "复核记录",
+        )
+        .unwrap();
         let db = Connection::open(p.join(".audit/project.db")).unwrap();
-        let (actor, note): (String, String) = db.query_row("SELECT actor,note FROM deliverable_status_history WHERE draft_id=?1", [&d.id], |r| Ok((r.get(0)?,r.get(1)?))).unwrap();
+        let (actor, note): (String, String) = db
+            .query_row(
+                "SELECT actor,note FROM deliverable_status_history WHERE draft_id=?1",
+                [&d.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
         assert_eq!(actor, "auditor");
         assert_eq!(note, "复核记录");
         fs::remove_dir_all(p).unwrap();
     }
-
 }
