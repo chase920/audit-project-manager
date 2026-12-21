@@ -30,6 +30,7 @@ type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string;
 type AnomalyRecord = { id: string; issueNumber: string; title: string; category: string; status: string; description: string; occurrenceDate: string; assignedTo: string; resolution: string; reviewNote: string; createdAt: string; updatedAt: string; closedAt: string | null };
 type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string; toStatus: string; actor: string; note: string; changedAt: string };
 type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
+type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string; updatedAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -116,6 +117,9 @@ export default function App() {
   const [logBusy, setLogBusy] = useState(false);
   const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
+  const [fullTextQuery, setFullTextQuery] = useState("");
+  const [fullTextResults, setFullTextResults] = useState<SearchHit[]>([]);
+  const [fullTextBusy, setFullTextBusy] = useState(false);
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
   const [showProfile, setShowProfile] = useState(false);
@@ -619,6 +623,18 @@ export default function App() {
     finally { setAnomalyBusy(false); }
   }
 
+  async function runFullTextSearch() {
+    if (!active?.folderPath || !fullTextQuery.trim() || fullTextBusy) return;
+    setFullTextBusy(true);
+    try {
+      await invoke<number>("rebuild_search_index", { projectPath: active.folderPath });
+      const results = await invoke<SearchHit[]>("search_project", { projectPath: active.folderPath, query: fullTextQuery.trim(), limit: 50 });
+      setFullTextResults(results);
+      setNotice("本项目全文检索完成，共找到 " + results.length + " 条结果。");
+    } catch (error) { setNotice("全文检索失败：" + String(error)); }
+    finally { setFullTextBusy(false); }
+  }
+
   async function createSqlScript() {
     if (!active?.folderPath || sqlBusy) return;
     setSqlBusy(true);
@@ -893,6 +909,15 @@ export default function App() {
               <button type="button" className="outline-button" onClick={() => void importAssetDirectory()} disabled={importingAssets || !active.folderPath}>{importingAssets ? "正在导入…" : "批量导入目录"}</button>
             </div>
             {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
+          </section>
+          <section className="workspace-settings fulltext-search">
+            <div className="section-heading"><h3>项目全文检索</h3><span>仅搜索当前项目 · 本地索引</span></div>
+            <div className="fulltext-search-controls">
+              <input value={fullTextQuery} onChange={event => setFullTextQuery(event.target.value)} maxLength={256} placeholder="搜索资料、SQL、检查日志、异常事项或模板" onKeyDown={event => { if (event.key === "Enter") void runFullTextSearch(); }} />
+              <button type="button" className="outline-button" onClick={() => void runFullTextSearch()} disabled={fullTextBusy || !fullTextQuery.trim()}>{fullTextBusy ? "正在建立索引并搜索…" : "建立索引并搜索"}</button>
+            </div>
+            {fullTextResults.map(hit => <article className="fulltext-hit" key={hit.entityType + ":" + hit.id}><div><b>{hit.title}</b><small>{hit.entityType} · {hit.relativePath || "项目记录"} · {hit.updatedAt}</small></div><p>{hit.snippet}</p></article>)}
+            {fullTextResults.length === 0 && fullTextQuery.trim() && !fullTextBusy && <small className="asset-empty">暂无结果。点击搜索会先重建当前项目索引。</small>}
           </section>
           <section className="workspace-settings asset-catalog">
             <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
