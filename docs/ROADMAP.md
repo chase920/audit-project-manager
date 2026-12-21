@@ -194,3 +194,22 @@
 - [x] Round 7 成果模板/来源追溯/复核测试扩展至 34 个场景。
 - [x] Round 8 备份恢复安全测试 32 个场景。
 - [x] Round 7 增加不可变模板版本快照，草稿导出按创建时模板版本读取内容。
+
+
+## 2026-12-21：第九、十轮准备工作启动
+
+### 第九轮：全模块集成、端到端回归与质量加固
+- GitHub issue [#103](https://github.com/chase920/audit-project-manager/issues/103)。
+- 范围：资料→SQL人工运行记录→日志双向链接→异常证据→全文检索→成果草稿/复核→备份恢复的端到端业务链；schema 迁移/旧项目兼容；安全、性能、UI/IPC、错误恢复和发布文档。
+- 验收：前端 TypeScript/Vite/回归、Rust fmt/Clippy/check/test 全通过；关键跨模块链路可重复测试；新增至少30个有实际断言的测试；A-I需求追踪矩阵有证据；无未解释失败。
+
+### 第十轮：Windows 10/11 稳定版构建与正式验收
+- GitHub issue [#104](https://github.com/chase920/audit-project-manager/issues/104)。
+- 范围：版本冻结、NSIS/MSI构建、安装包哈希、Windows 10/11干净安装/启动/升级/核心流程/卸载、项目数据保留、发布说明和GitHub Release。
+- 验收：第九轮阻断项清零；Windows 10和11分别有真实设备记录；升级不损坏项目；产物与SHA-256可复核。只有CI构建而无实机记录不得标记正式版通过。
+
+### 当前验证基线更新
+- 集成主线 PR #88 当前 head 已修复最新 Windows Actions 暴露的 backup_store.rs rustfmt 格式差异（commit 049013d）；需等待该新 head 重新触发 Actions，再执行 Clippy/check/test 和 Windows 安装包构建。
+- 上一验证 run 50718403657：TypeScript/Vite、前端回归通过；Rust fmt 失败，后续 Clippy/check/test 与安装包步骤跳过。该 run 不计为通过。
+- 源码测试函数计数：Round 2 asset_store 34；Round 3 sql_store 43；Round 5 anomaly_store 34；Round 6 search_store 30；Round 7 deliverable_store 36；Round 8 backup_store 32。数量为测试函数计数，实际通过情况以最新 Actions 为准。
+- PR #88 仍为集成候选，尚未合并；PR #99 是验证镜像，不作为第二条合并主线。
