@@ -11,38 +11,76 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 const MAX_DESCRIPTION_BYTES: usize = 32 * 1024;
 
 fn now() -> String {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs().to_string()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .to_string()
 }
 
 fn id(prefix: &str) -> String {
-    format!("{prefix}-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed))
+    format!(
+        "{prefix}-{}-{}",
+        std::process::id(),
+        NEXT_ID.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 fn project_db(project_path: &str) -> Result<Connection, String> {
     crate::project_store::open_project(project_path)?;
     let root = Path::new(project_path);
-    let metadata = std::fs::symlink_metadata(root).map_err(|error| format!("无法读取项目目录：{error}"))?;
+    let metadata =
+        std::fs::symlink_metadata(root).map_err(|error| format!("无法读取项目目录：{error}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("项目目录必须是普通目录，不能是符号链接。".into());
     }
-    let database = root.canonicalize().map_err(|error| error.to_string())?.join(".audit").join("project.db");
-    let metadata = std::fs::symlink_metadata(&database).map_err(|error| format!("无法读取项目数据库：{error}"))?;
+    let database = root
+        .canonicalize()
+        .map_err(|error| error.to_string())?
+        .join(".audit")
+        .join("project.db");
+    let metadata = std::fs::symlink_metadata(&database)
+        .map_err(|error| format!("无法读取项目数据库：{error}"))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err("项目数据库必须是普通文件。".into());
     }
-    let connection = Connection::open(database).map_err(|error| format!("打开项目数据库失败：{error}"))?;
-    connection.pragma_update(None, "foreign_keys", "ON").map_err(|error| error.to_string())?;
-    connection.busy_timeout(std::time::Duration::from_secs(5)).map_err(|error| error.to_string())?;
+    let connection =
+        Connection::open(database).map_err(|error| format!("打开项目数据库失败：{error}"))?;
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(|error| error.to_string())?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|error| error.to_string())?;
     Ok(connection)
 }
 
-const STATUSES: &[&str] = &["待核实", "核实中", "待整改", "整改中", "待复核", "已关闭", "暂缓"];
+const STATUSES: &[&str] = &[
+    "待核实",
+    "核实中",
+    "待整改",
+    "整改中",
+    "待复核",
+    "已关闭",
+    "暂缓",
+];
 
 fn validate_status(status: &str) -> Result<(), String> {
-    if STATUSES.contains(&status) { Ok(()) } else { Err(format!("不支持的异常事项状态：{status}")) }
+    if STATUSES.contains(&status) {
+        Ok(())
+    } else {
+        Err(format!("不支持的异常事项状态：{status}"))
+    }
 }
 
-fn validate_input(issue_number: &str, title: &str, category: &str, description: &str, occurrence_date: &str, assigned_to: &str) -> Result<(), String> {
+fn validate_input(
+    issue_number: &str,
+    title: &str,
+    category: &str,
+    description: &str,
+    occurrence_date: &str,
+    assigned_to: &str,
+) -> Result<(), String> {
     if issue_number.trim().is_empty() || issue_number.chars().count() > 40 {
         return Err("异常事项编号不能为空且不得超过 40 个字符。".into());
     }
@@ -152,9 +190,17 @@ fn read_anomaly(connection: &Connection, anomaly_id: &str) -> Result<AnomalyReco
 }
 
 pub fn create_anomaly(project_path: &str, input: &AnomalyInput) -> Result<AnomalyRecord, String> {
-    validate_input(&input.issue_number, &input.title, &input.category, &input.description, &input.occurrence_date, &input.assigned_to)?;
+    validate_input(
+        &input.issue_number,
+        &input.title,
+        &input.category,
+        &input.description,
+        &input.occurrence_date,
+        &input.assigned_to,
+    )?;
     let mut connection = project_db(project_path)?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| format!("启动异常事项事务失败：{error}"))?;
     let anomaly_id = id("anomaly");
     let timestamp = now();
@@ -170,7 +216,9 @@ pub fn create_anomaly(project_path: &str, input: &AnomalyInput) -> Result<Anomal
          VALUES (?1, ?2, '', '待核实', ?3, '事项登记', ?4)",
         params![id("anomaly-history"), anomaly_id, input.assigned_to.trim(), timestamp],
     ).map_err(|error| format!("记录异常事项初始状态失败：{error}"))?;
-    transaction.commit().map_err(|error| format!("提交异常事项失败：{error}"))?;
+    transaction
+        .commit()
+        .map_err(|error| format!("提交异常事项失败：{error}"))?;
     let connection = project_db(project_path)?;
     read_anomaly(&connection, &anomaly_id)
 }
@@ -180,7 +228,12 @@ pub fn get_anomaly(project_path: &str, anomaly_id: &str) -> Result<AnomalyRecord
     read_anomaly(&connection, anomaly_id)
 }
 
-pub fn list_anomalies(project_path: &str, query: &str, category: &str, status: &str) -> Result<Vec<AnomalyRecord>, String> {
+pub fn list_anomalies(
+    project_path: &str,
+    query: &str,
+    category: &str,
+    status: &str,
+) -> Result<Vec<AnomalyRecord>, String> {
     let connection = project_db(project_path)?;
     let mut statement = connection.prepare(
         "SELECT id FROM anomalies
@@ -188,13 +241,32 @@ pub fn list_anomalies(project_path: &str, query: &str, category: &str, status: &
            AND (?2 = '' OR category = ?2) AND (?3 = '' OR status = ?3)
          ORDER BY updated_at DESC, issue_number"
     ).map_err(|error| error.to_string())?;
-    let ids = statement.query_map(params![query.trim(), category.trim(), status.trim()], |row| row.get::<_, String>(0))
-        .map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
-    ids.iter().map(|anomaly_id| read_anomaly(&connection, anomaly_id)).collect()
+    let ids = statement
+        .query_map(
+            params![query.trim(), category.trim(), status.trim()],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    ids.iter()
+        .map(|anomaly_id| read_anomaly(&connection, anomaly_id))
+        .collect()
 }
 
-pub fn update_anomaly(project_path: &str, anomaly_id: &str, update: &AnomalyUpdate) -> Result<AnomalyRecord, String> {
-    validate_input("valid-id", &update.title, &update.category, &update.description, &update.occurrence_date, &update.assigned_to)?;
+pub fn update_anomaly(
+    project_path: &str,
+    anomaly_id: &str,
+    update: &AnomalyUpdate,
+) -> Result<AnomalyRecord, String> {
+    validate_input(
+        "valid-id",
+        &update.title,
+        &update.category,
+        &update.description,
+        &update.occurrence_date,
+        &update.assigned_to,
+    )?;
     if update.resolution.len() > 16 * 1024 || update.review_note.len() > 16 * 1024 {
         return Err("整改情况或复核意见不得超过 16 KiB。".into());
     }
@@ -206,58 +278,90 @@ pub fn update_anomaly(project_path: &str, anomaly_id: &str, update: &AnomalyUpda
             update.occurrence_date.trim(), update.assigned_to.trim(), update.resolution,
             update.review_note, now()],
     ).map_err(|error| format!("更新异常事项失败：{error}"))?;
-    if changed == 0 { return Err("待更新的异常事项不存在。".into()); }
+    if changed == 0 {
+        return Err("待更新的异常事项不存在。".into());
+    }
     read_anomaly(&connection, anomaly_id)
 }
 
 fn transition_allowed(from: &str, to: &str) -> bool {
-    matches!((from, to),
+    matches!(
+        (from, to),
         ("待核实", "核实中" | "暂缓")
-        | ("核实中", "待整改" | "待复核" | "暂缓")
-        | ("待整改", "整改中" | "暂缓")
-        | ("整改中", "待复核" | "待整改" | "暂缓")
-        | ("待复核", "已关闭" | "整改中")
-        | ("已关闭", "核实中")
-        | ("暂缓", "核实中" | "待整改")
+            | ("核实中", "待整改" | "待复核" | "暂缓")
+            | ("待整改", "整改中" | "暂缓")
+            | ("整改中", "待复核" | "待整改" | "暂缓")
+            | ("待复核", "已关闭" | "整改中")
+            | ("已关闭", "核实中")
+            | ("暂缓", "核实中" | "待整改")
     )
 }
 
-pub fn transition_anomaly_status(project_path: &str, anomaly_id: &str, input: &StatusTransitionInput) -> Result<AnomalyRecord, String> {
+pub fn transition_anomaly_status(
+    project_path: &str,
+    anomaly_id: &str,
+    input: &StatusTransitionInput,
+) -> Result<AnomalyRecord, String> {
     validate_status(&input.to_status)?;
     if input.actor.chars().count() > 120 || input.note.chars().count() > 2000 {
         return Err("状态变更责任人或说明超出长度限制。".into());
     }
     let mut connection = project_db(project_path)?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| format!("启动状态变更事务失败：{error}"))?;
-    let current: (String, String, String) = transaction.query_row(
-        "SELECT status, resolution, review_note FROM anomalies WHERE id = ?1",
-        [anomaly_id],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-    ).optional().map_err(|error| error.to_string())?
-      .ok_or_else(|| "待流转的异常事项不存在。".to_string())?;
+    let current: (String, String, String) = transaction
+        .query_row(
+            "SELECT status, resolution, review_note FROM anomalies WHERE id = ?1",
+            [anomaly_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "待流转的异常事项不存在。".to_string())?;
     if !transition_allowed(&current.0, &input.to_status) {
-        return Err(format!("不允许异常事项从“{}”流转到“{}”。", current.0, input.to_status));
+        return Err(format!(
+            "不允许异常事项从“{}”流转到“{}”。",
+            current.0, input.to_status
+        ));
     }
-    if input.to_status == "已关闭" && (current.1.trim().is_empty() || current.2.trim().is_empty()) {
+    if input.to_status == "已关闭" && (current.1.trim().is_empty() || current.2.trim().is_empty())
+    {
         return Err("关闭异常事项前必须填写整改情况和复核意见。".into());
     }
     let timestamp = now();
-    transaction.execute(
-        "UPDATE anomalies SET status = ?2, updated_at = ?3, closed_at = ?4 WHERE id = ?1",
-        params![anomaly_id, input.to_status, timestamp, if input.to_status == "已关闭" { Some(timestamp.as_str()) } else { None }],
-    ).map_err(|error| format!("更新异常事项状态失败：{error}"))?;
+    transaction
+        .execute(
+            "UPDATE anomalies SET status = ?2, updated_at = ?3, closed_at = ?4 WHERE id = ?1",
+            params![
+                anomaly_id,
+                input.to_status,
+                timestamp,
+                if input.to_status == "已关闭" {
+                    Some(timestamp.as_str())
+                } else {
+                    None
+                }
+            ],
+        )
+        .map_err(|error| format!("更新异常事项状态失败：{error}"))?;
     transaction.execute(
         "INSERT INTO anomaly_status_history (id, anomaly_id, from_status, to_status, actor, note, changed_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![id("anomaly-history"), anomaly_id, current.0, input.to_status, input.actor.trim(), input.note.trim(), timestamp],
     ).map_err(|error| format!("记录状态变更历史失败：{error}"))?;
-    transaction.commit().map_err(|error| format!("提交状态变更失败：{error}"))?;
+    transaction
+        .commit()
+        .map_err(|error| format!("提交状态变更失败：{error}"))?;
     let connection = project_db(project_path)?;
     read_anomaly(&connection, anomaly_id)
 }
 
-fn evidence_target_exists(connection: &Connection, target_type: &str, target_id: &str) -> Result<bool, String> {
+fn evidence_target_exists(
+    connection: &Connection,
+    target_type: &str,
+    target_id: &str,
+) -> Result<bool, String> {
     let table = match target_type {
         "asset" => "assets",
         "log" => "audit_logs",
@@ -265,40 +369,67 @@ fn evidence_target_exists(connection: &Connection, target_type: &str, target_id:
         "sql_run" => "sql_run_records",
         _ => return Err("证据目标类型仅支持 asset、log、sql、sql_run。".into()),
     };
-    connection.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ?1)"), [target_id], |row| row.get(0))
+    connection
+        .query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ?1)"),
+            [target_id],
+            |row| row.get(0),
+        )
         .map_err(|error| format!("校验证据目标失败：{error}"))
 }
 
-fn evidence_source_snapshot(connection: &Connection, target_type: &str, target_id: &str) -> Result<(String, String, String), String> {
+fn evidence_source_snapshot(
+    connection: &Connection,
+    target_type: &str,
+    target_id: &str,
+) -> Result<(String, String, String), String> {
     let (snapshot, version) = match target_type {
         "asset" => {
             let data: (String, String, String, i64, String) = connection.query_row(
                 "SELECT original_name, relative_path, sha256, size_bytes, metadata_json FROM assets WHERE id = ?1 AND deleted_at IS NULL",
                 [target_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
             ).map_err(|error| format!("读取资料证据快照失败：{error}"))?;
-            let version: i64 = connection.query_row("SELECT COALESCE(MAX(version_no), 0) FROM asset_versions WHERE asset_id = ?1", [target_id], |row| row.get(0)).map_err(|error| error.to_string())?;
-            (serde_json::json!({"originalName":data.0,"relativePath":data.1,"sha256":data.2,"sizeBytes":data.3,"metadata":data.4}), format!("v{version}"))
+            let version: i64 = connection
+                .query_row(
+                    "SELECT COALESCE(MAX(version_no), 0) FROM asset_versions WHERE asset_id = ?1",
+                    [target_id],
+                    |row| row.get(0),
+                )
+                .map_err(|error| error.to_string())?;
+            (
+                serde_json::json!({"originalName":data.0,"relativePath":data.1,"sha256":data.2,"sizeBytes":data.3,"metadata":data.4}),
+                format!("v{version}"),
+            )
         }
         "log" => {
             let data: (String, String, String, String) = connection.query_row(
                 "SELECT title, category, body_markdown, updated_at FROM audit_logs WHERE id = ?1",
                 [target_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
             ).map_err(|error| format!("读取日志证据快照失败：{error}"))?;
-            (serde_json::json!({"title":data.0,"category":data.1,"bodyMarkdown":data.2,"updatedAt":data.3}), data.3)
+            (
+                serde_json::json!({"title":data.0,"category":data.1,"bodyMarkdown":data.2,"updatedAt":data.3}),
+                data.3,
+            )
         }
         "sql" => {
             let data: (String, String, String, String) = connection.query_row(
                 "SELECT s.title, COALESCE(s.current_version_id, ''), s.updated_at, COALESCE(v.content_sha256, '') FROM sql_scripts s LEFT JOIN sql_script_versions v ON v.id = s.current_version_id WHERE s.id = ?1",
                 [target_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
             ).map_err(|error| format!("读取 SQL 证据快照失败：{error}"))?;
-            (serde_json::json!({"title":data.0,"currentVersionId":data.1,"updatedAt":data.2,"contentSha256":data.3}), data.1)
+            (
+                serde_json::json!({"title":data.0,"currentVersionId":data.1,"updatedAt":data.2,"contentSha256":data.3}),
+                data.1,
+            )
         }
         "sql_run" => {
             let data: (String, String, String, String, String) = connection.query_row(
                 "SELECT r.script_version_id, r.run_at, r.outcome, r.summary, v.content_sha256 FROM sql_run_records r JOIN sql_script_versions v ON v.id = r.script_version_id WHERE r.id = ?1",
                 [target_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
             ).map_err(|error| format!("读取 SQL 运行证据快照失败：{error}"))?;
-            (serde_json::json!({"scriptVersionId":data.0,"runAt":data.1,"outcome":data.2,"summary":data.3,"contentSha256":data.4}), data.0)
+            (
+                serde_json::json!({"scriptVersionId":data.0,"runAt":data.1,"outcome":data.2,"summary":data.3,"contentSha256":data.4}),
+                data.0,
+            )
         }
         _ => return Err("不支持的证据目标类型。".into()),
     };
@@ -307,20 +438,38 @@ fn evidence_source_snapshot(connection: &Connection, target_type: &str, target_i
     Ok((serialized, digest, version))
 }
 
-pub fn link_anomaly_evidence(project_path: &str, anomaly_id: &str, target_type: &str, target_id: &str, relation_type: &str) -> Result<AnomalyEvidenceRecord, String> {
-    if !matches!(relation_type, "supports" | "contradicts" | "context" | "remediation") {
+pub fn link_anomaly_evidence(
+    project_path: &str,
+    anomaly_id: &str,
+    target_type: &str,
+    target_id: &str,
+    relation_type: &str,
+) -> Result<AnomalyEvidenceRecord, String> {
+    if !matches!(
+        relation_type,
+        "supports" | "contradicts" | "context" | "remediation"
+    ) {
         return Err("证据关系类型无效。".into());
     }
     let mut connection = project_db(project_path)?;
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
-    let exists: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM anomalies WHERE id = ?1)", [anomaly_id], |row| row.get(0))
+    let exists: bool = transaction
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM anomalies WHERE id = ?1)",
+            [anomaly_id],
+            |row| row.get(0),
+        )
         .map_err(|error| error.to_string())?;
-    if !exists { return Err("异常事项不存在。".into()); }
+    if !exists {
+        return Err("异常事项不存在。".into());
+    }
     if !evidence_target_exists(&transaction, target_type, target_id)? {
         return Err(format!("证据目标不存在：{target_type}:{target_id}"));
     }
-    let (source_snapshot_json, source_sha256, source_version) = evidence_source_snapshot(&transaction, target_type, target_id)?;
+    let (source_snapshot_json, source_sha256, source_version) =
+        evidence_source_snapshot(&transaction, target_type, target_id)?;
     let link_id = id("evidence");
     let timestamp = now();
     transaction.execute(
@@ -329,31 +478,73 @@ pub fn link_anomaly_evidence(project_path: &str, anomaly_id: &str, target_type: 
         params![link_id, anomaly_id, target_type, target_id, relation_type, timestamp, source_snapshot_json, source_sha256, source_version],
     ).map_err(|error| format!("建立证据关联失败（可能已存在相同关系）：{error}"))?;
     transaction.commit().map_err(|error| error.to_string())?;
-    Ok(AnomalyEvidenceRecord { id: link_id, anomaly_id: anomaly_id.to_string(), target_type: target_type.to_string(), target_id: target_id.to_string(), relation_type: relation_type.to_string(), created_at: timestamp, source_version, source_sha256, source_snapshot_json })
+    Ok(AnomalyEvidenceRecord {
+        id: link_id,
+        anomaly_id: anomaly_id.to_string(),
+        target_type: target_type.to_string(),
+        target_id: target_id.to_string(),
+        relation_type: relation_type.to_string(),
+        created_at: timestamp,
+        source_version,
+        source_sha256,
+        source_snapshot_json,
+    })
 }
 
-pub fn list_anomaly_evidence(project_path: &str, anomaly_id: &str) -> Result<Vec<AnomalyEvidenceRecord>, String> {
+pub fn list_anomaly_evidence(
+    project_path: &str,
+    anomaly_id: &str,
+) -> Result<Vec<AnomalyEvidenceRecord>, String> {
     let connection = project_db(project_path)?;
     let mut statement = connection.prepare(
         "SELECT id, source_id, target_type, target_id, relation_type, created_at, source_version, source_sha256, source_snapshot_json
          FROM evidence_links WHERE source_type = 'anomaly' AND source_id = ?1 ORDER BY created_at, target_type, target_id"
     ).map_err(|error| error.to_string())?;
-    statement.query_map([anomaly_id], |row| Ok(AnomalyEvidenceRecord {
-        id: row.get(0)?, anomaly_id: row.get(1)?, target_type: row.get(2)?,
-        target_id: row.get(3)?, relation_type: row.get(4)?, created_at: row.get(5)?, source_version: row.get(6)?, source_sha256: row.get(7)?, source_snapshot_json: row.get(8)?,
-    })).map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    statement
+        .query_map([anomaly_id], |row| {
+            Ok(AnomalyEvidenceRecord {
+                id: row.get(0)?,
+                anomaly_id: row.get(1)?,
+                target_type: row.get(2)?,
+                target_id: row.get(3)?,
+                relation_type: row.get(4)?,
+                created_at: row.get(5)?,
+                source_version: row.get(6)?,
+                source_sha256: row.get(7)?,
+                source_snapshot_json: row.get(8)?,
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
 }
 
-pub fn list_anomaly_history(project_path: &str, anomaly_id: &str) -> Result<Vec<AnomalyHistoryRecord>, String> {
+pub fn list_anomaly_history(
+    project_path: &str,
+    anomaly_id: &str,
+) -> Result<Vec<AnomalyHistoryRecord>, String> {
     let connection = project_db(project_path)?;
-    let mut statement = connection.prepare(
-        "SELECT id, anomaly_id, from_status, to_status, actor, note, changed_at
-         FROM anomaly_status_history WHERE anomaly_id = ?1 ORDER BY changed_at, id"
-    ).map_err(|error| error.to_string())?;
-    statement.query_map([anomaly_id], |row| Ok(AnomalyHistoryRecord {
-        id: row.get(0)?, anomaly_id: row.get(1)?, from_status: row.get(2)?,
-        to_status: row.get(3)?, actor: row.get(4)?, note: row.get(5)?, changed_at: row.get(6)?,
-    })).map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+    let mut statement = connection
+        .prepare(
+            "SELECT id, anomaly_id, from_status, to_status, actor, note, changed_at
+         FROM anomaly_status_history WHERE anomaly_id = ?1 ORDER BY changed_at, id",
+        )
+        .map_err(|error| error.to_string())?;
+    statement
+        .query_map([anomaly_id], |row| {
+            Ok(AnomalyHistoryRecord {
+                id: row.get(0)?,
+                anomaly_id: row.get(1)?,
+                from_status: row.get(2)?,
+                to_status: row.get(3)?,
+                actor: row.get(4)?,
+                note: row.get(5)?,
+                changed_at: row.get(6)?,
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -373,12 +564,34 @@ pub struct AnomalyDashboard {
 
 pub fn get_anomaly_dashboard(project_path: &str) -> Result<AnomalyDashboard, String> {
     let connection = project_db(project_path)?;
-    let total: u64 = connection.query_row("SELECT COUNT(*) FROM anomalies", [], |row| row.get(0)).map_err(|error| error.to_string())?;
-    let evidence_count: u64 = connection.query_row("SELECT COUNT(*) FROM evidence_links WHERE source_type = 'anomaly'", [], |row| row.get(0)).map_err(|error| error.to_string())?;
-    let mut statement = connection.prepare("SELECT status, COUNT(*) FROM anomalies GROUP BY status ORDER BY status").map_err(|error| error.to_string())?;
-    let status_counts = statement.query_map([], |row| Ok(AnomalyStatusCount { status: row.get(0)?, count: row.get(1)? }))
-        .map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
-    Ok(AnomalyDashboard { total, evidence_count, status_counts })
+    let total: u64 = connection
+        .query_row("SELECT COUNT(*) FROM anomalies", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    let evidence_count: u64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM evidence_links WHERE source_type = 'anomaly'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+    let mut statement = connection
+        .prepare("SELECT status, COUNT(*) FROM anomalies GROUP BY status ORDER BY status")
+        .map_err(|error| error.to_string())?;
+    let status_counts = statement
+        .query_map([], |row| {
+            Ok(AnomalyStatusCount {
+                status: row.get(0)?,
+                count: row.get(1)?,
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(AnomalyDashboard {
+        total,
+        evidence_count,
+        status_counts,
+    })
 }
 
 #[cfg(test)]
@@ -389,22 +602,53 @@ mod tests {
     static NEXT_TEST: AtomicU64 = AtomicU64::new(1);
 
     fn project() -> PathBuf {
-        let path = std::env::temp_dir().join(format!("apm-anomaly-test-{}-{}", std::process::id(), NEXT_TEST.fetch_add(1, Ordering::Relaxed)));
+        let path = std::env::temp_dir().join(format!(
+            "apm-anomaly-test-{}-{}",
+            std::process::id(),
+            NEXT_TEST.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir_all(&path).unwrap();
-        crate::project_store::initialize_project(path.to_str().unwrap(), "anomaly-test", "异常测试项目", None, "标准 SQL", &[]).unwrap();
+        crate::project_store::initialize_project(
+            path.to_str().unwrap(),
+            "anomaly-test",
+            "异常测试项目",
+            None,
+            "标准 SQL",
+            &[],
+        )
+        .unwrap();
         path
     }
 
     fn input(number: &str) -> AnomalyInput {
-        AnomalyInput { issue_number: number.into(), title: "银行余额差异".into(), category: "资金".into(), description: "账面余额与对账单不一致".into(), occurrence_date: "2026-12-20".into(), assigned_to: "审计员".into() }
+        AnomalyInput {
+            issue_number: number.into(),
+            title: "银行余额差异".into(),
+            category: "资金".into(),
+            description: "账面余额与对账单不一致".into(),
+            occurrence_date: "2026-12-20".into(),
+            assigned_to: "审计员".into(),
+        }
     }
 
     fn update() -> AnomalyUpdate {
-        AnomalyUpdate { title: "银行余额差异".into(), category: "资金".into(), description: "已核对差异".into(), occurrence_date: "2026-12-20".into(), assigned_to: "审计员".into(), resolution: "已取得补充凭证并完成调整".into(), review_note: "复核通过".into() }
+        AnomalyUpdate {
+            title: "银行余额差异".into(),
+            category: "资金".into(),
+            description: "已核对差异".into(),
+            occurrence_date: "2026-12-20".into(),
+            assigned_to: "审计员".into(),
+            resolution: "已取得补充凭证并完成调整".into(),
+            review_note: "复核通过".into(),
+        }
     }
 
     fn transition(status: &str) -> StatusTransitionInput {
-        StatusTransitionInput { to_status: status.into(), actor: "复核人".into(), note: "状态流转".into() }
+        StatusTransitionInput {
+            to_status: status.into(),
+            actor: "复核人".into(),
+            note: "状态流转".into(),
+        }
     }
 
     #[test]
@@ -412,7 +656,12 @@ mod tests {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-001")).unwrap();
         assert_eq!(item.status, "待核实");
-        assert_eq!(list_anomaly_history(path.to_str().unwrap(), &item.id).unwrap().len(), 1);
+        assert_eq!(
+            list_anomaly_history(path.to_str().unwrap(), &item.id)
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -454,9 +703,24 @@ mod tests {
         let a = create_anomaly(path.to_str().unwrap(), &input("YC-005")).unwrap();
         create_anomaly(path.to_str().unwrap(), &input("YC-006")).unwrap();
         transition_anomaly_status(path.to_str().unwrap(), &a.id, &transition("核实中")).unwrap();
-        assert_eq!(list_anomalies(path.to_str().unwrap(), "", "", "核实中").unwrap().len(), 1);
-        assert_eq!(list_anomalies(path.to_str().unwrap(), "", "资金", "").unwrap().len(), 2);
-        assert_eq!(list_anomalies(path.to_str().unwrap(), "YC-006", "", "").unwrap().len(), 1);
+        assert_eq!(
+            list_anomalies(path.to_str().unwrap(), "", "", "核实中")
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            list_anomalies(path.to_str().unwrap(), "", "资金", "")
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            list_anomalies(path.to_str().unwrap(), "YC-006", "", "")
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -468,10 +732,19 @@ mod tests {
         transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("待整改")).unwrap();
         transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("整改中")).unwrap();
         transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("待复核")).unwrap();
-        let closed = transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"));
-        assert!(closed.is_err(), "closing requires resolution and review note");
+        let closed =
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"));
+        assert!(
+            closed.is_err(),
+            "closing requires resolution and review note"
+        );
         update_anomaly(path.to_str().unwrap(), &item.id, &update()).unwrap();
-        assert_eq!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭")).unwrap().status, "已关闭");
+        assert_eq!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
+                .unwrap()
+                .status,
+            "已关闭"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -479,7 +752,10 @@ mod tests {
     fn rejects_invalid_status_transition() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-008")).unwrap();
-        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭")).is_err());
+        assert!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
+                .is_err()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -505,7 +781,12 @@ mod tests {
         transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("待复核")).unwrap();
         update_anomaly(path.to_str().unwrap(), &item.id, &update()).unwrap();
         transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭")).unwrap();
-        assert_eq!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中")).unwrap().status, "核实中");
+        assert_eq!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中"))
+                .unwrap()
+                .status,
+            "核实中"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -514,7 +795,12 @@ mod tests {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-011")).unwrap();
         transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("暂缓")).unwrap();
-        assert_eq!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中")).unwrap().status, "核实中");
+        assert_eq!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中"))
+                .unwrap()
+                .status,
+            "核实中"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -571,9 +857,13 @@ mod tests {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-017")).unwrap();
         for status in ["核实中", "待整改", "整改中", "待复核"] {
-            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status)).unwrap();
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status))
+                .unwrap();
         }
-        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭")).is_err());
+        assert!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
+                .is_err()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -588,9 +878,21 @@ mod tests {
             ["d".repeat(64)],
         ).unwrap();
         drop(connection);
-        let evidence = link_anomaly_evidence(path.to_str().unwrap(), &item.id, "asset", "asset-evidence", "supports").unwrap();
+        let evidence = link_anomaly_evidence(
+            path.to_str().unwrap(),
+            &item.id,
+            "asset",
+            "asset-evidence",
+            "supports",
+        )
+        .unwrap();
         assert_eq!(evidence.target_id, "asset-evidence");
-        assert_eq!(list_anomaly_evidence(path.to_str().unwrap(), &item.id).unwrap().len(), 1);
+        assert_eq!(
+            list_anomaly_evidence(path.to_str().unwrap(), &item.id)
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -598,7 +900,14 @@ mod tests {
     fn rejects_evidence_link_to_missing_target() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-019")).unwrap();
-        assert!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "asset", "missing", "supports").is_err());
+        assert!(link_anomaly_evidence(
+            path.to_str().unwrap(),
+            &item.id,
+            "asset",
+            "missing",
+            "supports"
+        )
+        .is_err());
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -606,7 +915,10 @@ mod tests {
     fn rejects_unsupported_evidence_target_type() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-020")).unwrap();
-        assert!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "file", "id", "supports").is_err());
+        assert!(
+            link_anomaly_evidence(path.to_str().unwrap(), &item.id, "file", "id", "supports")
+                .is_err()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -614,14 +926,28 @@ mod tests {
     fn rejects_unsupported_evidence_relation() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-021")).unwrap();
-        assert!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "asset", "asset", "unknown").is_err());
+        assert!(link_anomaly_evidence(
+            path.to_str().unwrap(),
+            &item.id,
+            "asset",
+            "asset",
+            "unknown"
+        )
+        .is_err());
         fs::remove_dir_all(path).unwrap();
     }
 
     #[test]
     fn rejects_evidence_for_missing_anomaly() {
         let path = project();
-        assert!(link_anomaly_evidence(path.to_str().unwrap(), "missing", "asset", "asset", "supports").is_err());
+        assert!(link_anomaly_evidence(
+            path.to_str().unwrap(),
+            "missing",
+            "asset",
+            "asset",
+            "supports"
+        )
+        .is_err());
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -636,8 +962,22 @@ mod tests {
             ["e".repeat(64)],
         ).unwrap();
         drop(connection);
-        link_anomaly_evidence(path.to_str().unwrap(), &item.id, "asset", "asset-dup", "supports").unwrap();
-        assert!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "asset", "asset-dup", "supports").is_err());
+        link_anomaly_evidence(
+            path.to_str().unwrap(),
+            &item.id,
+            "asset",
+            "asset-dup",
+            "supports",
+        )
+        .unwrap();
+        assert!(link_anomaly_evidence(
+            path.to_str().unwrap(),
+            &item.id,
+            "asset",
+            "asset-dup",
+            "supports"
+        )
+        .is_err());
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -658,7 +998,9 @@ mod tests {
     fn lists_anomaly_evidence_empty_for_new_item() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-024")).unwrap();
-        assert!(list_anomaly_evidence(path.to_str().unwrap(), &item.id).unwrap().is_empty());
+        assert!(list_anomaly_evidence(path.to_str().unwrap(), &item.id)
+            .unwrap()
+            .is_empty());
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -667,12 +1009,17 @@ mod tests {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-025")).unwrap();
         for status in ["核实中", "待整改", "整改中", "待复核"] {
-            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status)).unwrap();
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status))
+                .unwrap();
         }
         update_anomaly(path.to_str().unwrap(), &item.id, &update()).unwrap();
-        let closed = transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭")).unwrap();
+        let closed =
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
+                .unwrap();
         assert!(closed.closed_at.is_some());
-        let reopened = transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中")).unwrap();
+        let reopened =
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中"))
+                .unwrap();
         assert!(reopened.closed_at.is_none());
         fs::remove_dir_all(path).unwrap();
     }
@@ -680,7 +1027,10 @@ mod tests {
     fn rejects_transition_skipping_required_verification_stage() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-026")).unwrap();
-        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("待整改")).is_err());
+        assert!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("待整改"))
+                .is_err()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -689,9 +1039,13 @@ mod tests {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-027")).unwrap();
         for status in ["核实中", "待整改", "整改中", "待复核"] {
-            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status)).unwrap();
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status))
+                .unwrap();
         }
-        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中")).is_err());
+        assert!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中"))
+                .is_err()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -702,11 +1056,20 @@ mod tests {
         let log = crate::audit_log_store::create_audit_log(
             path.to_str().unwrap(),
             &crate::audit_log_store::AuditLogInput {
-                log_date: "2026-12-20".into(), title: "现场核查".into(), category: "日常检查".into(),
-                tags: vec![], body_markdown: "核查记录".into(),
+                log_date: "2026-12-20".into(),
+                title: "现场核查".into(),
+                category: "日常检查".into(),
+                tags: vec![],
+                body_markdown: "核查记录".into(),
             },
-        ).unwrap();
-        assert_eq!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "log", &log.id, "context").unwrap().target_type, "log");
+        )
+        .unwrap();
+        assert_eq!(
+            link_anomaly_evidence(path.to_str().unwrap(), &item.id, "log", &log.id, "context")
+                .unwrap()
+                .target_type,
+            "log"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -714,8 +1077,26 @@ mod tests {
     fn records_evidence_reference_to_existing_sql_script() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-029")).unwrap();
-        let script = crate::sql_store::create_sql_script(path.to_str().unwrap(), "核查脚本", "MySQL", "", "SELECT 1;").unwrap();
-        assert_eq!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "sql", &script.id, "supports").unwrap().target_type, "sql");
+        let script = crate::sql_store::create_sql_script(
+            path.to_str().unwrap(),
+            "核查脚本",
+            "MySQL",
+            "",
+            "SELECT 1;",
+        )
+        .unwrap();
+        assert_eq!(
+            link_anomaly_evidence(
+                path.to_str().unwrap(),
+                &item.id,
+                "sql",
+                &script.id,
+                "supports"
+            )
+            .unwrap()
+            .target_type,
+            "sql"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -723,16 +1104,44 @@ mod tests {
     fn records_evidence_reference_to_manual_sql_run() {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-030")).unwrap();
-        let script = crate::sql_store::create_sql_script(path.to_str().unwrap(), "核查脚本", "MySQL", "", "SELECT 1;").unwrap();
-        let version = crate::sql_store::list_sql_script_versions(path.to_str().unwrap(), &script.id).unwrap()[0].clone();
+        let script = crate::sql_store::create_sql_script(
+            path.to_str().unwrap(),
+            "核查脚本",
+            "MySQL",
+            "",
+            "SELECT 1;",
+        )
+        .unwrap();
+        let version =
+            crate::sql_store::list_sql_script_versions(path.to_str().unwrap(), &script.id).unwrap()
+                [0]
+            .clone();
         let run = crate::sql_store::record_manual_sql_run(
-            path.to_str().unwrap(), &script.id, &version.id,
+            path.to_str().unwrap(),
+            &script.id,
+            &version.id,
             &crate::sql_store::SqlManualRunInput {
-                run_at: "2026-12-20".into(), executor: "审计员".into(), environment: "外部环境".into(),
-                outcome: "manual-success".into(), summary: "已人工核对".into(), note: "".into(),
+                run_at: "2026-12-20".into(),
+                executor: "审计员".into(),
+                environment: "外部环境".into(),
+                outcome: "manual-success".into(),
+                summary: "已人工核对".into(),
+                note: "".into(),
             },
-        ).unwrap();
-        assert_eq!(link_anomaly_evidence(path.to_str().unwrap(), &item.id, "sql_run", &run.id, "supports").unwrap().target_type, "sql_run");
+        )
+        .unwrap();
+        assert_eq!(
+            link_anomaly_evidence(
+                path.to_str().unwrap(),
+                &item.id,
+                "sql_run",
+                &run.id,
+                "supports"
+            )
+            .unwrap()
+            .target_type,
+            "sql_run"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -741,15 +1150,18 @@ mod tests {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-031")).unwrap();
         for status in ["核实中", "待整改", "整改中", "待复核"] {
-            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status)).unwrap();
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition(status))
+                .unwrap();
         }
         let mut fields = update();
         fields.review_note.clear();
         update_anomaly(path.to_str().unwrap(), &item.id, &fields).unwrap();
-        assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭")).is_err());
+        assert!(
+            transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
+                .is_err()
+        );
         fs::remove_dir_all(path).unwrap();
     }
-
 
     #[test]
     fn evidence_link_persists_source_snapshot_version_and_sha256() {
@@ -760,14 +1172,26 @@ mod tests {
             "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
              VALUES ('asset-snapshot', 'assets/bank.xlsx', '银行流水.xlsx', 12, ?1, 'now')",
             ["a".repeat(64)],
-        ).unwrap();
+        )
+        .unwrap();
         drop(db);
-        let link = link_anomaly_evidence(path.to_str().unwrap(), &anomaly.id, "asset", "asset-snapshot", "supports").unwrap();
+        let link = link_anomaly_evidence(
+            path.to_str().unwrap(),
+            &anomaly.id,
+            "asset",
+            "asset-snapshot",
+            "supports",
+        )
+        .unwrap();
         assert_eq!(link.source_version, "v0");
         assert_eq!(link.source_sha256.len(), 64);
         assert!(link.source_snapshot_json.contains("银行流水.xlsx"));
         let db = Connection::open(path.join(".audit/project.db")).unwrap();
-        db.execute("UPDATE assets SET original_name = '已更名.xlsx' WHERE id = 'asset-snapshot'", []).unwrap();
+        db.execute(
+            "UPDATE assets SET original_name = '已更名.xlsx' WHERE id = 'asset-snapshot'",
+            [],
+        )
+        .unwrap();
         drop(db);
         let links = list_anomaly_evidence(path.to_str().unwrap(), &anomaly.id).unwrap();
         assert_eq!(links[0].source_sha256, link.source_sha256);
@@ -780,12 +1204,15 @@ mod tests {
         let path = project();
         let first = create_anomaly(path.to_str().unwrap(), &input("YC-DASH-1")).unwrap();
         create_anomaly(path.to_str().unwrap(), &input("YC-DASH-2")).unwrap();
-        transition_anomaly_status(path.to_str().unwrap(), &first.id, &transition("核实中")).unwrap();
+        transition_anomaly_status(path.to_str().unwrap(), &first.id, &transition("核实中"))
+            .unwrap();
         let dashboard = get_anomaly_dashboard(path.to_str().unwrap()).unwrap();
         assert_eq!(dashboard.total, 2);
-        assert!(dashboard.status_counts.iter().any(|item| item.status == "核实中" && item.count == 1));
+        assert!(dashboard
+            .status_counts
+            .iter()
+            .any(|item| item.status == "核实中" && item.count == 1));
         assert_eq!(dashboard.evidence_count, 0);
         fs::remove_dir_all(path).unwrap();
     }
-
 }
