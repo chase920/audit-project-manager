@@ -107,3 +107,22 @@
 7. `docs/KNOWN_ISSUES.md`：已知问题和验证状态。
 8. `docs/DEVELOPMENT_HISTORY.md`：迭代时间线。
 9. `docs/QUALITY_MANAGEMENT.md`：必须执行的质量门禁。
+
+
+## 2026-12-21：Round 3/5/6/7/8 当前实现地图
+
+| 文件 | 符号 | 职责 |
+|---|---|---|
+| src-tauri/src/sql_store.rs | compare_sql_script_versions / restore_sql_script_version / export_sql_script_bundle | SQL 版本差异、恢复为新版本、版本与人工运行记录归档。 |
+| src-tauri/src/anomaly_store.rs | transition_anomaly_status / link_anomaly_evidence / get_anomaly_dashboard | 异常状态机、来源快照/哈希、项目级统计。 |
+| src-tauri/src/search_store.rs | rebuild_search_index / search_project | schema v6 FTS5 项目全文索引。 |
+| src-tauri/src/deliverable_store.rs | save_template / create_draft / transition_draft | schema v7 成果模板、来源追溯草稿和人工复核。 |
+| src-tauri/src/backup_store.rs | backup_project / verify_backup / restore_project | SQLite 一致性快照、文件 SHA-256 manifest、预检和安全恢复。 |
+| src/App.tsx | SQL、异常、全文搜索、成果、备份工作台 | 当前 UI 入口。 |
+
+### schema 版本统一
+- v4 日志分类/标签；v5 异常事项和证据快照；v6 FTS5；v7 成果模板/草稿/来源/复核历史。
+- Round 8 复用既有 backup_records，不增加 schema 版本。
+
+### 当前未完成边界
+- Round 3 运行结果附件和高级筛选统计；Round 5 所有删除接口的统一证据保护、文件地图；Round 6 Office/PDF 正文提取、增量索引、筛选、取消和性能验收；Round 7 DOCX/XLSX 渲染；Round 8 ZIP 包、原生目录选择器、中断/磁盘不足/并发故障演练。
