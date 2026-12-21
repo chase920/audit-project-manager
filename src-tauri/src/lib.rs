@@ -1,6 +1,7 @@
 mod app_registry;
 mod asset_store;
 mod audit_log_store;
+mod anomaly_store;
 mod project_store;
 mod sql_store;
 
@@ -344,6 +345,41 @@ fn restore_sql_script_version(
     sql_store::restore_sql_script_version(&project_path, &script_id, &version_id, &change_note)
 fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<String, String> {
     sql_store::export_sql_script_bundle(&project_path, &script_id)
+fn create_anomaly(
+    input: anomaly_store::AnomalyInput,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::create_anomaly(&project_path, &input)
+fn get_anomaly(
+    anomaly_id: String,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::get_anomaly(&project_path, &anomaly_id)
+fn list_anomalies(
+    status: String,
+) -> Result<Vec<anomaly_store::AnomalyRecord>, String> {
+    anomaly_store::list_anomalies(&project_path, &query, &category, &status)
+fn update_anomaly(
+    anomaly_id: String,
+    update: anomaly_store::AnomalyUpdate,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::update_anomaly(&project_path, &anomaly_id, &update)
+fn transition_anomaly_status(
+    anomaly_id: String,
+    input: anomaly_store::StatusTransitionInput,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::transition_anomaly_status(&project_path, &anomaly_id, &input)
+fn link_anomaly_evidence(
+    anomaly_id: String,
+    relation_type: String,
+) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
+    anomaly_store::link_anomaly_evidence(&project_path, &anomaly_id, &target_type, &target_id, &relation_type)
+fn list_anomaly_evidence(
+    anomaly_id: String,
+) -> Result<Vec<anomaly_store::AnomalyEvidenceRecord>, String> {
+    anomaly_store::list_anomaly_evidence(&project_path, &anomaly_id)
+fn list_anomaly_history(
+    anomaly_id: String,
+) -> Result<Vec<anomaly_store::AnomalyHistoryRecord>, String> {
+    anomaly_store::list_anomaly_history(&project_path, &anomaly_id)
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -389,6 +425,14 @@ pub fn run() {
             compare_sql_script_versions,
             restore_sql_script_version,
             export_sql_script_bundle
+            create_anomaly,
+            get_anomaly,
+            list_anomalies,
+            update_anomaly,
+            transition_anomaly_status,
+            link_anomaly_evidence,
+            list_anomaly_evidence,
+            list_anomaly_history
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
