@@ -322,132 +322,29 @@ fn bulk_update_asset_metadata(
     asset_store::bulk_update_asset_metadata(&project_path, &asset_ids, &category, &tags)
 fn export_asset_manifest(project_path: String) -> Result<String, String> {
     asset_store::export_asset_manifest(&project_path)
+#[tauri::command]
 fn compare_sql_script_versions(
+    project_path: String,
     script_id: String,
     from_version_id: String,
     to_version_id: String,
 ) -> Result<sql_store::SqlVersionDiff, String> {
-    sql_store::compare_sql_script_versions(
-        &project_path,
-        &script_id,
-        &from_version_id,
-        &to_version_id,
-    )
+    sql_store::compare_sql_script_versions(&project_path, &script_id, &from_version_id, &to_version_id)
+}
+
+#[tauri::command]
 fn restore_sql_script_version(
+    project_path: String,
+    script_id: String,
     version_id: String,
     change_note: String,
 ) -> Result<sql_store::SqlScriptVersionRecord, String> {
     sql_store::restore_sql_script_version(&project_path, &script_id, &version_id, &change_note)
+}
+
+#[tauri::command]
 fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<String, String> {
     sql_store::export_sql_script_bundle(&project_path, &script_id)
-fn create_anomaly(
-    input: anomaly_store::AnomalyInput,
-) -> Result<anomaly_store::AnomalyRecord, String> {
-    anomaly_store::create_anomaly(&project_path, &input)
-fn get_anomaly(
-    anomaly_id: String,
-    anomaly_store::get_anomaly(&project_path, &anomaly_id)
-fn list_anomalies(
-    status: String,
-) -> Result<Vec<anomaly_store::AnomalyRecord>, String> {
-    anomaly_store::list_anomalies(&project_path, &query, &category, &status)
-fn update_anomaly(
-    update: anomaly_store::AnomalyUpdate,
-    anomaly_store::update_anomaly(&project_path, &anomaly_id, &update)
-fn transition_anomaly_status(
-    input: anomaly_store::StatusTransitionInput,
-    anomaly_store::transition_anomaly_status(&project_path, &anomaly_id, &input)
-fn link_anomaly_evidence(
-    relation_type: String,
-) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
-    anomaly_store::link_anomaly_evidence(&project_path, &anomaly_id, &target_type, &target_id, &relation_type)
-fn list_anomaly_evidence(
-) -> Result<Vec<anomaly_store::AnomalyEvidenceRecord>, String> {
-    anomaly_store::list_anomaly_evidence(&project_path, &anomaly_id)
-fn list_anomaly_history(
-) -> Result<Vec<anomaly_store::AnomalyHistoryRecord>, String> {
-    anomaly_store::list_anomaly_history(&project_path, &anomaly_id)
-fn rebuild_search_index(project_path: String) -> Result<usize, String> {
-    search_store::rebuild_search_index(&project_path)
-fn search_project(
-    query: String,
-    limit: Option<usize>,
-) -> Result<Vec<search_store::SearchHit>, String> {
-    search_store::search_project(&project_path, &query, limit.unwrap_or(50))
-#[tauri::command]
-fn create_deliverable_template(
-    project_path: String,
-    input: deliverable_store::DeliverableTemplateInput,
-) -> Result<deliverable_store::DeliverableTemplateRecord, String> {
-    deliverable_store::create_template(&project_path, &input)
-}
-
-#[tauri::command]
-fn list_deliverable_templates(
-    project_path: String,
-) -> Result<Vec<deliverable_store::DeliverableTemplateRecord>, String> {
-    deliverable_store::list_templates(&project_path)
-}
-
-#[tauri::command]
-fn create_deliverable_draft(
-    project_path: String,
-    template_id: String,
-    title: String,
-    content_markdown: String,
-    sources: Vec<deliverable_store::DeliverableSourceInput>,
-) -> Result<deliverable_store::DeliverableDraftRecord, String> {
-    deliverable_store::create_draft(&project_path, &template_id, &title, &content_markdown, &sources)
-}
-
-#[tauri::command]
-fn get_deliverable_draft(
-    project_path: String,
-    draft_id: String,
-) -> Result<deliverable_store::DeliverableDraftRecord, String> {
-    deliverable_store::get_draft(&project_path, &draft_id)
-}
-
-#[tauri::command]
-fn update_deliverable_draft(
-    project_path: String,
-    draft_id: String,
-    title: String,
-    content_markdown: String,
-) -> Result<deliverable_store::DeliverableDraftRecord, String> {
-    deliverable_store::update_draft(&project_path, &draft_id, &title, &content_markdown)
-}
-
-#[tauri::command]
-fn transition_deliverable_draft(
-    project_path: String,
-    draft_id: String,
-    to_status: String,
-) -> Result<deliverable_store::DeliverableDraftRecord, String> {
-    deliverable_store::transition_draft(&project_path, &draft_id, &to_status)
-}
-
-#[tauri::command]
-fn create_project_backup(
-    project_path: String,
-    destination_path: String,
-) -> Result<backup_store::BackupReport, String> {
-    backup_store::create_backup(&project_path, &destination_path)
-}
-
-#[tauri::command]
-fn verify_project_backup(
-    backup_path: String,
-) -> Result<backup_store::BackupReport, String> {
-    backup_store::verify_backup(&backup_path)
-}
-
-#[tauri::command]
-fn restore_project_backup(
-    backup_path: String,
-    target_path: String,
-) -> Result<backup_store::BackupReport, String> {
-    backup_store::restore_backup(&backup_path, &target_path)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
