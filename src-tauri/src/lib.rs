@@ -7,6 +7,7 @@ mod deliverable_store;
 mod project_store;
 mod search_store;
 mod sql_store;
+mod office_preview;
 
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
@@ -627,8 +628,20 @@ pub fn run() {
             list_deliverable_templates,
             rebuild_search_index,
             search_project,
-            render_audit_log_template
+            render_audit_log_template,
+            read_project_office_preview
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
+}
+
+#[tauri::command]
+fn read_project_office_preview(
+    project_path: String,
+    relative_path: String,
+) -> Result<office_preview::OfficePreview, String> {
+    office_preview::read_office_preview(
+        std::path::Path::new(&project_path),
+        &relative_path,
+    )
 }
