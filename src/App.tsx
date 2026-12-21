@@ -26,6 +26,12 @@ type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: strin
 type AuditLogRecord = { id: string; logDate: string; title: string; category: string; tags: string[]; bodyMarkdown: string; createdAt: string; updatedAt: string };
 type AuditLogTemplateRecord = { id: string; name: string; versionNo: number; templateContent: string; updatedAt: string };
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
+type ReportTemplateRecord = { id: string; name: string; category: string; description: string; bodyMarkdown: string; version: number; builtin: boolean };
+type ReportDraftRecord = { id: string; templateId: string; templateVersion: number; title: string; contentMarkdown: string; sourcesJson: string; status: string; preparedBy: string; submittedBy: string; reviewedBy: string; reviewNote: string; sha256: string; createdAt: string; updatedAt: string };
+type ReportDraftEvent = { id: string; draftId: string; eventType: string; actor: string; note: string; createdAt: string };
+type ExportReceipt = { draftId: string; docxPath: string; xlsxPath: string; markdownPath: string; packagePath: string; manifestSha256: string; fileCount: number };
+type FontResolution = { requested: string; resolved: string; available: boolean; fallbackHint: string | null };
+const DRAFT_STATUS_LABELS: Record<string, string> = { draft: "草稿", confirmed: "已确认", submitted: "待复核", approved: "复核通过", rejected: "已驳回" };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -91,6 +97,21 @@ export default function App() {
   const [logBusy, setLogBusy] = useState(false);
   const [validatingSql, setValidatingSql] = useState(false);
   const [query, setQuery] = useState("");
+  const [assetQuery, setAssetQuery] = useState("");
+  const [rebuildingIndex, setRebuildingIndex] = useState(false);
+  const [reportTemplates, setReportTemplates] = useState<ReportTemplateRecord[]>([]);
+  const [reportDrafts, setReportDrafts] = useState<ReportDraftRecord[]>([]);
+  const [selectedReportDraftId, setSelectedReportDraftId] = useState("");
+  const [reportDraftTitle, setReportDraftTitle] = useState("");
+  const [reportTemplateId, setReportTemplateId] = useState("");
+  const [reportDraftContent, setReportDraftContent] = useState("");
+  const [reportActor, setReportActor] = useState("");
+  const [reportReviewActor, setReportReviewActor] = useState("");
+  const [reportReviewNote, setReportReviewNote] = useState("");
+  const [reportEvents, setReportEvents] = useState<ReportDraftEvent[]>([]);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [fontResolutions, setFontResolutions] = useState<FontResolution[]>([]);
+  const [exportReceipt, setExportReceipt] = useState<ExportReceipt | null>(null);
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
   const [showProfile, setShowProfile] = useState(false);
@@ -246,12 +267,168 @@ export default function App() {
     if (!active?.folderPath) { setAssets([]); return; }
     let cancelled = false;
     setLoadingAssets(true);
-    invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath })
+    const keyword = assetQuery.trim();
+    const request = keyword.length >= 2
+      ? invoke<AssetRecord[]>("search_assets", { projectPath: active.folderPath, query: keyword })
+      : invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath });
+    request
       .then(items => { if (!cancelled) setAssets(items); })
       .catch(error => { if (!cancelled) setNotice("读取资料清单失败：" + String(error)); })
       .finally(() => { if (!cancelled) setLoadingAssets(false); });
     return () => { cancelled = true; };
+  }, [active?.folderPath, assetQuery]);
+
+  async function rebuildSearchIndex() {
+    if (!active?.folderPath || rebuildingIndex) return;
+    if (!window.confirm("将扫描当前项目资料并重建全文检索索引，是否继续？")) return;
+    setRebuildingIndex(true);
+    try {
+      const count = await invoke<number>("rebuild_search_index", { projectPath: active.folderPath });
+      setNotice(`检索索引已重建，共索引 ${count} 份资料。`);
+    } catch (error) {
+      setNotice("重建检索索引失败：" + String(error));
+    } finally {
+      setRebuildingIndex(false);
+    }
+  }
+
+  useEffect(() => {
+    setSelectedReportDraftId("");
+    setReportDraftContent("");
+    setReportEvents([]);
+    setExportReceipt(null);
+    if (!active?.folderPath) { setReportTemplates([]); setReportDrafts([]); return; }
+    let cancelled = false;
+    Promise.all([
+      invoke<ReportTemplateRecord[]>("list_report_templates", { projectPath: active.folderPath }),
+      invoke<ReportDraftRecord[]>("list_report_drafts", { projectPath: active.folderPath }),
+    ])
+      .then(([templates, drafts]) => {
+        if (cancelled) return;
+        setReportTemplates(templates);
+        setReportDrafts(drafts);
+        setReportTemplateId(current => current && templates.some(template => template.id === current) ? current : (templates.find(template => template.builtin)?.id || ""));
+      })
+      .catch(error => { if (!cancelled) setNotice("读取成果模板与草稿失败：" + String(error)); });
+    return () => { cancelled = true; };
   }, [active?.folderPath]);
+
+  useEffect(() => {
+    setFontResolutions([]);
+    if (!active?.folderPath) return;
+    let cancelled = false;
+    invoke<FontResolution[]>("report_font_compatibility")
+      .then(items => { if (!cancelled) setFontResolutions(items); })
+      .catch(() => { /* 字体探测失败不阻断成果编辑 */ });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
+
+  async function refreshReportDrafts(selectId?: string) {
+    if (!active?.folderPath) return;
+    const drafts = await invoke<ReportDraftRecord[]>("list_report_drafts", { projectPath: active.folderPath });
+    setReportDrafts(drafts);
+    if (selectId) {
+      setSelectedReportDraftId(selectId);
+      const selected = drafts.find(draft => draft.id === selectId);
+      setReportDraftContent(selected?.contentMarkdown || "");
+    }
+  }
+
+  async function selectReportDraft(draft: ReportDraftRecord) {
+    setSelectedReportDraftId(draft.id);
+    setReportDraftContent(draft.contentMarkdown);
+    setReportReviewNote(draft.reviewNote || "");
+    setExportReceipt(null);
+    if (!active?.folderPath) return;
+    try {
+      setReportEvents(await invoke<ReportDraftEvent[]>("list_report_draft_events", { projectPath: active.folderPath, draftId: draft.id }));
+    } catch (error) { setNotice("读取复核记录失败：" + String(error)); }
+  }
+
+  async function createReportDraftFromTemplate() {
+    if (!active?.folderPath || reportBusy) return;
+    const preparedBy = reportActor.trim();
+    if (!reportTemplateId || !reportDraftTitle.trim() || !preparedBy) {
+      setNotice("请填写成果标题、编制人并选择模板。");
+      return;
+    }
+    setReportBusy(true);
+    try {
+      const draft = await invoke<ReportDraftRecord>("create_report_draft", {
+        projectPath: active.folderPath,
+        templateId: reportTemplateId,
+        title: reportDraftTitle.trim(),
+        preparedBy,
+      });
+      setReportDraftTitle("");
+      await refreshReportDrafts(draft.id);
+      setReportReviewNote("");
+      setReportEvents(await invoke<ReportDraftEvent[]>("list_report_draft_events", { projectPath: active.folderPath, draftId: draft.id }));
+      setNotice("已从模板与真实项目数据生成草稿；结论/金额/意见需人工填写，占位清空前不得确认。");
+    } catch (error) { setNotice("生成成果草稿失败：" + String(error)); }
+    finally { setReportBusy(false); }
+  }
+
+  async function runReportAction(action: "update_report_draft" | "confirm_report_draft" | "submit_report_draft" | "reopen_report_draft") {
+    if (!active?.folderPath || !selectedReportDraftId || reportBusy) return;
+    const actor = reportActor.trim();
+    if (!actor) { setNotice("请先填写操作人（编制人）。"); return; }
+    setReportBusy(true);
+    try {
+      if (action === "update_report_draft") {
+        await invoke<ReportDraftRecord>(action, { projectPath: active.folderPath, draftId: selectedReportDraftId, contentMarkdown: reportDraftContent, editor: actor });
+        setNotice("草稿正文已保存并记录编辑事件。");
+      } else {
+        if (action !== "update_report_draft" && !window.confirm("确认执行该复核链操作？操作会写入只追加的复核记录。")) return;
+        await invoke<ReportDraftRecord>(action, { projectPath: active.folderPath, draftId: selectedReportDraftId, actor });
+        setNotice(action === "confirm_report_draft" ? "已确认并冻结草稿正文。" : action === "submit_report_draft" ? "已提交独立复核。" : "已退回草稿状态，可重新修订。");
+      }
+      await refreshReportDrafts(selectedReportDraftId);
+      setReportEvents(await invoke<ReportDraftEvent[]>("list_report_draft_events", { projectPath: active.folderPath, draftId: selectedReportDraftId }));
+    } catch (error) { setNotice("操作失败：" + String(error)); }
+    finally { setReportBusy(false); }
+  }
+
+  async function reviewReportDraft(approve: boolean) {
+    if (!active?.folderPath || !selectedReportDraftId || reportBusy) return;
+    const reviewer = reportReviewActor.trim();
+    if (!reviewer) { setNotice("请填写复核人（不得与编制人/提交人相同）。"); return; }
+    if (!window.confirm(approve ? "确认复核通过？通过后方可导出成果包。" : "确认复核驳回？驳回后退回草稿，可修订后重新提交。")) return;
+    setReportBusy(true);
+    try {
+      await invoke<ReportDraftRecord>("review_report_draft", {
+        projectPath: active.folderPath,
+        draftId: selectedReportDraftId,
+        reviewer,
+        approve,
+        note: reportReviewNote.trim(),
+      });
+      await refreshReportDrafts(selectedReportDraftId);
+      setReportEvents(await invoke<ReportDraftEvent[]>("list_report_draft_events", { projectPath: active.folderPath, draftId: selectedReportDraftId }));
+      setNotice(approve ? "复核通过，成果包可导出。" : "已驳回，请退回草稿修订。");
+    } catch (error) { setNotice("复核失败：" + String(error)); }
+    finally { setReportBusy(false); }
+  }
+
+  async function exportReportPackage() {
+    if (!active?.folderPath || !selectedReportDraftId || reportBusy) return;
+    try {
+      const selected = await open({ directory: true, multiple: false, title: "选择成果包导出目录（项目目录之外）" });
+      if (typeof selected !== "string" || !selected) return;
+      const draft = reportDrafts.find(item => item.id === selectedReportDraftId);
+      const stem = (draft?.title || "report").replace(/[\\/:*?"<>|]/g, "_").trim() || "report";
+      const outputPath = selected.endsWith("/") ? selected + stem + ".zip" : selected + "/" + stem + ".zip";
+      setReportBusy(true);
+      const receipt = await invoke<ExportReceipt>("export_report_package", {
+        projectPath: active.folderPath,
+        draftId: selectedReportDraftId,
+        outputPath,
+      });
+      setExportReceipt(receipt);
+      setNotice("成果包已导出，共 " + receipt.fileCount + " 个文件，含逐文件 SHA-256 清单。");
+    } catch (error) { setNotice("导出成果包失败：" + String(error)); }
+    finally { setReportBusy(false); }
+  }
 
   async function chooseFolder() {
     try { const selected = await open({ directory: true, multiple: false, title: "选择审计项目文件夹" }); if (typeof selected === "string") setFolderPath(selected); }
@@ -768,7 +945,7 @@ export default function App() {
             {assetImportSummary && <p className="asset-import-summary" role="status">{assetImportSummary}</p>}
           </section>
           <section className="workspace-settings asset-catalog">
-            <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
+            <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span><input value={assetQuery} onChange={event => setAssetQuery(event.target.value)} placeholder="检索资料（2 字起）" aria-label="检索资料" /><button type="button" className="outline-button" onClick={() => void rebuildSearchIndex()} disabled={rebuildingIndex || !active.folderPath}>{rebuildingIndex ? "正在重建…" : "重建检索索引"}</button></div>
             <div className="asset-bulk-toolbar">
               <span>已选 {selectedAssetIds.length} 份</span>
               <select value={bulkAssetCategory} onChange={event => setBulkAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select>
@@ -875,6 +1052,46 @@ export default function App() {
                   <div><b>引用本篇的日志（{logBacklinks.length}）</b>{logBacklinks.map(link => <small key={link.sourceId}>{link.sourceId}</small>)}</div>
                 </div>}
                 {logBody && <details className="log-preview"><summary>安全文本预览</summary><pre>{logBody}</pre></details>}
+              </div>
+            </div>
+          </section>
+          <section className="workspace-settings report-workbench">
+            <div className="section-heading"><h3>项目成果：模板、草稿与人工复核</h3><span>{reportDrafts.length} 份草稿 · {reportTemplates.length} 个模板</span></div>
+            <p>成果草稿只引用真实项目数据（资料、日志、异常计数），结论/金额/意见均为「待人工确认」占位。草稿需经编制人确认（须为编制人本人）、提交后由独立复核人（不得与编制人/提交人相同）复核通过，方可导出 DOCX/XLSX/Markdown/ZIP 成果包。复核记录只追加，不可修改或删除。</p>
+            {fontResolutions.length > 0 && <div className="report-font-hint">{fontResolutions.filter(item => !item.available && item.fallbackHint).map(item => <small key={item.requested} className="fallback">{item.requested} → {item.resolved}：{item.fallbackHint}</small>)}</div>}
+            <div className="report-template-toolbar">
+              <label>选择成果模板<select value={reportTemplateId} onChange={event => setReportTemplateId(event.target.value)}>{reportTemplates.map(template => <option key={template.id} value={template.id}>{template.builtin ? "［内置］" : ""}{template.name} · {template.category} · v{template.version}</option>)}</select></label>
+              <label>成果标题<input value={reportDraftTitle} onChange={event => setReportDraftTitle(event.target.value)} placeholder="例如：2026 年度审计结论报告" maxLength={120} /></label>
+              <label>编制人<input value={reportActor} onChange={event => setReportActor(event.target.value)} placeholder="编制人姓名" maxLength={60} /></label>
+              <button type="button" className="outline-button" onClick={() => void createReportDraftFromTemplate()} disabled={reportBusy || !reportTemplateId || !reportDraftTitle.trim() || !reportActor.trim()}>从模板生成草稿</button>
+            </div>
+            <div className="report-draft-layout">
+              <aside className="report-draft-list">
+                {reportDrafts.map(draft => <button type="button" key={draft.id} className={"log-index-item " + (selectedReportDraftId === draft.id ? "active" : "")} onClick={() => void selectReportDraft(draft)}>
+                  <b>{draft.title}</b><small>{DRAFT_STATUS_LABELS[draft.status] || draft.status} · 编制 {draft.preparedBy || "未填写"}</small><small>{draft.reviewedBy ? "复核 " + draft.reviewedBy : draft.status === "submitted" ? "待独立复核" : ""}</small>
+                </button>)}
+                {reportDrafts.length === 0 && <small className="asset-empty">暂无成果草稿，请先在左侧选择模板并生成草稿。</small>}
+              </aside>
+              <div className="report-draft-editor">
+                {selectedReportDraftId ? <>
+                  <label>草稿正文（仅草稿状态可编辑，提交后冻结）<textarea className="log-markdown-editor" value={reportDraftContent} onChange={event => setReportDraftContent(event.target.value)} rows={12} maxLength={262144} disabled={reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "draft"} /></label>
+                  <div className="asset-import-actions">
+                    <button type="button" className="outline-button" onClick={() => void runReportAction("update_report_draft")} disabled={reportBusy || reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "draft"}>保存草稿正文</button>
+                    <button type="button" className="outline-button" onClick={() => void runReportAction("confirm_report_draft")} disabled={reportBusy || reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "draft"}>确认并冻结（编制人）</button>
+                    <button type="button" className="outline-button" onClick={() => void runReportAction("submit_report_draft")} disabled={reportBusy || reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "confirmed"}>提交独立复核</button>
+                    <button type="button" className="outline-button" onClick={() => void runReportAction("reopen_report_draft")} disabled={reportBusy || reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "rejected"}>驳回后修改（退回草稿）</button>
+                  </div>
+                  <div className="report-review-row">
+                    <label>复核人<input value={reportReviewActor} onChange={event => setReportReviewActor(event.target.value)} placeholder="复核人姓名（≠编制人/提交人）" maxLength={60} /></label>
+                    <label>复核意见<input value={reportReviewNote} onChange={event => setReportReviewNote(event.target.value)} placeholder="复核说明" maxLength={500} /></label>
+                    <button type="button" className="outline-button" onClick={() => void reviewReportDraft(true)} disabled={reportBusy || reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "submitted"}>复核通过</button>
+                    <button type="button" className="outline-button" onClick={() => void reviewReportDraft(false)} disabled={reportBusy || reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "submitted"}>复核驳回</button>
+                  </div>
+                  {reportEvents.length > 0 && <div className="log-link-summary"><b>复核记录（只追加）</b>{reportEvents.map(event => <small key={event.id}>{event.eventType} · {event.actor || "未填写"} · {event.note || "无备注"}</small>)}</div>}
+                  {exportReceipt && <div className="report-export-receipt"><b>成果包已导出</b><small>包：{exportReceipt.packagePath}</small><small>DOCX：{exportReceipt.docxPath}</small><small>XLSX：{exportReceipt.xlsxPath}</small><small>Markdown：{exportReceipt.markdownPath}</small><small>manifest SHA-256：{exportReceipt.manifestSha256} · 文件数 {exportReceipt.fileCount}</small></div>}
+                  <p className="sql-validation-note">导出：仅「复核通过」的草稿可导出；导出目录必须在项目目录之外，且不得覆盖已有文件。OFD/7z 不在本工具内直接导出或静默改名。</p>
+                  <button type="button" className="outline-button" onClick={() => void exportReportPackage()} disabled={reportBusy || reportDrafts.find(item => item.id === selectedReportDraftId)?.status !== "approved"}>导出成果包（DOCX + XLSX + Markdown + 清单）</button>
+                </> : <small className="asset-empty">请在左侧选择一份草稿，或先由模板生成草稿。</small>}
               </div>
             </div>
           </section>
