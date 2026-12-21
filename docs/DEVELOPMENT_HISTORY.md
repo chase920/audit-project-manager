@@ -681,3 +681,14 @@
 - 下一步：从最新 develop 基线重建 #62/#63/#59 的干净集成分支；同步检查 schema 迁移编号、接口兼容和完整 CI；第 6–8 轮按独立模块并行开发，优先建设测试夹具与安全边界。
 - 验收边界：Windows CI 成功和安装包 artifact 不等于 Windows 10/11 实机验收；所有设备测试继续标记 NOT VERIFIED，直至有设备记录。
 - 状态：PR #64 = MERGED / CI-PASS；PR #62/#63 = CI-PASS / MERGE-BLOCKED；第 5 轮 = BLOCKED（未集成）；第 6–8 轮 = PLANNED / TASKS-OPEN。
+
+
+### 2026-12-21 新一轮集成恢复（PR #76，持续开发中）
+- 从最新 develop（基线 aeba46d431389774f97022e1cba96262b87fdae1）建立 integration/round2-round3-round5-recovery，不直接合并旧堆叠分支。
+- Round 2：移植资料批量分类/标签、manifest 导出、资料版本文本比较；保留 develop schema v4，不覆盖旧分支 schema v3。
+- Round 3：移植 SQL 版本差异、恢复为新版本、JSON 归档和 SHA-256 manifest；继续禁止 SQL 执行、数据库连接和凭据保存。
+- Round 5：恢复异常事项服务、状态流转和证据关联；schema v5 保存状态历史和证据来源快照/哈希；增加项目级异常统计接口。
+- Round 6：将 FTS5 迁移调整为 schema v6，避免与第五轮异常事项迁移冲突；增加本地全文检索 UI（当前通过重建索引后查询）。
+- 当前新增/整合 Rust 测试函数数量：asset_store 11 项、sql_store 6 项、anomaly_store 原有 32 项、search_store 8 项；以最终 CI 全量结果为准。
+- 已知未完成：Windows CI 对最终 head 的重新验证、目录导入进度/取消、Office/PDF 正文提取、搜索增量更新/过滤、证据删除保护完整覆盖、异常文件地图、Windows 10/11 实机验收。
+- 状态：CODE-DONE（本批接口/UI 已提交）/ VERIFY（CI 未完成）/ DEVICE-VERIFY-PENDING。
