@@ -328,7 +328,12 @@ fn compare_sql_script_versions(
     from_version_id: String,
     to_version_id: String,
 ) -> Result<sql_store::SqlVersionDiff, String> {
-    sql_store::compare_sql_script_versions(&project_path, &script_id, &from_version_id, &to_version_id)
+    sql_store::compare_sql_script_versions(
+        &project_path,
+        &script_id,
+        &from_version_id,
+        &to_version_id,
+    )
 }
 
 #[tauri::command]
