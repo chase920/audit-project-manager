@@ -356,6 +356,31 @@ pub fn list_anomaly_history(project_path: &str, anomaly_id: &str) -> Result<Vec<
     })).map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AnomalyStatusCount {
+    pub status: String,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AnomalyDashboard {
+    pub total: u64,
+    pub evidence_count: u64,
+    pub status_counts: Vec<AnomalyStatusCount>,
+}
+
+pub fn get_anomaly_dashboard(project_path: &str) -> Result<AnomalyDashboard, String> {
+    let connection = project_db(project_path)?;
+    let total: u64 = connection.query_row("SELECT COUNT(*) FROM anomalies", [], |row| row.get(0)).map_err(|error| error.to_string())?;
+    let evidence_count: u64 = connection.query_row("SELECT COUNT(*) FROM evidence_links WHERE source_type = 'anomaly'", [], |row| row.get(0)).map_err(|error| error.to_string())?;
+    let mut statement = connection.prepare("SELECT status, COUNT(*) FROM anomalies GROUP BY status ORDER BY status").map_err(|error| error.to_string())?;
+    let status_counts = statement.query_map([], |row| Ok(AnomalyStatusCount { status: row.get(0)?, count: row.get(1)? }))
+        .map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
+    Ok(AnomalyDashboard { total, evidence_count, status_counts })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
