@@ -1,4 +1,4 @@
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -391,6 +391,167 @@ pub fn list_log_backlinks(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
     Ok(records)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditLogTemplateInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub template_content: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditLogTemplateRecord {
+    pub id: String,
+    pub name: String,
+    pub version_no: u32,
+    pub template_content: String,
+    pub updated_at: String,
+}
+
+const DEFAULT_LOG_TEMPLATES: &[(&str, &str, &str)] = &[
+    (
+        "builtin-log-daily",
+        "日常检查记录",
+        "## 检查目标\n\n## 检查范围\n\n## 检查过程\n\n## 检查发现\n\n## 后续安排\n",
+    ),
+    (
+        "builtin-log-funds",
+        "资金检查记录",
+        "## 检查目标\n\n## 资金账户与期间\n\n## 余额核对\n\n## 大额收支及异常\n\n## 证据与结论\n\n## 后续安排\n",
+    ),
+    (
+        "builtin-log-interview",
+        "现场访谈记录",
+        "## 访谈对象与岗位\n\n## 访谈时间和地点\n\n## 访谈问题\n\n## 对方陈述\n\n## 待核实事项\n\n## 后续跟进\n",
+    ),
+];
+
+pub fn list_audit_log_templates(project_path: &str) -> Result<Vec<AuditLogTemplateRecord>, String> {
+    let mut connection = project_db(project_path)?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| format!("启动日志模板读取事务失败：{error}"))?;
+    let timestamp = now();
+    for (template_id, name, content) in DEFAULT_LOG_TEMPLATES {
+        transaction
+            .execute(
+                "INSERT OR IGNORE INTO document_templates
+             (id, name, output_format, version_no, template_content, created_at, updated_at)
+             VALUES (?1, ?2, 'audit-log-markdown', 1, ?3, ?4, ?4)",
+                params![template_id, name, content, timestamp],
+            )
+            .map_err(|error| format!("初始化日志模板失败：{error}"))?;
+    }
+    transaction.commit().map_err(|error| error.to_string())?;
+    let connection = project_db(project_path)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, name, version_no, template_content, updated_at
+         FROM document_templates WHERE output_format = 'audit-log-markdown'
+         ORDER BY id",
+        )
+        .map_err(|error| error.to_string())?;
+    let records = statement
+        .query_map([], |row| {
+            Ok(AuditLogTemplateRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                version_no: row.get::<_, i64>(2)?.max(0) as u32,
+                template_content: row.get(3)?,
+                updated_at: row.get(4)?,
+            })
+        })
+        .map_err(|error| error.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    Ok(records)
+}
+
+pub fn save_audit_log_template(
+    project_path: &str,
+    input: &AuditLogTemplateInput,
+) -> Result<AuditLogTemplateRecord, String> {
+    if input.name.trim().is_empty()
+        || input.name.chars().count() > 60
+        || input.template_content.trim().is_empty()
+        || input.template_content.len() > 16 * 1024
+    {
+        return Err("模板名称须为 1 至 60 个字符，模板正文须为 1 至 16 KiB。".into());
+    }
+    let mut connection = project_db(project_path)?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    let timestamp = now();
+    let template_id = if let Some(template_id) = input.id.as_deref() {
+        if template_id.starts_with("builtin-")
+            || template_id.trim().is_empty()
+            || template_id.len() > 128
+        {
+            return Err("内置模板不可覆盖，模板编号无效。".into());
+        }
+        let version: Option<i64> = transaction.query_row(
+            "SELECT version_no FROM document_templates WHERE id = ?1 AND output_format = 'audit-log-markdown'",
+            [template_id],
+            |row| row.get(0),
+        ).optional().map_err(|error| error.to_string())?;
+        let next_version = version.ok_or_else(|| "待更新的自定义模板不存在。".to_string())? + 1;
+        transaction.execute(
+            "UPDATE document_templates SET name = ?2, version_no = ?3, template_content = ?4, updated_at = ?5
+             WHERE id = ?1 AND output_format = 'audit-log-markdown'",
+            params![template_id, input.name.trim(), next_version, input.template_content, timestamp],
+        ).map_err(|error| format!("更新日志模板失败：{error}"))?;
+        template_id.to_string()
+    } else {
+        let template_id = format!(
+            "log-template-{}-{}",
+            std::process::id(),
+            NEXT_ID.fetch_add(1, Ordering::Relaxed)
+        );
+        transaction.execute(
+            "INSERT INTO document_templates (id, name, output_format, version_no, template_content, created_at, updated_at)
+             VALUES (?1, ?2, 'audit-log-markdown', 1, ?3, ?4, ?4)",
+            params![template_id, input.name.trim(), input.template_content, timestamp],
+        ).map_err(|error| format!("创建日志模板失败：{error}"))?;
+        template_id
+    };
+    transaction.commit().map_err(|error| error.to_string())?;
+    list_audit_log_templates(project_path)?
+        .into_iter()
+        .find(|template| template.id == template_id)
+        .ok_or_else(|| "保存后的日志模板未能读取。".into())
+}
+
+pub fn render_audit_log_template(
+    project_path: &str,
+    template_id: &str,
+    log_date: &str,
+) -> Result<String, String> {
+    if log_date.chars().count() > 40 {
+        return Err("日志日期不得超过 40 个字符。".into());
+    }
+    let connection = project_db(project_path)?;
+    let content: String = connection
+        .query_row(
+            "SELECT template_content FROM document_templates
+         WHERE id = ?1 AND output_format = 'audit-log-markdown'",
+            [template_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "日志模板不存在。".to_string())?;
+    let project_name: String = connection
+        .query_row("SELECT name FROM project LIMIT 1", [], |row| row.get(0))
+        .optional()
+        .map_err(|error| error.to_string())?
+        .unwrap_or_default();
+    Ok(content
+        .replace("{{date}}", log_date)
+        .replace("{{project_name}}", &project_name))
 }
 
 #[cfg(test)]
@@ -823,6 +984,123 @@ mod tests {
         let path = project();
         let value = input(&"界".repeat(MAX_LOG_BYTES / 2 + 1));
         assert!(create_audit_log(path.to_str().unwrap(), &value).is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+    #[test]
+    fn seeds_default_log_templates_idempotently() {
+        let path = project();
+        let first = list_audit_log_templates(path.to_str().unwrap()).unwrap();
+        let second = list_audit_log_templates(path.to_str().unwrap()).unwrap();
+        assert_eq!(first.len(), 3);
+        assert_eq!(second.len(), 3);
+        assert!(first
+            .iter()
+            .any(|template| template.id == "builtin-log-funds"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn creates_and_updates_custom_log_template_versions() {
+        let path = project();
+        let created = save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput {
+                id: None,
+                name: "自定义模板".into(),
+                template_content: "## 检查目标".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(created.version_no, 1);
+        let updated = save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput {
+                id: Some(created.id.clone()),
+                name: "自定义模板（二）".into(),
+                template_content: "## 新检查目标".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.version_no, 2);
+        assert_eq!(updated.template_content, "## 新检查目标");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_overwriting_builtin_log_template() {
+        let path = project();
+        list_audit_log_templates(path.to_str().unwrap()).unwrap();
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput {
+                id: Some("builtin-log-daily".into()),
+                name: "替换内置".into(),
+                template_content: "内容".into()
+            },
+        )
+        .is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_invalid_log_template_fields() {
+        let path = project();
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput {
+                id: None,
+                name: " ".into(),
+                template_content: "内容".into()
+            },
+        )
+        .is_err());
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput {
+                id: None,
+                name: "名称".into(),
+                template_content: " ".into()
+            },
+        )
+        .is_err());
+        assert!(save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput {
+                id: None,
+                name: "名称".into(),
+                template_content: "x".repeat(16 * 1024 + 1)
+            },
+        )
+        .is_err());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn renders_log_template_project_and_date_tokens() {
+        let path = project();
+        let template = save_audit_log_template(
+            path.to_str().unwrap(),
+            &AuditLogTemplateInput {
+                id: None,
+                name: "日期模板".into(),
+                template_content: "{{project_name}} / {{date}}".into(),
+            },
+        )
+        .unwrap();
+        let rendered =
+            render_audit_log_template(path.to_str().unwrap(), &template.id, "2026-12-20").unwrap();
+        assert!(rendered.contains("日志测试项目"));
+        assert!(rendered.contains("2026-12-20"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_rendering_missing_template_and_oversized_date() {
+        let path = project();
+        assert!(render_audit_log_template(path.to_str().unwrap(), "missing", "today").is_err());
+        assert!(
+            render_audit_log_template(path.to_str().unwrap(), "missing", &"d".repeat(41)).is_err()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 }
