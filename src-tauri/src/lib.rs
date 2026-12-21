@@ -3,6 +3,7 @@ mod asset_store;
 mod audit_log_store;
 mod anomaly_store;
 mod project_store;
+mod search_store;
 mod sql_store;
 
 use app_registry::ProfileRecord;
@@ -311,21 +312,14 @@ fn compare_asset_versions(
     asset_store::compare_asset_versions(&project_path, &asset_id, from_version_no, to_version_no)
 }
 
-#[tauri::command]
 fn bulk_update_asset_metadata(
-    project_path: String,
     asset_ids: Vec<String>,
     category: String,
     tags: Vec<String>,
 ) -> Result<usize, String> {
     asset_store::bulk_update_asset_metadata(&project_path, &asset_ids, &category, &tags)
-}
-
-#[tauri::command]
 fn export_asset_manifest(project_path: String) -> Result<String, String> {
     asset_store::export_asset_manifest(&project_path)
-}
-
 fn compare_sql_script_versions(
     script_id: String,
     from_version_id: String,
@@ -338,7 +332,6 @@ fn compare_sql_script_versions(
         &to_version_id,
     )
 fn restore_sql_script_version(
-    script_id: String,
     version_id: String,
     change_note: String,
 ) -> Result<sql_store::SqlScriptVersionRecord, String> {
@@ -351,35 +344,34 @@ fn create_anomaly(
     anomaly_store::create_anomaly(&project_path, &input)
 fn get_anomaly(
     anomaly_id: String,
-) -> Result<anomaly_store::AnomalyRecord, String> {
     anomaly_store::get_anomaly(&project_path, &anomaly_id)
 fn list_anomalies(
     status: String,
 ) -> Result<Vec<anomaly_store::AnomalyRecord>, String> {
     anomaly_store::list_anomalies(&project_path, &query, &category, &status)
 fn update_anomaly(
-    anomaly_id: String,
     update: anomaly_store::AnomalyUpdate,
-) -> Result<anomaly_store::AnomalyRecord, String> {
     anomaly_store::update_anomaly(&project_path, &anomaly_id, &update)
 fn transition_anomaly_status(
-    anomaly_id: String,
     input: anomaly_store::StatusTransitionInput,
-) -> Result<anomaly_store::AnomalyRecord, String> {
     anomaly_store::transition_anomaly_status(&project_path, &anomaly_id, &input)
 fn link_anomaly_evidence(
-    anomaly_id: String,
     relation_type: String,
 ) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
     anomaly_store::link_anomaly_evidence(&project_path, &anomaly_id, &target_type, &target_id, &relation_type)
 fn list_anomaly_evidence(
-    anomaly_id: String,
 ) -> Result<Vec<anomaly_store::AnomalyEvidenceRecord>, String> {
     anomaly_store::list_anomaly_evidence(&project_path, &anomaly_id)
 fn list_anomaly_history(
-    anomaly_id: String,
 ) -> Result<Vec<anomaly_store::AnomalyHistoryRecord>, String> {
     anomaly_store::list_anomaly_history(&project_path, &anomaly_id)
+fn rebuild_search_index(project_path: String) -> Result<usize, String> {
+    search_store::rebuild_search_index(&project_path)
+fn search_project(
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<search_store::SearchHit>, String> {
+    search_store::search_project(&project_path, &query, limit.unwrap_or(50))
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -421,7 +413,9 @@ pub fn run() {
             list_log_backlinks,
             list_audit_log_templates,
             save_audit_log_template,
-            render_audit_log_template
+            render_audit_log_template,
+            rebuild_search_index,
+            search_project
             compare_sql_script_versions,
             restore_sql_script_version,
             export_sql_script_bundle
