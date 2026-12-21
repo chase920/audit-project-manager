@@ -165,6 +165,10 @@ pub fn create_backup(project_path: &str, destination_path: &str) -> Result<Backu
     if final_path.starts_with(&root) { return Err("备份目标不能位于项目目录内部。".into()); }
 
     let source_db = root.join(".audit").join("project.db");
+    let db_metadata = fs::symlink_metadata(&source_db).map_err(|error| error.to_string())?;
+    if db_metadata.file_type().is_symlink() || !db_metadata.is_file() {
+        return Err("项目数据库必须是普通文件，不能是符号链接。".into());
+    }
     let source = Connection::open(&source_db).map_err(|error| format!("打开项目数据库失败：{error}"))?;
     let (project_id, schema_version) = project_identity(&root, &source)?;
     let staging = parent.join(format!(".apm-backup-tmp-{}", id()));
@@ -213,16 +217,46 @@ pub fn create_backup(project_path: &str, destination_path: &str) -> Result<Backu
     result
 }
 
+fn collect_backup_files(root: &Path, current: &Path, output: &mut BTreeSet<String>) -> Result<(), String> {
+    for entry in fs::read_dir(current).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if metadata.file_type().is_symlink() {
+            return Err("备份目录包含符号链接。".into());
+        }
+        if metadata.is_dir() {
+            collect_backup_files(root, &path, output)?;
+        } else if metadata.is_file() {
+            let relative = path.strip_prefix(root).map_err(|error| error.to_string())?;
+            let name = relative.to_string_lossy().replace('\\', "/");
+            if name != "manifest.json" && name != "manifest.sha256" {
+                output.insert(name);
+            }
+        } else {
+            return Err("备份目录包含特殊文件。".into());
+        }
+    }
+    Ok(())
+}
+
 fn read_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, String), String> {
     let metadata = fs::symlink_metadata(backup_path).map_err(|error| error.to_string())?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() { return Err("备份路径必须是普通目录。".into()); }
+    for name in ["manifest.json", "manifest.sha256"] {
+        let path = backup_path.join(name);
+        let file_meta = fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if file_meta.file_type().is_symlink() || !file_meta.is_file() {
+            return Err("备份清单或校验文件必须是普通文件。".into());
+        }
+    }
     let manifest_bytes = fs::read(backup_path.join("manifest.json")).map_err(|error| format!("读取备份清单失败：{error}"))?;
     let expected_manifest_hash = fs::read_to_string(backup_path.join("manifest.sha256")).map_err(|error| format!("读取清单校验值失败：{error}"))?;
     let actual_manifest_hash = sha256(&manifest_bytes);
     if expected_manifest_hash.trim() != actual_manifest_hash { return Err("备份清单 SHA-256 校验失败。".into()); }
     let manifest: BackupManifest = serde_json::from_slice(&manifest_bytes).map_err(|error| format!("备份清单格式无效：{error}"))?;
-    if manifest.project_id.trim().is_empty() || manifest.files.is_empty() || manifest.files.len() > MAX_BACKUP_FILES {
-        return Err("备份清单项目 ID 或文件数量无效。".into());
+    if manifest.project_id.trim().is_empty() || manifest.schema_version == 0 || manifest.files.is_empty() || manifest.files.len() > MAX_BACKUP_FILES {
+        return Err("备份清单项目 ID、schema 版本或文件数量无效。".into());
     }
     let mut seen = BTreeSet::new();
     let mut total = 0_u64;
@@ -240,6 +274,23 @@ fn read_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, Strin
     let db_entry = manifest.files.iter().find(|file| file.relative_path == ".audit/project.db")
         .ok_or_else(|| "备份清单缺少项目数据库。".to_string())?;
     let _ = db_entry;
+    if !manifest.files.windows(2).all(|pair| pair[0].relative_path < pair[1].relative_path) {
+        return Err("备份清单文件条目未按路径规范排序。".into());
+    }
+    let mut actual_files = BTreeSet::new();
+    collect_backup_files(backup_path, backup_path, &mut actual_files)?;
+    let expected_files: BTreeSet<String> = manifest.files.iter().map(|file| file.relative_path.clone()).collect();
+    if actual_files != expected_files {
+        return Err("备份目录存在清单之外的额外文件或缺失文件。".into());
+    }
+    let db = Connection::open(backup_path.join(".audit/project.db")).map_err(|error| error.to_string())?;
+    let project_id: String = db.query_row("SELECT id FROM project LIMIT 1", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    let schema_version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    if project_id != manifest.project_id || schema_version.max(0) as u32 != manifest.schema_version {
+        return Err("备份清单与数据库项目 ID 或 schema 版本不一致。".into());
+    }
     Ok((manifest, actual_manifest_hash))
 }
 
