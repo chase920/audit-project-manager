@@ -216,6 +216,7 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         let mut paths = Vec::new();
         collect_project_files(&root, &root, &mut paths)?;
         paths.sort();
+        let expected_paths = paths.clone();
         if paths.len() + 1 > MAX_ENTRIES {
             return Err("项目文件数量超过备份上限。".into());
         }
@@ -270,6 +271,12 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
                 sha256: hash,
                 purpose: "project-file".into(),
             });
+        }
+        let mut paths_after = Vec::new();
+        collect_project_files(&root, &root, &mut paths_after)?;
+        paths_after.sort();
+        if paths_after != expected_paths {
+            return Err("项目文件清单在备份期间发生变化，已中止备份。".into());
         }
         entries.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
         let source_connection = Connection::open(&database).map_err(|e| e.to_string())?;
