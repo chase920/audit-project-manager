@@ -2134,8 +2134,15 @@ mod tests {
 
     fn rejects_office_extension_with_wrong_container_signature() {
         for name in [
-            "file.doc", "file.docx", "file.xls", "file.xlsx", "file.ppt", "file.pptx", "file.wps",
-            "file.et", "file.dps",
+            "file.doc",
+            "file.docx",
+            "file.xls",
+            "file.xlsx",
+            "file.ppt",
+            "file.pptx",
+            "file.wps",
+            "file.et",
+            "file.dps",
         ] {
             assert!(
                 detect_media_type(Path::new(name), b"not an office document").is_err(),
@@ -2143,5 +2150,4 @@ mod tests {
             );
         }
     }
-
 }
