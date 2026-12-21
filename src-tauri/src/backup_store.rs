@@ -376,8 +376,8 @@ fn load_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, Strin
     }
     let bytes = fs::read(&manifest_path).map_err(|e| e.to_string())?;
     let expected = fs::read_to_string(&hash_path).map_err(|e| e.to_string())?;
-    let actual = format!("{:x}", Sha256::digest(&bytes));
-    if expected.trim() != actual {
+    let manifest_hash = format!("{:x}", Sha256::digest(&bytes));
+    if expected.trim() != manifest_hash {
         return Err("备份 manifest SHA-256 校验失败。".into());
     }
     let manifest: BackupManifest =
@@ -414,15 +414,15 @@ fn load_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, Strin
     }
     let mut actual_files = Vec::new();
     collect_all_backup_files(&root, &root, &mut actual_files)?;
-    let actual: std::collections::BTreeSet<String> = actual_files
+    let actual_files_set: std::collections::BTreeSet<String> = actual_files
         .into_iter()
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .filter(|p| p != "manifest.json" && p != "manifest.sha256")
         .collect();
-    if actual != seen {
+    if actual_files_set != seen {
         return Err("备份目录存在未登记的额外文件或清单缺失文件。".into());
     }
-    Ok((manifest, actual, total))
+    Ok((manifest, manifest_hash, total))
 }
 
 pub fn verify_backup(backup_path: &str) -> Result<BackupResult, String> {
