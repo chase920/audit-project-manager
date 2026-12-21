@@ -1,4 +1,5 @@
 mod app_registry;
+mod backup_store;
 mod asset_store;
 mod audit_log_store;
 mod anomaly_store;
@@ -426,6 +427,29 @@ fn transition_deliverable_draft(
     deliverable_store::transition_draft(&project_path, &draft_id, &to_status)
 }
 
+#[tauri::command]
+fn create_project_backup(
+    project_path: String,
+    destination_path: String,
+) -> Result<backup_store::BackupReport, String> {
+    backup_store::create_backup(&project_path, &destination_path)
+}
+
+#[tauri::command]
+fn verify_project_backup(
+    backup_path: String,
+) -> Result<backup_store::BackupReport, String> {
+    backup_store::verify_backup(&backup_path)
+}
+
+#[tauri::command]
+fn restore_project_backup(
+    backup_path: String,
+    target_path: String,
+) -> Result<backup_store::BackupReport, String> {
+    backup_store::restore_backup(&backup_path, &target_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -486,7 +510,10 @@ pub fn run() {
             create_deliverable_draft,
             get_deliverable_draft,
             update_deliverable_draft,
-            transition_deliverable_draft
+            transition_deliverable_draft,
+            create_project_backup,
+            verify_project_backup,
+            restore_project_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
