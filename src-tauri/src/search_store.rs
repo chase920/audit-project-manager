@@ -552,7 +552,12 @@ mod tests {
         let path = project();
         seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a5', 'assets/BankLedger.txt', 'BankLedger.txt', 1, 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        assert_eq!(search_project(&path.to_string_lossy(), "bankledger", 10).unwrap().len(), 1);
+        assert_eq!(
+            search_project(&path.to_string_lossy(), "bankledger", 10)
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -561,7 +566,9 @@ mod tests {
         let path = project();
         seed(&path, "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at) VALUES ('l2', '2026-12-21', '现金盘点', '现场', '[]', '核对现金盘点表及库存现金', 'now', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        let hit = search_project(&path.to_string_lossy(), "库存现金", 10).unwrap().remove(0);
+        let hit = search_project(&path.to_string_lossy(), "库存现金", 10)
+            .unwrap()
+            .remove(0);
         assert!(hit.snippet.contains("⟦") && hit.snippet.contains("⟧"));
         fs::remove_dir_all(path).unwrap();
     }
@@ -570,7 +577,11 @@ mod tests {
     fn unknown_search_term_returns_empty_results() {
         let path = project();
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        assert!(search_project(&path.to_string_lossy(), "不存在的检索词", 10).unwrap().is_empty());
+        assert!(
+            search_project(&path.to_string_lossy(), "不存在的检索词", 10)
+                .unwrap()
+                .is_empty()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -579,7 +590,11 @@ mod tests {
         let path = project();
         seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at, deleted_at) VALUES ('a6', 'assets/deleted.txt', '已删除资料特征词.txt', 1, 'abababababababababababababababababababababababababababababababab', 'now', 'deleted')");
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 0);
-        assert!(search_project(&path.to_string_lossy(), "已删除资料特征词", 10).unwrap().is_empty());
+        assert!(
+            search_project(&path.to_string_lossy(), "已删除资料特征词", 10)
+                .unwrap()
+                .is_empty()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -589,12 +604,28 @@ mod tests {
         seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a7', 'assets/before.txt', '更新前特征词.txt', 1, 'acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         let db = Connection::open(path.join(".audit/project.db")).unwrap();
-        let before: String = db.query_row("SELECT source_fingerprint FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
-        db.execute("UPDATE assets SET original_name='更新后特征词.txt' WHERE id='a7'", []).unwrap();
+        let before: String = db
+            .query_row(
+                "SELECT source_fingerprint FROM search_index_meta WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        db.execute(
+            "UPDATE assets SET original_name='更新后特征词.txt' WHERE id='a7'",
+            [],
+        )
+        .unwrap();
         drop(db);
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         let db = Connection::open(path.join(".audit/project.db")).unwrap();
-        let after: String = db.query_row("SELECT source_fingerprint FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
+        let after: String = db
+            .query_row(
+                "SELECT source_fingerprint FROM search_index_meta WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_ne!(before, after);
         fs::remove_dir_all(path).unwrap();
     }
@@ -611,7 +642,12 @@ mod tests {
         }
         drop(db);
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        assert_eq!(search_project(&path.to_string_lossy(), "default-token", 0).unwrap().len(), DEFAULT_LIMIT);
+        assert_eq!(
+            search_project(&path.to_string_lossy(), "default-token", 0)
+                .unwrap()
+                .len(),
+            DEFAULT_LIMIT
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -624,7 +660,10 @@ mod tests {
 
     #[test]
     fn rejects_uninitialized_project_path() {
-        let path = std::env::temp_dir().join(format!("apm-search-missing-{}", NEXT_ID.fetch_add(1, Ordering::Relaxed)));
+        let path = std::env::temp_dir().join(format!(
+            "apm-search-missing-{}",
+            NEXT_ID.fetch_add(1, Ordering::Relaxed)
+        ));
         fs::create_dir_all(&path).unwrap();
         assert!(search_project(&path.to_string_lossy(), "term", 10).is_err());
         fs::remove_dir_all(path).unwrap();
@@ -635,8 +674,15 @@ mod tests {
         let path = project();
         seed(&path, "INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at) VALUES ('s2', '版本检索', 'SQLite', '测试', 'v-new', 'now', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v-old', 's2', 1, 'SELECT old_secret_token', '1111111111111111111111111111111111111111111111111111111111111111', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v-new', 's2', 2, 'SELECT current_public_token', '2222222222222222222222222222222222222222222222222222222222222222', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        assert!(search_project(&path.to_string_lossy(), "old_secret_token", 10).unwrap().is_empty());
-        assert_eq!(search_project(&path.to_string_lossy(), "current_public_token", 10).unwrap()[0].id, "s2");
+        assert!(
+            search_project(&path.to_string_lossy(), "old_secret_token", 10)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            search_project(&path.to_string_lossy(), "current_public_token", 10).unwrap()[0].id,
+            "s2"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -645,7 +691,9 @@ mod tests {
         let path = project();
         seed(&path, "INSERT INTO anomalies (id, issue_number, title, category, status, description, created_at, updated_at) VALUES ('n2', 'APM-2', '应收账款异常', '往来', '待核实', '客户余额差异待核实', 'now', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        let hit = search_project(&path.to_string_lossy(), "APM-2", 10).unwrap().remove(0);
+        let hit = search_project(&path.to_string_lossy(), "APM-2", 10)
+            .unwrap()
+            .remove(0);
         assert_eq!(hit.id, "n2");
         assert_eq!(hit.title, "应收账款异常");
         assert_eq!(hit.entity_type, "anomaly");
@@ -653,13 +701,14 @@ mod tests {
         fs::remove_dir_all(path).unwrap();
     }
 
-
     #[test]
     fn indexes_anomaly_issue_number() {
         let path = project();
         seed(&path, "INSERT INTO anomalies (id, issue_number, title, category, status, description, created_at, updated_at) VALUES ('n3', 'APM-SEARCH-3', '应收款核对', '往来', '待核实', '客户余额需要核查', 'now', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        let hit = search_project(&path.to_string_lossy(), "APM-SEARCH-3", 10).unwrap().remove(0);
+        let hit = search_project(&path.to_string_lossy(), "APM-SEARCH-3", 10)
+            .unwrap()
+            .remove(0);
         assert_eq!(hit.id, "n3");
         fs::remove_dir_all(path).unwrap();
     }
@@ -670,7 +719,12 @@ mod tests {
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 0);
         seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a8', 'assets/new.txt', '新增后索引.txt', 1, 'abababababababababababababababababababababababababababababababab', 'now')");
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
-        assert_eq!(search_project(&path.to_string_lossy(), "新增后索引", 10).unwrap().len(), 1);
+        assert_eq!(
+            search_project(&path.to_string_lossy(), "新增后索引", 10)
+                .unwrap()
+                .len(),
+            1
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -680,10 +734,15 @@ mod tests {
         seed(&path, "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at) VALUES ('l3', '2026-12-21', '待删除日志', '检查', '[]', '唯一日志检索词', 'now', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         let db = Connection::open(path.join(".audit/project.db")).unwrap();
-        db.execute("DELETE FROM audit_logs WHERE id='l3'", []).unwrap();
+        db.execute("DELETE FROM audit_logs WHERE id='l3'", [])
+            .unwrap();
         drop(db);
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        assert!(search_project(&path.to_string_lossy(), "唯一日志检索词", 10).unwrap().is_empty());
+        assert!(
+            search_project(&path.to_string_lossy(), "唯一日志检索词", 10)
+                .unwrap()
+                .is_empty()
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -701,7 +760,13 @@ mod tests {
         let path = project();
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         let db = Connection::open(path.join(".audit/project.db")).unwrap();
-        let version: i64 = db.query_row("SELECT index_version FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
+        let version: i64 = db
+            .query_row(
+                "SELECT index_version FROM search_index_meta WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(version, 1);
         fs::remove_dir_all(path).unwrap();
     }
@@ -749,18 +814,28 @@ mod tests {
         }
         drop(db);
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        assert_eq!(search_project(&path.to_string_lossy(), "hard-limit-token", usize::MAX).unwrap().len(), MAX_LIMIT);
+        assert_eq!(
+            search_project(&path.to_string_lossy(), "hard-limit-token", usize::MAX)
+                .unwrap()
+                .len(),
+            MAX_LIMIT
+        );
         fs::remove_dir_all(path).unwrap();
     }
-
 
     #[test]
     fn indexes_sql_dialect_and_category_fields() {
         let path = project();
         seed(&path, "INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at) VALUES ('s3', '成本费用核查', 'PostgreSQL', '成本费用', 'v3', 'now', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v3', 's3', 1, 'SELECT 1', '3333333333333333333333333333333333333333333333333333333333333333', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
-        assert_eq!(search_project(&path.to_string_lossy(), "PostgreSQL", 10).unwrap()[0].id, "s3");
-        assert_eq!(search_project(&path.to_string_lossy(), "成本费用", 10).unwrap()[0].entity_type, "sql");
+        assert_eq!(
+            search_project(&path.to_string_lossy(), "PostgreSQL", 10).unwrap()[0].id,
+            "s3"
+        );
+        assert_eq!(
+            search_project(&path.to_string_lossy(), "成本费用", 10).unwrap()[0].entity_type,
+            "sql"
+        );
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -769,11 +844,18 @@ mod tests {
         let path = project();
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 0);
         let db = Connection::open(path.join(".audit/project.db")).unwrap();
-        let count: i64 = db.query_row("SELECT COUNT(*) FROM search_documents", [], |r| r.get(0)).unwrap();
+        let count: i64 = db
+            .query_row("SELECT COUNT(*) FROM search_documents", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(count, 0);
-        let fingerprint: String = db.query_row("SELECT source_fingerprint FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
+        let fingerprint: String = db
+            .query_row(
+                "SELECT source_fingerprint FROM search_index_meta WHERE id=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert_eq!(fingerprint.len(), 64);
         fs::remove_dir_all(path).unwrap();
     }
-
 }
