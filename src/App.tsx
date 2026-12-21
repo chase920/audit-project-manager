@@ -31,6 +31,8 @@ type AnomalyRecord = { id: string; issueNumber: string; title: string; category:
 type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string; toStatus: string; actor: string; note: string; changedAt: string };
 type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string; sourceVersionId: string | null; sourceVersionNo: number | null; sourceRelativePath: string; snapshotSha256: string; capturedAt: string };
 type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string; updatedAt: string };
+type DeliverableTemplateRecord = { id: string; name: string; outputFormat: string; versionNo: number; fieldsJson: string; templateContent: string; createdAt: string; updatedAt: string };
+type DeliverableDraftRecord = { id: string; templateId: string; templateVersionNo: number; title: string; status: string; contentMarkdown: string; createdAt: string; updatedAt: string; reviewedAt: string | null; confirmedAt: string | null; sourceCount: number };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -120,6 +122,16 @@ export default function App() {
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [rebuildingSearch, setRebuildingSearch] = useState(false);
+  const [deliverableTemplates, setDeliverableTemplates] = useState<DeliverableTemplateRecord[]>([]);
+  const [deliverableTemplateName, setDeliverableTemplateName] = useState("审计成果报告草稿");
+  const [deliverableTemplateContent, setDeliverableTemplateContent] = useState("# {{title}}\\n\\n## 审计事项\\n{{body}}");
+  const [selectedDeliverableTemplateId, setSelectedDeliverableTemplateId] = useState("");
+  const [deliverableDraftTitle, setDeliverableDraftTitle] = useState("");
+  const [deliverableDraftContent, setDeliverableDraftContent] = useState("");
+  const [deliverableSourceType, setDeliverableSourceType] = useState("anomaly");
+  const [deliverableSourceId, setDeliverableSourceId] = useState("");
+  const [deliverableDraft, setDeliverableDraft] = useState<DeliverableDraftRecord | null>(null);
+  const [deliverableBusy, setDeliverableBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -232,6 +244,50 @@ export default function App() {
         if (selectedAnomalyId && !records.some(record => record.id === selectedAnomalyId)) setSelectedAnomalyId("");
       .catch(error => { if (!cancelled) setNotice("读取异常事项失败：" + String(error)); });
   }, [active?.folderPath, anomalySearch, anomalyStatusFilter]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) { setDeliverableTemplates([]); setSelectedDeliverableTemplateId(""); setDeliverableDraft(null); return; }
+    invoke<DeliverableTemplateRecord[]>("list_deliverable_templates", { projectPath: active.folderPath })
+      .then(items => { if (!cancelled) { setDeliverableTemplates(items); if (!selectedDeliverableTemplateId && items[0]) setSelectedDeliverableTemplateId(items[0].id); } })
+      .catch(error => { if (!cancelled) setNotice("读取成果模板失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
+  async function saveDeliverableTemplate() {
+    if (!active?.folderPath || deliverableBusy || !deliverableTemplateName.trim()) return;
+    setDeliverableBusy(true);
+    try {
+      const item = await invoke<DeliverableTemplateRecord>("create_deliverable_template", {
+        projectPath: active.folderPath,
+        input: { name: deliverableTemplateName, outputFormat: "docx", fieldsJson: JSON.stringify({ title: { required: true }, body: { required: true } }), templateContent: deliverableTemplateContent },
+      });
+      const items = await invoke<DeliverableTemplateRecord[]>("list_deliverable_templates", { projectPath: active.folderPath });
+      setDeliverableTemplates(items); setSelectedDeliverableTemplateId(item.id);
+      setNotice("成果模板已保存为 v" + item.versionNo + "。");
+    } catch (error) { setNotice("保存成果模板失败：" + String(error)); }
+    finally { setDeliverableBusy(false); }
+  }
+  async function createDeliverableDraft() {
+    if (!active?.folderPath || !selectedDeliverableTemplateId || deliverableBusy || !deliverableDraftTitle.trim()) return;
+    setDeliverableBusy(true);
+    try {
+      const sources = deliverableSourceId.trim() ? [{ sourceType: deliverableSourceType, sourceId: deliverableSourceId.trim() }] : [];
+      const draft = await invoke<DeliverableDraftRecord>("create_deliverable_draft", {
+        projectPath: active.folderPath, templateId: selectedDeliverableTemplateId, title: deliverableDraftTitle,
+        contentMarkdown: deliverableDraftContent, sources,
+      });
+      setDeliverableDraft(draft); setNotice("成果草稿已创建，来源快照数：" + draft.sourceCount + "。");
+    } catch (error) { setNotice("创建成果草稿失败：" + String(error)); }
+    finally { setDeliverableBusy(false); }
+  }
+  async function transitionDeliverableDraft(toStatus: string) {
+    if (!active?.folderPath || !deliverableDraft || deliverableBusy) return;
+    setDeliverableBusy(true);
+    try {
+      const draft = await invoke<DeliverableDraftRecord>("transition_deliverable_draft", { projectPath: active.folderPath, draftId: deliverableDraft.id, toStatus });
+      setDeliverableDraft(draft); setNotice("成果草稿状态已更新为 " + draft.status + "。");
+    } catch (error) { setNotice("成果草稿状态更新失败：" + String(error)); }
+    finally { setDeliverableBusy(false); }
+  }
   useEffect(() => {
     let cancelled = false;
     if (!active?.folderPath || !searchQuery.trim()) { setSearchHits([]); return; }
@@ -885,6 +941,25 @@ export default function App() {
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
                   {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
               <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+          <section className="workspace-settings deliverable-workbench">
+            <div className="section-heading"><h3>审计成果模板与草稿</h3><span>{deliverableTemplates.length} 个模板</span></div>
+            <div className="sql-editor-grid">
+              <label>模板名称<input value={deliverableTemplateName} onChange={event => setDeliverableTemplateName(event.target.value)} maxLength={120} /></label>
+              <label>模板格式<select value="docx" disabled><option value="docx">DOCX（导出待完善）</option></select></label>
+            </div>
+            <label>模板正文（安全 Markdown）<textarea value={deliverableTemplateContent} onChange={event => setDeliverableTemplateContent(event.target.value)} rows={3} maxLength={262144} /></label>
+            <button type="button" className="outline-button" onClick={() => void saveDeliverableTemplate()} disabled={deliverableBusy || !deliverableTemplateName.trim()}>保存成果模板</button>
+            <div className="sql-editor-grid">
+              <label>选择模板<select value={selectedDeliverableTemplateId} onChange={event => setSelectedDeliverableTemplateId(event.target.value)}><option value="">请选择模板</option>{deliverableTemplates.map(item => <option key={item.id} value={item.id}>{item.name} · v{item.versionNo}</option>)}</select></label>
+              <label>来源类型<select value={deliverableSourceType} onChange={event => setDeliverableSourceType(event.target.value)}><option value="anomaly">异常事项</option><option value="asset">资料</option><option value="log">检查日志</option><option value="sql">SQL 脚本</option></select></label>
+            </div>
+            <label>来源对象 ID（可选）<input value={deliverableSourceId} onChange={event => setDeliverableSourceId(event.target.value)} placeholder="关联来源记录 ID，并保存版本/哈希快照" /></label>
+            <label>草稿标题<input value={deliverableDraftTitle} onChange={event => setDeliverableDraftTitle(event.target.value)} maxLength={160} /></label>
+            <label>成果草稿正文（可编辑 Markdown）<textarea value={deliverableDraftContent} onChange={event => setDeliverableDraftContent(event.target.value)} rows={5} maxLength={1048576} /></label>
+            <button type="button" className="outline-button" onClick={() => void createDeliverableDraft()} disabled={deliverableBusy || !selectedDeliverableTemplateId || !deliverableDraftTitle.trim()}>生成可编辑草稿</button>
+            {deliverableDraft && <div className="deliverable-draft-status"><b>{deliverableDraft.title} · {deliverableDraft.status}</b><small>模板 v{deliverableDraft.templateVersionNo} · 来源快照 {deliverableDraft.sourceCount} 条</small><div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void transitionDeliverableDraft("reviewed")} disabled={deliverableBusy || deliverableDraft.status !== "draft"}>提交复核</button><button type="button" className="outline-button" onClick={() => void transitionDeliverableDraft("confirmed")} disabled={deliverableBusy || deliverableDraft.status !== "reviewed"}>确认成果</button></div></div>}
+            <small className="sql-validation-note">当前已支持模板登记、来源快照、草稿编辑和人工复核状态；DOCX/XLSX 文件生成与导出尚未开放。</small>
+          </section>
           <section className="workspace-settings search-workbench">
             <div className="section-heading"><h3>项目全文检索</h3><span>{searchHits.length} 条命中</span></div>
             <div className="search-toolbar">
