@@ -32,9 +32,9 @@
 | **U1** | 平台工具链评估与构建底座 | 进行中 | 2026-12-20 | UOS 20 1032 目标锁定；Tauri 2→1.8 降级；Debian 10 容器构建+deb 产出；191→197 测试 | ✅ `uos/tauri1`、`uos/tauri2-multiarch` | 细节验收待做 | 实质完成，待实机 |
 | **U2** | 桌面外壳、窗口与 DDE 兼容性 | 进行中 | 2026-12-20 | ① `uos/tauri1` 的 WebKitGTK 2.30 兼容/外观设置/四项功能（已入库）；② **12-21 新成果**：`desktopCompat` 纯函数层 + deb 打包目标 + CSP 去外链，56/56 Node 测试、cargo test 20/20 | ① ✅ `uos/tauri1`；② ⚠️ 本地 `u2/dde-desktop-compat`（`46997dc`/`8594156`）**未推送** | 待 UOS 实机验收（APM-009） | 代码完成，待推送与实机 |
 | **U3** | 文件系统与路径安全适配 | 进行中 | — | `fsvault` Rust 工程：路径归一化/大小写敏感/穿越拒绝、链接防护、内容寻址去重、只读落盘、原子发布、流式 SHA-256、归档炸弹防护；102 单测+14 集成+7 文档测试；12-21 成果包已传项目盘 | ⚠️ 代码在独立沙箱，**未入库**（项目盘有成果包） | 本地 Ubuntu 全通过 | 代码+测试完成，待入库+实机 |
-| **U4** | 项目管理与持久化回归 | 进行中 | — | 2026-12-21 补齐 40 专项场景：迁移重复/中断/损坏恢复、项目创建/切换/重启恢复、备份 manifest 跨平台一致性与恢复演练；**523 测试通过** | ✅ 分支 `feat/u4-project-persistence-regression-2026-12-20`（`c39fcad`），**PR #74** | 容器通过；UOS 实机未做 | 代码+测试+证据完成，待实机 |
-| **U5** | 资料/SQL/日志/异常/检索核心功能回归 | 进行中 | — | 2026-12-21 重新实现：索引重建命令+按钮、成果分类修复、8 组 50+ 回归场景；**539 测试通过** | ✅ 分支 `uos/u5-core-regression`（`0addbf0`），**PR #72** | 容器通过；UOS 实机未做 | 代码+测试完成，待实机 |
-| **U6** | 成果模板、导出与信创格式/字体兼容 | 进行中 | — | 2026-12-21 重新实现：schema v6、15 命令、人工复核链、字体兼容/OOXML 导出、OFD/7z 评估、ZIP 成果包；**495 测试通过** | ✅ 分支 `feature/u6-report-templates-2026-12-20`（`7e3e693`），**PR #73** | 容器通过；UOS 实机未做 | 代码+测试+证据完成，待实机 |
+| **U4** | 项目管理与持久化回归 | 进行中 | — | 2026-12-21 按 develop 基线重做 40 场景回归（迁移/隔离/导入版本/元数据索引/SQL 版本绑定/日志链接/清单/守卫）；**224 测试通过**（全量 lib） | ✅ 分支 `feat/u4-u5-u6-develop-rework-2026-12-21`，**PR #113**（原 PR #74 已关闭） | 容器通过；UOS 实机未做 | 代码+测试完成，待合并+实机 |
+| **U5** | 资料/SQL/日志/异常/检索核心功能回归 | 进行中 | — | 2026-12-21 按 develop 基线重做：schema v5 `search_assets` + FTS5 触发器、`search_assets`/`rebuild_asset_search_index`/`archive_sort_key`、界面检索与重建；**224 测试通过** | ✅ 分支 `feat/u4-u5-u6-develop-rework-2026-12-21`，**PR #113**（原 PR #72 已关闭） | 容器通过；UOS 实机未做 | 代码+测试完成，待合并+实机 |
+| **U6** | 成果模板、导出与信创格式/字体兼容 | 进行中 | — | 2026-12-21 按 develop 基线重做：`report_templates`/`report_export`/`font_compat`，模板/草稿/复核链、DOCX（`w:eastAsia`）/XLSX（5 表无公式）/ZIP 成果包（manifest SHA-256）、字体回退；**224 测试通过** | ✅ 分支 `feat/u4-u5-u6-develop-rework-2026-12-21`，**PR #113**（原 PR #73 已关闭） | 容器通过；UOS 实机未做 | 代码+测试完成，待合并+实机 |
 | **U7** | 信创生态与离线部署加固 | 进行中 | — | 2026-12-20 23:54 评论：`/workspace/u7-hardening/` 离线约束审计、多架构构建/依赖本地化脚本、UOS 安全测试矩阵、CI 离线守门配置、交付报告；五条退出门槛静态结论 | ⚠️ 独立沙箱工程，未入库 | 静态通过；1 项 CSP 缺陷待修、aarch64/LoongArch 硬缺口 | 静态成果完成，待入库+实机 |
 | **U8** | UOS 候选版与实机验收发布 | 进行中（12-21 改为 running） | — | 发布文档包（`/workspace/U8-UOS发布包/`，00-发布就绪度评估~06-实机验收矩阵）；**结论 🔴 NO-GO**；拆出 U8-A~U8-D 四个待开始子任务 | ❌ 文档仅在工作区，未入库 | 未做实机验收 | 已启动、NO-GO 待前置 |
 
@@ -64,38 +64,40 @@
 - **验证**：fmt/clippy -D warnings/cargo doc 全通过；生产代码零 unwrap/expect/panic/unsafe；102 单测+14 集成+7 文档测试；真实 ENOSPC 清理通过。
 - **未闭环**：代码仍在独立沙箱，**未入库**；需在 UOS 目标机型（兆芯/飞腾）复跑留证。
 
-### U4｜项目管理与持久化回归（进行中，2026-12-21 补齐）
-- **成果**：新建分支 `feat/u4-project-persistence-regression-2026-12-20`（基线 `docs/engineering-handbook...@025ccfc`），提交 `652c127`（GitHub `c39fcad`），**PR #74**（base `develop`）。
-- **专项回归 40 场景**（`project_management_regression.rs`）：
-  - schema 迁移：重复执行幂等、v4/v5 中断后重放、数据库损坏/未来版本/符号链接/外键违规拒绝、版本表缺失检测；
-  - 项目创建/切换/重启恢复：完整目录树、关闭重开恢复、多项目隔离、重开补迁移、注册表持久化/相对路径拒绝/重复 ID 拒绝；
-  - 备份 manifest 跨平台一致性：正斜杠路径、往返哈希一致、清单篡改/路径穿越/格式版本检测、恢复演练；
-  - 迁移健壮性：重复迁移不改证据链、迁移后字节不变、损坏清单可诊断。
-- **验证**：`cargo test --lib` **523 passed / 0 failed**（容器）。
+### U4｜项目管理与持久化回归（进行中，2026-12-21 按 develop 基线重做）
+- **背景**：原分支 `feat/u4-project-persistence-regression-2026-12-20`（PR #74）与 develop 是并行两套实现，`mergeable_state: dirty` 无法合并；按用户确认「以 develop 为基线重做」关闭 #72/#73/#74。
+- **成果**：分支 `feat/u4-u5-u6-develop-rework-2026-12-21`（基线 `develop@082bd13`），**PR #113**。
+- **专项回归 40 场景**（`src-tauri/src/project_persistence_regression.rs`，沿用 develop 模块 `project_store`/`asset_store`/`audit_log_store`/`sql_store`/`app_registry`）：
+  - schema 迁移：重复初始化幂等、v4→v5 升级保留旧数据、未来版本拒绝、损坏库拒绝、符号链接 `.audit`/`project.db` 拒绝、初始化目录树、重开恢复、未初始化拒绝；
+  - 项目隔离：资料/脚本/日志互不串扰、初始化不替换、外来目录不建库；
+  - 资料：导入持久化、重复检测、版本与比较、元数据同步索引、重建索引持久化、自然排序键、清单导出确定性；
+  - SQL：脚本版本绑定、离线词法校验（括号/引号/注释）、非法 outcome 拒绝；
+  - 日志：wikilink 创建证据链与反向引用、缺失目标拒绝、更新替换旧链接、模板往返与渲染、字段持久化；
+  - 守卫：符号链接根目录/来源拒绝、非法项目身份拒绝、多项目索引隔离、空项目重建 no-op、表齐全。
+- **验证**：`cargo test --lib` **224 passed / 0 failed**（容器；含 U4 40 + U5 + U6）。
 - **文档**：`docs/uos/U4_PROJECT_PERSISTENCE_ACCEPTANCE.md`。
-- **结论**：迁移已有事务保护（v4/v5 独立事务 commit + 迁移前只读预检 + 迁移后外键/integrity 校验）；`open_project` 有意只做只读校验、不运行迁移，补充迁移由上层命令调用。
-- **未闭环**：UOS 20 1032 实机迁移中断演练（断电/强杀）、Windows→UOS 跨平台备份恢复。
+- **未闭环**：UOS 20 1032 实机迁移升级与重开恢复、DDE 文件对话框下的多项目切换。
 
-### U5｜资料/SQL/日志/异常/检索核心功能回归（进行中，2026-12-21 重新实现）
-- **背景**：原本地提交 `71cac9c`（任务评论 23:28）因沙箱无 GitHub 凭据未推送、源码已丢失；按用户决策重新实现。
-- **成果**：分支 `uos/u5-core-regression`（基线 `docs/engineering-handbook...@025ccfc`），提交 `3c0fc89`（GitHub `0addbf0`），**PR #72**（base `develop`）。
-  - `asset_import::rebuild_asset_search_index`：单事务内清理失效/补齐缺失/纠正过期索引，再 FTS5 rebuild；绝对路径 + `.audit` 实目录 + `project.db` 非符号链接校验；
-  - IPC 命令 `rebuild_search_index` + 前端「重建检索索引」按钮；
-  - 修复 `project_catalog::classify`：识别 `05_项目成果/`（原仅识别 `04_`）；
-  - `uos_core_regression_tests.rs`：8 组 50+ 场景。
-- **验证**：`cargo test --lib` **539 passed / 0 failed**（容器，webkit2gtk-4.1）。测试数与原记录 533/534 量级吻合。
-- **未闭环**：UOS 20 1032 实机复跑与 UI 验证。
+### U5｜资料/SQL/日志/异常/检索核心功能回归（进行中，2026-12-21 按 develop 基线重做）
+- **背景**：原分支 `uos/u5-core-regression`（PR #72）与 develop 架构不同无法合并；按「以 develop 为基线重做」重写。
+- **成果**：分支 `feat/u4-u5-u6-develop-rework-2026-12-21`，**PR #113**。
+  - schema v5（`project_store.rs`）：`search_assets` 表 + `search_assets_fts` FTS5 外部内容表（`content='search_assets'`，`unicode61`）+ AI/AD/AU 三个触发器；v1–v4 迁移保留；
+  - `asset_store.rs`：`search_assets`（<2 字返回空，加引号短语转义，`f.search_assets_fts MATCH ?1`）、`rebuild_asset_search_index`（单事务：删失效/补缺失/刷过期/`rebuild`，幂等）、`archive_sort_key`（小写、`\`→`/`、数字段零填充 20 位自然排序）、导入与元数据更新时同步索引、清单导出按自然排序键排序；
+  - IPC：`search_assets`、`rebuild_search_index` 已注册；`App.tsx`：项目资料清单「检索资料（2 字起）」输入框 +「重建检索索引」按钮。
+- **验证**：`cargo test --lib` **224 passed / 0 failed**（容器）；`asset_store` U5 专项 5 个测试 + U4 交叉场景。
+- **文档**：`docs/uos/U5_CORE_REGRESSION_ACCEPTANCE.md`。
+- **未闭环**：UOS 20 1032 实机 FTS5 检索体验与重建耗时验证。
 
-### U6｜成果模板、导出与信创格式/字体兼容（进行中，2026-12-21 重新实现）
-- **背景**：原本地提交 `d9e7619`/`d8f27fd`（任务评论 23:38）因沙箱无凭据未推送、源码已丢失；按用户决策重新实现。
-- **成果**：分支 `feature/u6-report-templates-2026-12-20`（基线 `integration/uos-feat-merge...@5a7d2ea`），提交 `629803d`（GitHub `7e3e693`），**PR #73**（base `develop`）。
-  - A 平台/安全：schema v6（模板/版本/草稿/只追加事件四表）、15 个 Tauri 命令、导出边界校验、旧项目自愈迁移；
-  - B 字体/文档：`font_compat`（fc-list 探测、仿宋_GB2312/宋体/黑体/楷体别名、Noto/Source Han/文泉驿回退提示）；纯 Rust OOXML DOCX（`w:eastAsia`）/XLSX（5 表、无公式）；
-  - C 业务：真实数据生成草稿，结论/金额/意见占位；人工确认 + 独立复核（复核人≠编制人/提交人）后导出；状态机 `draft→confirmed→submitted→approved`；
-  - D 交付：OFD/7z 评估成文（不直接导出、不静默改名）；ZIP 成果包（DOCX/XLSX/MD + sources.csv + confirmations.csv + manifest.json，逐文件 SHA-256）。
-- **验证**：`cargo test --lib` **495 passed / 0 failed**（容器，与原记录完全一致）。
+### U6｜成果模板、导出与信创格式/字体兼容（进行中，2026-12-21 按 develop 基线重做）
+- **背景**：原分支 `feature/u6-report-templates-2026-12-20`（PR #73）与 develop 架构不同无法合并；按「以 develop 为基线重做」重写。
+- **成果**：分支 `feat/u4-u5-u6-develop-rework-2026-12-21`，**PR #113**。
+  - `report_templates.rs`：模板/模板版本/草稿/草稿事件四表 + 只追加触发器；`ensure_schema` 幂等补表且不改 `user_version`（保持 v5）；状态机 `draft→confirmed（编制人本人、无占位）→submitted→approved/rejected`，`reopen_draft` 支持驳回后修订；事件 `created/edited/confirmed/submitted/rejected/reopened/approved`；24 个测试；
+  - `report_export.rs`：纯 Rust OOXML —— DOCX（`w:eastAsia` 中文字体，`font_compat` 解析）、XLSX（5 张表、无公式、内联字符串）、ZIP 成果包（DOCX/XLSX/MD + `sources.csv` + `confirmations.csv` + `manifest.csv` 逐文件 SHA-256）；导出须在项目目录之外，拒绝已存在目标与符号链接；`verify_package` 复核包内一致性；OFD/7z 评估成文；19 个测试；
+  - `font_compat.rs`：fc-list 字体探测、仿宋_GB2312/宋体/黑体/楷体/微软雅黑别名映射与回退提示；7 个测试；
+  - `Cargo.toml` 新增 `zip = { version = "0.6", default-features = false, features = ["deflate"] }`；`App.tsx` 新增「项目成果：模板、草稿与人工复核」工作台；图标以 `*.png.b64` 文本基线 + `build.rs` 解码还原（Unix `generate_context!` 需 `icons/icon.png`）。
+- **验证**：`cargo test --lib` **224 passed / 0 failed**（容器）；`cargo clippy --all-targets -D warnings`、`cargo fmt --check` 通过；`npm test` 20 passed。
 - **文档**：`docs/uos/U6_REPORT_TEMPLATES_ACCEPTANCE.md`。
-- **未闭环**：UOS 20 1032 实机验收（WPS/永中打开与排版、字体回退提示、导出失败恢复）；向 `uos/tauri1` 回移。
+- **未闭环**：UOS 20 1032 实机验收（WPS/永中打开与 `w:eastAsia` 排版、字体回退提示、导出失败恢复、复核职责分离全流程）。
 
 ### U7｜信创生态与离线部署加固（进行中，2026-12-21 补入成果）
 - **成果**（任务评论 2026-12-20 23:54）：`/workspace/u7-hardening/` 交付：离线约束审计脚本+证据、多架构构建/依赖本地化脚本+证据、UOS 专项安全加固测试矩阵、CI 离线守门配置、交付报告。
@@ -133,9 +135,9 @@
 
 - 项目总纲明确：**UOS 是 Windows 稳定版之后的后续平台阶段，不挤占 Windows 十轮交付，不计入 Windows 十轮**。
 - Windows 主线近期进展（供参考）：PR #57（第 2/3 轮资料与 SQL 集成）、#51（不可变版本历史）、#47（项目驾驶舱/Word 导出）、#49/#48（持久化）。**12-21 更新**：develop 已并入第 1–8 轮整合代码（commit `338dd4a` 等），并新增 Office/WPS 预览线（PR #109/#110）与第 9–10 轮准备文档；**PR #75 已合并**（`feat(assets): integrate bulk metadata and manifest export`）。
-- **UOS 相关 GitHub 事实（12-21 核对）**：PR #34（UOS 20 功能合入 Tauri 2 主干）**已合并**；tag `v0.1.0-uos20` 已打；`uos/tauri1`、`uos/uos/tauri2-multiarch` 分支已推送；**U4/U5/U6 的 PR #72/#73/#74 仍为 open、未合并**（三个 PR 均无 CI check run，测试是容器本地跑的）。
+- **UOS 相关 GitHub 事实（12-21 核对）**：PR #34（UOS 20 功能合入 Tauri 2 主干）**已合并**；tag `v0.1.0-uos20` 已打；`uos/tauri1`、`uos/uos/tauri2-multiarch` 分支已推送；**原 U4/U5/U6 的 PR #72/#73/#74 与 develop 存在整文件冲突、无法合并，已按「以 develop 为基线重做」关闭**；重做成果为 **PR #113**（`feat/u4-u5-u6-develop-rework-2026-12-21`，base `develop`，本地 commit `a0ab4ee` + `84fdd3f`）。
 - ROADMAP 中「Later platform phase — UOS」仍为未勾选状态（develop 的 `docs/ROADMAP.md` 未同步）——建议在本轮 PR 合并后同步更新该条目。
-- 本轮新增 PR：#72（U5）、#73（U6）、#74（U4），均指向 `develop`。
+- 本轮新增 PR：#72（U5）、#73（U6）、#74（U4）曾指向 `develop`，因与 develop 并行实现冲突已于 12-21 关闭；重做新 PR **#113** 指向 `develop`。
 
 ---
 
@@ -145,7 +147,7 @@
 |---|---|---|
 | P0 | 全部阶段卡在 UOS 实机验收 | 在兆芯 UOS 20 1032 目标机执行各阶段验收清单，回填证据；容器/CI 通过不能替代 |
 | P0 | U8 已启动但结论 NO-GO | 前置：Windows 第 10 轮稳定版实机验收 + A–J 冻结；再推进 U8-A~D；发布文档包未入库 |
-| P0 | PR #72/#73/#74 待合并 | Review 三个 PR 并合入 `develop`；合并后 U4/U5/U6 入库闭环（当前 open、无 CI check run） |
+| P0 | PR #113 待合并 | Review 按 develop 重做的 U4/U5/U6（#72/#73/#74 已关闭）；合并后入库，仍需实机验收 |
 | P1 | U2 新成果未推送 | `u2/dde-desktop-compat`（`46997dc`/`8594156`）仅在本地，需推送开 PR |
 | P1 | U3 `fsvault`、U7 `u7-hardening` 未入库 | 将两处独立沙箱工程代码推送到仓库对应分支（U7 需先修 CSP 缺陷）；U3 成果包已存项目盘 |
 | P1 | U7 aarch64/LoongArch 硬缺口 | 补 CI lane 与真机安装产物；修 integration 分支 CSP 远程字体白名单 |
@@ -157,8 +159,8 @@
 
 ## 六、本次同步说明（2026-12-21）
 
-- 本文档同步了**本轮新实现/补齐的成果**：U4/U5/U6 代码已在 GitHub 新建分支并开 PR（#72/#73/#74），U7 离线加固成果补入汇总。
-- U5/U6 代码为**按任务评论成果描述重新实现**（原本地源码因沙箱无凭据未推送且已丢失），测试数与原记录吻合（U5 539、U6 495），仓库中提交 SHA 与本地提交 SHA 不同（重新实现产生了新提交）。
+- 本文档同步了**本轮新实现/补齐的成果**：U4/U5/U6 已按 develop 基线重做并开 PR #113（原 #72/#73/#74 已关闭），U7 离线加固成果补入汇总。
+- U5/U6 代码为**按任务评论成果描述重新实现**，后又因与 develop 冲突按「以 develop 为基线重做」重写；现测试数为全量 `cargo test --lib` 224 passed（U4 40 + U5 5 + U6 50 + 其他）。
 - 因沙箱无 GitHub CLI 凭据（`git push` 报 `could not read Username`），代码通过 GitHub MCP 接口以文件内容方式推送到分支；PK 已回读校验内容完整无损。
 - U3 `fsvault`、U7 `u7-hardening` 仍在独立沙箱、未入库，需后续在具备源码的环境中推送。
 - 文档严格区分「容器/CI 已验证」与「UOS 实机待验证」，不将未验收代码虚报为完成。
@@ -171,5 +173,5 @@
 - **U2 新成果**：`u2/dde-desktop-compat`（本地未推送）——desktopCompat、deb 打包目标、56/56 Node 测试、cargo test 20/20。
 - **UOS 20 适配 v0.1.0**：PR #34 已合并、tag `v0.1.0-uos20` 已发布、deb + sha256 在项目盘「统信UOS20适配成果」。
 - **项目盘同步目录**（12-21 11:20–11:23）：U3、U4、U5、U6、UOS20 适配成果共 5 处；U1/U7 无新增。
-- **GitHub 现状**：PR #72/#73/#74 仍 open、未合并、无 CI check run；develop 已含第 1–8 轮整合 + Office/WPS 预览线（PR #109/#110），PR #75 已合并。
+- **GitHub 现状**：PR #72/#73/#74 已关闭（与 develop 冲突不可合并）；重做 PR #113 open（base `develop`）；PR #112 已合并使 develop = `082bd13`；develop 已含第 1–8 轮整合 + Office/WPS 预览线（PR #109/#110），PR #75 已合并。
 - 全部 8 个阶段仍 running、0 个完成；卡点仍是 UOS 20 1032 实机验收。

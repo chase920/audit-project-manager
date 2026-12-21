@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 4;
+const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -166,6 +166,33 @@ const MIGRATIONS: &[(i64, &str)] = &[
         "ALTER TABLE audit_logs ADD COLUMN category TEXT NOT NULL DEFAULT '日常检查';
         ALTER TABLE audit_logs ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
         CREATE INDEX idx_audit_logs_category_date ON audit_logs(category, log_date);",
+    ),
+    (
+        5,
+        "CREATE TABLE search_assets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            asset_id TEXT NOT NULL UNIQUE REFERENCES assets(id) ON DELETE RESTRICT,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT ''
+        );
+        CREATE VIRTUAL TABLE search_assets_fts USING fts5(
+            title, body, content='search_assets', content_rowid='id', tokenize='unicode61'
+        );
+        CREATE TRIGGER search_assets_ai AFTER INSERT ON search_assets BEGIN
+            INSERT INTO search_assets_fts(rowid, title, body)
+            VALUES (new.id, new.title, new.body);
+        END;
+        CREATE TRIGGER search_assets_ad AFTER DELETE ON search_assets BEGIN
+            INSERT INTO search_assets_fts(search_assets_fts, rowid, title, body)
+            VALUES ('delete', old.id, old.title, old.body);
+        END;
+        CREATE TRIGGER search_assets_au AFTER UPDATE ON search_assets BEGIN
+            INSERT INTO search_assets_fts(search_assets_fts, rowid, title, body)
+            VALUES ('delete', old.id, old.title, old.body);
+            INSERT INTO search_assets_fts(rowid, title, body)
+            VALUES (new.id, new.title, new.body);
+        END;",
     ),
 ];
 

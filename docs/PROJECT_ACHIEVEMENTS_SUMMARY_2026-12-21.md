@@ -12,7 +12,7 @@
 |---|---|
 | 仓库基线 | `develop` 最新 `338dd4a`（2026-12-21 10:34），含第 1–4 轮主体 + 资料元数据等整合提交；后端仅有 7 个模块（app_registry / asset_store / audit_log_store / lib / main / project_store / sql_store） |
 | Windows 十轮 | 第 1–4 轮主体已并入 `develop`；**第 5–8 轮代码在各自分支（round5/6/7/8）上，尚未合并到 `develop`**；第 9–10 轮未开始 |
-| 合并 PR | 已合并：#34（UOS）#47 #48 #49 #51 #57 #61 #64 #75 等；待合并：#62 #63 有合并冲突、#72/#73/#74（UOS U4-U6）open |
+| 合并 PR | 已合并：#34（UOS）#47 #48 #49 #51 #57 #61 #64 #75 #112 等；待合并：#62 #63 有合并冲突；UOS U4-U6 已按 develop 基线重做为 **PR #113**（#72/#73/#74 已关闭） |
 | Windows 发布 | 首轮 Windows NSIS + 中文 MSI 安装包已构建上传 artifact，**Windows 10/11 实机安装/升级/卸载未验证** |
 | UOS 计划 | 8 个阶段（U1–U8）全部 `running`，**0 个正式闭环**；U8 已启动但结论 🔴 **NO-GO** |
 | 最大卡点 | ① Windows 10/11 实机验收未做；② UOS 20 1032（兆芯/WebKitGTK 2.30）实机验收未做 |
@@ -36,6 +36,8 @@
 
 **Windows 侧事实补充（PR 现状 12-21 12:16 拉取）**：共 100 条 PR 记录；已合并含 #34 #47 #48 #49 #51 #57 #61 #64 #75；#72/#73/#74 #109/#110 等 33 条 open；#62/#63 曾 CI-PASS 但冲突未合并。
 
+**12-21 更新**：PR #112（成果汇总与 UOS 进度对照）已合并进 `develop`（`082bd13`）；因原 UOS U4/U5/U6 分支与 develop 属于并行两套实现且无法合并（`mergeable_state: dirty`，合并接口 405 冲突），经确认「以 develop 为基线重做」，已新开 **PR #113**（`feat/u4-u5-u6-develop-rework-2026-12-21`）并关闭 #72/#73/#74。
+
 ---
 
 ## 三、统信 UOS 版（U1–U8，全部 running，0/8 闭环）
@@ -45,9 +47,9 @@
 | U1 | 平台工具链评估与构建底座 | ✅ `uos/tauri1`（`95f6e81`）、`uos/tauri2-multiarch`（`73bd475`） | 实机待做 | 实质完成，待实机 |
 | U2 | 桌面外壳、窗口与 DDE 兼容性 | ✅ `uos/tauri1`；⚠️ 新成果 `u2/dde-desktop-compat`（`46997dc`/`8594156`）**未推送** | 待 APM-009 实机 | 代码完成，待推送+实机 |
 | U3 | 文件系统与路径安全适配 | ⚠️ `fsvault` 独立沙箱**未入库**（成果包已传项目盘） | 本地 Ubuntu 123 测试通过 | 待入库+实机 |
-| U4 | 项目管理与持久化回归 | ✅ 分支 `feat/u4-project-persistence-regression-2026-12-20`（`c39fcad`）**PR #74** | 容器 523 测试通过；实机未做 | 待合并+实机 |
-| U5 | 资料/SQL/日志/异常/检索核心功能回归 | ✅ `uos/u5-core-regression`（`0addbf0`）**PR #72** | 容器 539 测试通过；实机未做 | 待合并+实机 |
-| U6 | 成果模板、导出与信创格式/字体兼容 | ✅ `feature/u6-report-templates-2026-12-20`（`7e3e693`）**PR #73** | 容器 495 测试通过；实机未做 | 待合并+实机 |
+| U4 | 项目管理与持久化回归 | ✅ 按 develop 基线重做：`feat/u4-u5-u6-develop-rework-2026-12-21` **PR #113**（含 40 场景回归 `project_persistence_regression.rs`）；原 PR #74 已关闭 | 容器 `cargo test --lib` 224 通过；实机未做 | 待合并+实机 |
+| U5 | 资料/SQL/日志/异常/检索核心功能回归 | ✅ 按 develop 基线重做：**PR #113**（schema v5 `search_assets` + FTS5 触发器、`search_assets`/`rebuild_asset_search_index`/`archive_sort_key`、界面检索与重建）；原 PR #72 已关闭 | 容器 224 测试通过；实机未做 | 待合并+实机 |
+| U6 | 成果模板、导出与信创格式/字体兼容 | ✅ 按 develop 基线重做：**PR #113**（`report_templates`/`report_export`/`font_compat`，复核链 + DOCX/XLSX/ZIP 导出 + 字体回退）；原 PR #73 已关闭 | 容器 224 测试通过；实机未做 | 待合并+实机 |
 | U7 | 信创生态与离线部署加固 | ⚠️ `u7-hardening` 未入库 | 静态通过；1 项 CSP 缺陷、aarch64/LoongArch 缺口 | 待入库+修复+实机 |
 | U8 | UOS 候选版与实机验收发布 | ❌ 发布文档包仅在工作区，未入库 | 🔴 **NO-GO**（前置门槛未满足），拆出 U8-A~D 待开始 | 已启动、NO-GO |
 
@@ -64,7 +66,7 @@
 | P0 | Windows 10/11 实机安装/升级/卸载与业务验收未做（十轮完成的硬门槛） |
 | P0 | UOS 20 1032 实机验收未做（U1–U7 全部卡在此；U8 因此 NO-GO） |
 | P0 | 第 5 轮异常事项与证据链未集成（PR #59 关闭）；#62/#63 合并冲突未解 |
-| P0 | UOS PR #72/#73/#74 待 review/合并（合入 `develop` 才入库） |
+| P0 | UOS 重做 PR #113 待 review/合并（合入 `develop` 才入库）；#72/#73/#74 已关闭 |
 | P1 | U2 新成果 `u2/dde-desktop-compat` 未推送；U3 `fsvault`、U7 `u7-hardening` 未入库 |
 | P1 | U7 缺口：`integration` 分支 CSP 仍白名单 `fonts.googleapis.com`/`fonts.gstatic.com`；aarch64/LoongArch 无 CI lane 与真机产物 |
 | P1 | U8 发布文档包未入库（`/workspace/U8-UOS发布包/`） |

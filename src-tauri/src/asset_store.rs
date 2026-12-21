@@ -309,10 +309,26 @@ pub fn update_asset_metadata(
             params![category, serialized, asset_id],
         )
         .map_err(|error| format!("更新资料元数据失败：{error}"))?;
+    refresh_asset_search_row(&transaction, asset_id)?;
     transaction
         .commit()
         .map_err(|error| format!("提交资料元数据事务失败：{error}"))?;
     parse_asset_metadata(category, &serialized)
+}
+
+/// 同步单条资料搜索索引行，供元数据更新后调用。
+fn refresh_asset_search_row(connection: &Connection, asset_id: &str) -> Result<(), String> {
+    connection
+        .execute(
+            "UPDATE search_assets
+             SET title = (SELECT original_name FROM assets WHERE id = ?1),
+                 body = (SELECT original_name || ' ' || relative_path || ' ' || category
+                         FROM assets WHERE id = ?1)
+             WHERE asset_id = ?1",
+            [asset_id],
+        )
+        .map_err(|error| format!("同步资料搜索索引失败：{error}"))?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -535,6 +551,7 @@ pub fn bulk_update_asset_metadata(
             "UPDATE assets SET category = ?1, metadata_json = ?2 WHERE id = ?3 AND deleted_at IS NULL",
             params![category_value, serialized, asset_id],
         ).map_err(|error| format!("批量更新资料元数据失败：{error}"))?;
+        refresh_asset_search_row(&transaction, asset_id)?;
     }
     let updated = unique_ids.len();
     transaction
@@ -544,7 +561,13 @@ pub fn bulk_update_asset_metadata(
 }
 
 pub fn export_asset_manifest(project_path: &str) -> Result<String, String> {
-    let assets = list_assets(project_path)?;
+    let mut assets = list_assets(project_path)?;
+    // 清单按自然排序键输出（归档编号按数值而非字典序），与界面展示顺序一致。
+    assets.sort_by(|left, right| {
+        archive_sort_key(&left.original_name)
+            .cmp(&archive_sort_key(&right.original_name))
+            .then_with(|| left.id.cmp(&right.id))
+    });
     let mut entries = Vec::with_capacity(assets.len());
     for asset in assets {
         let asset_id = asset.id.clone();
@@ -586,6 +609,9 @@ pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
     connection
         .busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|e| e.to_string())?;
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| format!("启用 SQLite 外键约束失败：{e}"))?;
     let mut statement = connection
         .prepare(
             "SELECT a.id, a.original_name, a.relative_path, a.media_type, a.size_bytes,
@@ -598,23 +624,184 @@ pub fn list_assets(project_path: &str) -> Result<Vec<AssetRecord>, String> {
         )
         .map_err(|e| format!("准备资料列表查询失败：{e}"))?;
     let rows = statement
-        .query_map([], |row| {
-            Ok(AssetRecord {
-                id: row.get(0)?,
-                original_name: row.get(1)?,
-                relative_path: row.get(2)?,
-                media_type: row.get(3)?,
-                size_bytes: row.get::<_, i64>(4)?.max(0) as u64,
-                sha256: row.get(5)?,
-                category: row.get(6)?,
-                imported_at: row.get(7)?,
-                version_count: row.get::<_, i64>(8)?.max(0) as u32,
-                duplicate_reference_count: row.get::<_, i64>(9)?.max(0) as u32,
-            })
-        })
+        .query_map([], map_asset_record)
         .map_err(|e| format!("查询资料列表失败：{e}"))?;
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("读取资料列表失败：{e}"))
+}
+
+fn map_asset_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<AssetRecord> {
+    Ok(AssetRecord {
+        id: row.get(0)?,
+        original_name: row.get(1)?,
+        relative_path: row.get(2)?,
+        media_type: row.get(3)?,
+        size_bytes: row.get::<_, i64>(4)?.max(0) as u64,
+        sha256: row.get(5)?,
+        category: row.get(6)?,
+        imported_at: row.get(7)?,
+        version_count: row.get::<_, i64>(8)?.max(0) as u32,
+        duplicate_reference_count: row.get::<_, i64>(9)?.max(0) as u32,
+    })
+}
+
+/// 全文检索资料：最少 2 个字符，通过 FTS5 外部内容索引匹配名称/相对路径/分类。
+///
+/// 与 `list_assets` 保持相同排序与返回结构，便于前端复用同一列表组件。
+pub fn search_assets(project_path: &str, query: &str) -> Result<Vec<AssetRecord>, String> {
+    let needle = query.trim();
+    if needle.chars().count() < 2 {
+        return Ok(Vec::new());
+    }
+    let root = project_root(project_path)?;
+    let database = root.join(".audit").join("project.db");
+    let connection = Connection::open(database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    let match_expression = format!("\"{}\"", needle.replace('"', "\"\""));
+    let mut statement = connection
+        .prepare(
+            "SELECT a.id, a.original_name, a.relative_path, a.media_type, a.size_bytes,
+                a.sha256, a.category, a.imported_at, COUNT(v.id),
+                (SELECT COUNT(*) FROM asset_duplicate_references r WHERE r.asset_id = a.id)
+         FROM search_assets_fts f
+         JOIN search_assets d ON d.rowid = f.rowid
+         JOIN assets a ON a.id = d.asset_id
+         LEFT JOIN asset_versions v ON v.asset_id = a.id
+         WHERE f.search_assets_fts MATCH ?1 AND a.deleted_at IS NULL
+         GROUP BY a.id
+         ORDER BY a.imported_at DESC, a.id DESC",
+        )
+        .map_err(|e| format!("准备资料搜索查询失败：{e}"))?;
+    let rows = statement
+        .query_map([&match_expression], map_asset_record)
+        .map_err(|e| format!("执行资料搜索失败：{e}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("读取资料搜索结果失败：{e}"))
+}
+
+/// 索引重建来源：由 `search_assets` 检索的字段集合（名称 + 相对路径 + 分类）。
+fn search_source(original_name: &str, relative_path: &str, category: &str) -> String {
+    format!("{original_name} {relative_path} {category}")
+}
+
+/// 重建资料全文索引（FTS5 外部内容表），返回当前项目被索引的资料数。
+///
+/// 单个事务内完成：清理已删除资料的索引行、补齐缺失资料、刷新名称/路径/分类
+/// 发生变化的索引行，最后对 FTS5 外部内容表执行 `rebuild` 以校验磁盘索引。
+/// 幂等：重复执行不会产生重复行，也不会影响其他实体（如 `audit_logs`）。
+pub fn rebuild_asset_search_index(project_path: &str) -> Result<usize, String> {
+    let root = project_root(project_path)?;
+    let database = root.join(".audit").join("project.db");
+    let mut connection =
+        Connection::open(&database).map_err(|e| format!("打开项目数据库失败：{e}"))?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("启动索引重建事务失败：{e}"))?;
+
+    // 1. 删除已移除/软删除资料对应的索引行。
+    transaction
+        .execute(
+            "DELETE FROM search_assets
+             WHERE asset_id NOT IN (SELECT id FROM assets WHERE deleted_at IS NULL)",
+            [],
+        )
+        .map_err(|e| format!("清理失效资料索引失败：{e}"))?;
+
+    // 2. 为尚无索引行的资料补齐来源文本。
+    transaction
+        .execute(
+            "INSERT INTO search_assets(asset_id, title, body)
+             SELECT a.id, a.original_name,
+                    a.original_name || ' ' || a.relative_path || ' ' || a.category
+             FROM assets a
+             WHERE a.deleted_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM search_assets s WHERE s.asset_id = a.id)",
+            [],
+        )
+        .map_err(|e| format!("补齐缺失资料索引失败：{e}"))?;
+
+    // 3. 刷新来源文本已变化的索引行（名称/路径/分类任一变化）。
+    transaction
+        .execute(
+            "UPDATE search_assets
+             SET title = (SELECT original_name FROM assets WHERE id = search_assets.asset_id),
+                 body = (SELECT original_name || ' ' || relative_path || ' ' || category
+                         FROM assets WHERE id = search_assets.asset_id)
+             WHERE EXISTS (
+                 SELECT 1 FROM assets a
+                 WHERE a.id = search_assets.asset_id
+                   AND (a.original_name <> search_assets.title
+                        OR a.original_name || ' ' || a.relative_path || ' ' || a.category
+                           <> search_assets.body)
+             )",
+            [],
+        )
+        .map_err(|e| format!("刷新过期资料索引失败：{e}"))?;
+
+    // 4. 用外部内容表重建 FTS5 磁盘索引。
+    transaction
+        .execute(
+            "INSERT INTO search_assets_fts(search_assets_fts) VALUES('rebuild')",
+            [],
+        )
+        .map_err(|e| format!("重建资料全文索引失败：{e}"))?;
+
+    let count: i64 = transaction
+        .query_row("SELECT COUNT(*) FROM search_assets", [], |row| row.get(0))
+        .map_err(|e| format!("统计资料索引数量失败：{e}"))?;
+    transaction
+        .commit()
+        .map_err(|e| format!("提交索引重建事务失败：{e}"))?;
+    Ok(count.max(0) as usize)
+}
+
+/// 归档排序键：把资料名称/路径规范化为可跨平台排序的文本。
+///
+/// 统一小写、去除路径分隔符差异，并将连续数字段按数值长度零填充，
+/// 使 `资料2` 排在 `资料10` 之前（自然排序），与 Windows/UOS 文件管理器一致。
+pub fn archive_sort_key(text: &str) -> String {
+    let mut key = String::with_capacity(text.len());
+    let mut digits = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+            continue;
+        }
+        flush_digits(&mut key, &mut digits);
+        let lower = ch.to_lowercase().next().unwrap_or(ch);
+        if lower == '\\' || lower == '/' {
+            key.push('/');
+        } else if !lower.is_whitespace() {
+            key.push(lower);
+        }
+    }
+    flush_digits(&mut key, &mut digits);
+    key
+}
+
+fn flush_digits(key: &mut String, digits: &mut String) {
+    if digits.is_empty() {
+        return;
+    }
+    let trimmed = digits.trim_start_matches('0');
+    // 很长的数字串（超过 20 位，如哈希片段）截断尾部以维持 20 位定长排序键。
+    let bounded = if trimmed.len() > 20 {
+        &trimmed[..20]
+    } else {
+        trimmed
+    };
+    let value = if bounded.is_empty() {
+        0u128
+    } else {
+        bounded.parse::<u128>().unwrap_or(0)
+    };
+    key.push_str(&format!("{value:020}"));
+    digits.clear();
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -1310,6 +1497,19 @@ pub fn import_asset(
         let _ = fs::remove_file(&destination);
         return Err(format!("保存资料初始版本失败，原始文件已回滚：{error}"));
     }
+    if let Err(error) = transaction.execute(
+        "INSERT INTO search_assets(asset_id, title, body, updated_at)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![
+            id,
+            name,
+            search_source(&name, &relative_path, &category),
+            timestamp
+        ],
+    ) {
+        let _ = fs::remove_file(&destination);
+        return Err(format!("建立资料搜索索引失败，原始文件已回滚：{error}"));
+    }
     transaction.commit().map_err(|e| {
         let _ = fs::remove_file(&destination);
         format!("提交资料导入事务失败，原始文件已回滚：{e}")
@@ -1339,6 +1539,35 @@ mod tests {
     };
     static NEXT: AtomicU64 = AtomicU64::new(1);
 
+    /// 与 `project_store` schema v5 一致的精简测试表结构（含 FTS5 外部内容表）。
+    const CATALOG_SCHEMA: &str = "CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', imported_at TEXT, deleted_at TEXT);
+        CREATE TABLE asset_versions (id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, version_no INTEGER NOT NULL, relative_path TEXT UNIQUE, size_bytes INTEGER, sha256 TEXT, note TEXT, created_at TEXT, UNIQUE(asset_id, version_no));
+        CREATE TABLE asset_duplicate_references (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, source_name TEXT NOT NULL, source_path TEXT NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(asset_id, source_path));
+        CREATE TABLE search_assets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            asset_id TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT ''
+        );
+        CREATE VIRTUAL TABLE search_assets_fts USING fts5(
+            title, body, content='search_assets', content_rowid='id', tokenize='unicode61'
+        );
+        CREATE TRIGGER search_assets_ai AFTER INSERT ON search_assets BEGIN
+            INSERT INTO search_assets_fts(rowid, title, body)
+            VALUES (new.id, new.title, new.body);
+        END;
+        CREATE TRIGGER search_assets_ad AFTER DELETE ON search_assets BEGIN
+            INSERT INTO search_assets_fts(search_assets_fts, rowid, title, body)
+            VALUES ('delete', old.id, old.title, old.body);
+        END;
+        CREATE TRIGGER search_assets_au AFTER UPDATE ON search_assets BEGIN
+            INSERT INTO search_assets_fts(search_assets_fts, rowid, title, body)
+            VALUES ('delete', old.id, old.title, old.body);
+            INSERT INTO search_assets_fts(rowid, title, body)
+            VALUES (new.id, new.title, new.body);
+        END;";
+
     fn metadata_update(
         category: &str,
         tags: Vec<String>,
@@ -1365,7 +1594,7 @@ mod tests {
         ));
         fs::create_dir_all(root.join(".audit")).unwrap();
         let db = Connection::open(root.join(".audit/project.db")).unwrap();
-        db.execute_batch("CREATE TABLE assets (id TEXT PRIMARY KEY, relative_path TEXT UNIQUE, original_name TEXT, media_type TEXT, size_bytes INTEGER, sha256 TEXT, category TEXT, metadata_json TEXT NOT NULL DEFAULT '{}', imported_at TEXT, deleted_at TEXT); CREATE TABLE asset_versions (id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, version_no INTEGER NOT NULL, relative_path TEXT UNIQUE, size_bytes INTEGER, sha256 TEXT, note TEXT, created_at TEXT, UNIQUE(asset_id, version_no)); CREATE TABLE asset_duplicate_references (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, source_name TEXT NOT NULL, source_path TEXT NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(asset_id, source_path));").unwrap();
+        db.execute_batch(CATALOG_SCHEMA).unwrap();
         drop(db);
         let source = root.with_extension("csv");
         fs::write(&source, b"evidence,amount\nA,100\n").unwrap();
@@ -2069,5 +2298,155 @@ mod tests {
         assert!(!diff.text_comparable);
         assert_eq!(diff.from_size_bytes, 1048577);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    // ── U5：资料全文检索 / 索引重建 / 归档排序键 ─────────────────────────
+
+    #[test]
+    fn import_writes_search_index_entry_and_finds_by_keyword() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let asset_id = imported.asset_id.unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        let indexed: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM search_assets WHERE asset_id = ?1",
+                [&asset_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexed, 1);
+        drop(connection);
+        // fixture 文件名即 <临时目录名>.csv；用文件名中的检索词命中，并验证 2 字符阈值。
+        let name = imported.original_name.clone();
+        let keyword: String = name.chars().take(10).collect();
+        let found = search_assets(root.to_str().unwrap(), &keyword).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, asset_id);
+        assert_eq!(found[0].original_name, name);
+        assert!(search_assets(
+            root.to_str().unwrap(),
+            &name.chars().take(1).collect::<String>()
+        )
+        .unwrap()
+        .is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rebuild_asset_search_index_repairs_missing_and_stale_rows() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let asset_id = imported.asset_id.unwrap();
+        {
+            let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+            connection.execute("DELETE FROM search_assets", []).unwrap();
+        }
+        let name = imported.original_name.clone();
+        let keyword: String = name.chars().take(10).collect();
+        assert!(search_assets(root.to_str().unwrap(), &keyword)
+            .unwrap()
+            .is_empty());
+        let count = rebuild_asset_search_index(root.to_str().unwrap()).unwrap();
+        assert_eq!(count, 1);
+        assert_eq!(
+            search_assets(root.to_str().unwrap(), &keyword)
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // 篡改标题模拟旧版本索引漂移：重建后按新名称可检索。
+        {
+            let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+            connection.execute("UPDATE search_assets SET title = '旧标题', body = '旧正文' WHERE asset_id = ?1", [&asset_id]).unwrap();
+        }
+        rebuild_asset_search_index(root.to_str().unwrap()).unwrap();
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        let (title, body): (String, String) = connection
+            .query_row(
+                "SELECT title, body FROM search_assets WHERE asset_id = ?1",
+                [&asset_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(title, name);
+        assert!(body.contains(&name));
+        assert!(body.contains("公共资料"));
+        drop(connection);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn search_index_drops_rows_for_removed_assets_and_keeps_other_entities() {
+        let (root, source) = fixture();
+        let imported =
+            import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        let asset_id = imported.asset_id.unwrap();
+        {
+            let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+            connection
+                .execute("DELETE FROM assets WHERE id = ?1", [&asset_id])
+                .unwrap();
+            // 模拟另一实体的索引行：重建只应清理资产行，不应触碰它。
+            connection.execute_batch("CREATE TABLE IF NOT EXISTS other_entity_index (id INTEGER PRIMARY KEY, note TEXT); INSERT INTO other_entity_index(note) VALUES('保留');").unwrap();
+        }
+        let count = rebuild_asset_search_index(root.to_str().unwrap()).unwrap();
+        assert_eq!(count, 0);
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        let remaining: i64 = connection
+            .query_row("SELECT COUNT(*) FROM search_assets", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(remaining, 0);
+        let other: i64 = connection
+            .query_row("SELECT COUNT(*) FROM other_entity_index", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(other, 1);
+        drop(connection);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rebuild_search_index_is_idempotent() {
+        let (root, source) = fixture();
+        import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
+        assert_eq!(
+            rebuild_asset_search_index(root.to_str().unwrap()).unwrap(),
+            1
+        );
+        assert_eq!(
+            rebuild_asset_search_index(root.to_str().unwrap()).unwrap(),
+            1
+        );
+        let connection = Connection::open(root.join(".audit/project.db")).unwrap();
+        let rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM search_assets", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
+        let fts_rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM search_assets_fts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(fts_rows, 1);
+        drop(connection);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn archive_sort_key_orders_numerically_and_normalizes_paths() {
+        let mut samples = vec!["卷宗10", "卷宗2", "A\\b.txt", "a/B.TXT", " 卷宗1"];
+        samples.sort_by_key(|name| archive_sort_key(name));
+        // 空白与大小写不影响顺序；Windows 反斜杠与正斜杠等价；数字按数值排序。
+        assert_eq!(
+            samples,
+            vec!["A\\b.txt", "a/B.TXT", " 卷宗1", "卷宗2", "卷宗10"]
+        );
+        assert_eq!(archive_sort_key("A\\b.txt"), archive_sort_key("a/B.TXT"));
+        assert_eq!(archive_sort_key("卷宗02号"), archive_sort_key("卷宗2号"));
     }
 }

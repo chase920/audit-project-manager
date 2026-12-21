@@ -34,3 +34,6 @@ coverage/
 playwright-report/
 test-results/
 *.log
+
+# PNG icons are restored from *.png.b64 by src-tauri/build.rs
+src-tauri/icons/*.png

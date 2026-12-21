@@ -1,8 +1,14 @@
 mod app_registry;
 mod asset_store;
 mod audit_log_store;
+mod font_compat;
 mod project_store;
+mod report_export;
+mod report_templates;
 mod sql_store;
+
+#[cfg(test)]
+mod project_persistence_regression;
 
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
@@ -80,6 +86,19 @@ fn set_active_project(
 #[tauri::command]
 fn list_assets(project_path: String) -> Result<Vec<asset_store::AssetRecord>, String> {
     asset_store::list_assets(&project_path)
+}
+
+#[tauri::command]
+fn search_assets(
+    project_path: String,
+    query: String,
+) -> Result<Vec<asset_store::AssetRecord>, String> {
+    asset_store::search_assets(&project_path, &query)
+}
+
+#[tauri::command]
+fn rebuild_search_index(project_path: String) -> Result<usize, String> {
+    asset_store::rebuild_asset_search_index(&project_path)
 }
 
 #[tauri::command]
@@ -325,6 +344,162 @@ fn export_asset_manifest(project_path: String) -> Result<String, String> {
     asset_store::export_asset_manifest(&project_path)
 }
 
+#[tauri::command]
+fn ensure_report_builtin_templates(project_path: String) -> Result<usize, String> {
+    report_templates::ensure_builtin_templates(std::path::Path::new(&project_path))
+}
+
+#[tauri::command]
+fn list_report_templates(
+    project_path: String,
+) -> Result<Vec<report_templates::ReportTemplate>, String> {
+    report_templates::list_templates(std::path::Path::new(&project_path))
+}
+
+#[tauri::command]
+fn save_report_template(
+    project_path: String,
+    id: Option<String>,
+    name: String,
+    category: String,
+    description: String,
+    body_markdown: String,
+    change_note: String,
+) -> Result<report_templates::ReportTemplate, String> {
+    report_templates::save_template(
+        std::path::Path::new(&project_path),
+        id.as_deref(),
+        &name,
+        &category,
+        &description,
+        &body_markdown,
+        &change_note,
+    )
+}
+
+#[tauri::command]
+fn list_report_template_versions(
+    project_path: String,
+    template_id: String,
+) -> Result<Vec<String>, String> {
+    report_templates::template_versions(std::path::Path::new(&project_path), &template_id)
+}
+
+#[tauri::command]
+fn list_report_drafts(project_path: String) -> Result<Vec<report_templates::ReportDraft>, String> {
+    report_templates::list_drafts(std::path::Path::new(&project_path))
+}
+
+#[tauri::command]
+fn create_report_draft(
+    project_path: String,
+    template_id: String,
+    title: String,
+    prepared_by: String,
+) -> Result<report_templates::ReportDraft, String> {
+    report_templates::create_draft(
+        std::path::Path::new(&project_path),
+        &template_id,
+        &title,
+        &prepared_by,
+    )
+}
+
+#[tauri::command]
+fn update_report_draft(
+    project_path: String,
+    draft_id: String,
+    content_markdown: String,
+    editor: String,
+) -> Result<report_templates::ReportDraft, String> {
+    report_templates::update_draft(
+        std::path::Path::new(&project_path),
+        &draft_id,
+        &content_markdown,
+        &editor,
+    )
+}
+
+#[tauri::command]
+fn confirm_report_draft(
+    project_path: String,
+    draft_id: String,
+    actor: String,
+) -> Result<report_templates::ReportDraft, String> {
+    report_templates::confirm_draft(std::path::Path::new(&project_path), &draft_id, &actor)
+}
+
+#[tauri::command]
+fn submit_report_draft(
+    project_path: String,
+    draft_id: String,
+    submitter: String,
+) -> Result<report_templates::ReportDraft, String> {
+    report_templates::submit_draft(std::path::Path::new(&project_path), &draft_id, &submitter)
+}
+
+#[tauri::command]
+fn review_report_draft(
+    project_path: String,
+    draft_id: String,
+    reviewer: String,
+    approve: bool,
+    note: String,
+) -> Result<report_templates::ReportDraft, String> {
+    report_templates::review_draft(
+        std::path::Path::new(&project_path),
+        &draft_id,
+        &reviewer,
+        approve,
+        &note,
+    )
+}
+
+#[tauri::command]
+fn reopen_report_draft(
+    project_path: String,
+    draft_id: String,
+    actor: String,
+) -> Result<report_templates::ReportDraft, String> {
+    report_templates::reopen_draft(std::path::Path::new(&project_path), &draft_id, &actor)
+}
+
+#[tauri::command]
+fn list_report_draft_events(
+    project_path: String,
+    draft_id: String,
+) -> Result<Vec<report_templates::DraftEvent>, String> {
+    report_templates::draft_events(std::path::Path::new(&project_path), &draft_id)
+}
+
+#[tauri::command]
+fn export_report_package(
+    project_path: String,
+    draft_id: String,
+    output_path: String,
+) -> Result<report_templates::ExportReceipt, String> {
+    report_export::export_package(
+        std::path::Path::new(&project_path),
+        &draft_id,
+        std::path::Path::new(&output_path),
+    )
+}
+
+#[tauri::command]
+fn verify_report_package(package_path: String) -> Result<Vec<String>, String> {
+    report_export::verify_package(std::path::Path::new(&package_path))
+}
+
+#[tauri::command]
+fn report_font_compatibility() -> Vec<font_compat::FontResolution> {
+    report_templates::font_compatibility_report()
+}
+
+#[tauri::command]
+fn report_ofd_7z_assessment() -> Vec<(String, String)> {
+    report_export::ofd_7z_assessment()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -340,6 +515,8 @@ pub fn run() {
             set_active_project,
             import_asset,
             list_assets,
+            search_assets,
+            rebuild_search_index,
             list_asset_versions,
             add_asset_version,
             restore_asset_version,
@@ -366,7 +543,23 @@ pub fn run() {
             list_log_backlinks,
             list_audit_log_templates,
             save_audit_log_template,
-            render_audit_log_template
+            render_audit_log_template,
+            ensure_report_builtin_templates,
+            list_report_templates,
+            save_report_template,
+            list_report_template_versions,
+            list_report_drafts,
+            create_report_draft,
+            update_report_draft,
+            confirm_report_draft,
+            submit_report_draft,
+            review_report_draft,
+            reopen_report_draft,
+            list_report_draft_events,
+            export_report_package,
+            verify_report_package,
+            report_font_compatibility,
+            report_ofd_7z_assessment
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
