@@ -1,0 +1,73 @@
+name: Clean up obsolete branches
+
+# 只删除 .github/branch-cleanup-allowlist.txt 中显式列出的分支。
+# 保护规则：develop / main / uos/* 永远跳过；仍有 open PR 的分支跳过；不存在的分支跳过。
+# 触发方式：
+#   1) 把修改后的 allowlist 推送到 develop（合并清单 PR 时执行一次）；
+#   2) 手动 workflow_dispatch（默认 dry_run=true，只打印不删除）。
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - ".github/branch-cleanup-allowlist.txt"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只打印将要删除的分支，不实际删除"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: audit-project-manager-branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete merged and obsolete branches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Delete allowlisted branches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          allowlist=".github/branch-cleanup-allowlist.txt"
+          if [ ! -f "$allowlist" ]; then
+            echo "allowlist file not found: $allowlist"
+            exit 1
+          fi
+          echo "dry_run=${DRY_RUN}"
+          while IFS= read -r raw || [ -n "$raw" ]; do
+            branch="${raw%%#*}"
+            branch="$(printf '%s' "$branch" | tr -d '[:space:]')"
+            [ -z "$branch" ] && continue
+            case "$branch" in
+              develop|main|uos/*)
+                echo "skip protected branch: $branch"
+                continue
+                ;;
+            esac
+            open_prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq 'length')"
+            if [ "$open_prs" != "0" ]; then
+              echo "skip branch with open PR: $branch"
+              continue
+            fi
+            if [ "${DRY_RUN}" = "true" ]; then
+              echo "[dry-run] would delete: $branch"
+              continue
+            fi
+            if gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" >/dev/null 2>&1; then
+              echo "deleted: $branch"
+            else
+              echo "skip (not found or delete failed): $branch"
+            fi
+          done < "$allowlist"

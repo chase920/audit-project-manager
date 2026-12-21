@@ -12,6 +12,10 @@
 
 本项目尚未达到稳定正式版标准。请以 [路线图](docs/ROADMAP.md)、[更新日志](CHANGELOG.md)、[开发历史](docs/DEVELOPMENT_HISTORY.md) 和 Actions 验证为准。
 
+## 测试安装包
+- Windows 滚动测试包（每次合并进 `develop` 自动重建并覆盖）：[test-build-latest](https://github.com/chase920/audit-project-manager/releases/tag/test-build-latest)。校验方式与测试范围见 [docs/TEST_BUILD.md](docs/TEST_BUILD.md)。
+- UOS 20 预编译包：[v0.1.0-uos20](https://github.com/chase920/audit-project-manager/releases/tag/v0.1.0-uos20)（Tauri 1.8 / `uos/tauri1` 分支构建）。
+
 ## 技术路线
 - Rust + Tauri 2：桌面应用与核心业务
 - React + TypeScript：用户界面

@@ -1,5 +1,16 @@
 # 更新日志
 
+## [0.2.0-2 测试构建（test-build-latest）] - 2026-12-21
+
+### 新增
+- PR #113 合入（`dca4ec9`）：U4 项目管理与持久化回归（40 场景）、U5 资料检索索引（schema v5 + FTS5）检索与重建、U6 成果模板/人工复核链/DOCX·XLSX·ZIP 成果包导出与字体兼容。
+- CI：合并进 `develop` 时自动构建 Windows NSIS `.exe` / MSI `.msi` 并刷新预发布 Release `test-build-latest`（含 `SHA256SUMS.txt`），说明见 `docs/TEST_BUILD.md`。
+- 新增已合并/已关闭旧分支清理工作流（`.github/workflows/branch-cleanup.yml` + 清单文件）。
+
+### 验证状态
+- `cargo test --lib` 225 passed / 0 failed；Windows 质量门禁（前端构建与测试、fmt、Clippy、cargo check/test）通过。
+- 本条目为测试构建记录，不是稳定版；Windows 10/11 与 UOS 20 专业版 1032 实机验收均未完成。
+
 ## [0.2.0-2] - 2026-12-19（Windows 候选版）
 
 ### 新增
