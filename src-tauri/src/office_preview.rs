@@ -669,4 +669,50 @@ mod tests {
         assert!(read_office_preview(&root, "no-rel.xlsx").unwrap_err().contains("缺少必要内容"));
     }
 
+
+    #[test]
+    fn reads_wps_zip_container_with_wordprocessingml_payload() {
+        let bytes = archive(&[("word/document.xml", r#"<w:document><w:body><w:p><w:r><w:t>WPS 文档正文</w:t></w:r></w:p></w:body></w:document>"#)]);
+        let (_temp, root) = project_with_file("sample.wps", &bytes);
+        let result = read_office_preview(&root, "sample.wps").unwrap();
+        assert_eq!(result.format, "docx");
+        assert_eq!(result.paragraphs, vec!["WPS 文档正文"]);
+    }
+
+    #[test]
+    fn reads_et_zip_container_with_spreadsheet_payload() {
+        let bytes = archive(&[
+            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="ET 表格" r:id="rId1"/></sheets></workbook>"#),
+            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            ("xl/worksheets/sheet1.xml", r#"<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>ET 数据</t></is></c></row></sheetData></worksheet>"#),
+        ]);
+        let (_temp, root) = project_with_file("sample.et", &bytes);
+        let result = read_office_preview(&root, "sample.et").unwrap();
+        assert_eq!(result.format, "xlsx");
+        assert_eq!(result.sheets[0].rows[0][0], "ET 数据");
+    }
+
+    #[test]
+    fn extracts_text_from_powerpoint_slides() {
+        let bytes = archive(&[
+            ("ppt/slides/slide1.xml", r#"<p:sld><p:sp><p:txBody><a:p><a:r><a:t>第一张幻灯片</a:t></a:r></a:p></p:txBody></p:sp></p:sld>"#),
+            ("ppt/slides/slide2.xml", r#"<p:sld><p:sp><p:txBody><a:p><a:r><a:t>第二张幻灯片</a:t></a:r></a:p></p:txBody></p:sp></p:sld>"#),
+        ]);
+        let (_temp, root) = project_with_file("slides.pptx", &bytes);
+        let result = read_office_preview(&root, "slides.pptx").unwrap();
+        assert_eq!(result.format, "pptx");
+        assert_eq!(result.paragraphs.len(), 2);
+        assert!(result.paragraphs[0].contains("第一张幻灯片"));
+        assert!(result.paragraphs[1].contains("第二张幻灯片"));
+    }
+
+    #[test]
+    fn explains_legacy_ole_preview_conversion_requirement() {
+        let ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+        let (_temp, root) = project_with_file("legacy.wps", &ole);
+        let error = read_office_preview(&root, "legacy.wps").unwrap_err();
+        assert!(error.contains("旧版二进制 Office/WPS"));
+        assert!(error.contains("另存为 DOCX/XLSX/PPTX"));
+    }
+
 }
