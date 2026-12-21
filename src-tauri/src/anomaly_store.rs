@@ -531,7 +531,7 @@ pub fn list_anomaly_history(
          FROM anomaly_status_history WHERE anomaly_id = ?1 ORDER BY changed_at, id",
         )
         .map_err(|error| error.to_string())?;
-    statement
+    let rows = statement
         .query_map([anomaly_id], |row| {
             Ok(AnomalyHistoryRecord {
                 id: row.get(0)?,
