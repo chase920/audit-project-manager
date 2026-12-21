@@ -500,7 +500,7 @@ pub fn list_anomaly_evidence(
         "SELECT id, source_id, target_type, target_id, relation_type, created_at, source_version, source_sha256, source_snapshot_json
          FROM evidence_links WHERE source_type = 'anomaly' AND source_id = ?1 ORDER BY created_at, target_type, target_id"
     ).map_err(|error| error.to_string())?;
-    statement
+    let rows = statement
         .query_map([anomaly_id], |row| {
             Ok(AnomalyEvidenceRecord {
                 id: row.get(0)?,
