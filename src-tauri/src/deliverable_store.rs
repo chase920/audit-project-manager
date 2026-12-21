@@ -351,13 +351,14 @@ mod tests {
         let p=project();
         let db=Connection::open(p.join(".audit").join("project.db")).unwrap();
         db.execute("INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at) VALUES ('asset-1','assets/bank.xlsx','bank.xlsx',10,?1,'未分类','{}','now')", [format!("{:064x}",1)]).unwrap();
+        db.execute("INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, note, created_at) VALUES ('asset-v2','asset-1',2,'assets/bank-v2.xlsx',12,?1,'更新','now')", [format!("{:064x}",2)]).unwrap();
         drop(db);
         let t=create_template(p.to_str().unwrap(),&template()).unwrap();
         let sources=vec![DeliverableSourceInput{source_type:"asset".into(),source_id:"asset-1".into()}];
         let d=create_draft(p.to_str().unwrap(),&t.id,"资金审计成果","正文",&sources).unwrap();
         let db=Connection::open(p.join(".audit").join("project.db")).unwrap();
-        let (path,sha,json):(String,String,String)=db.query_row("SELECT source_relative_path,source_sha256,snapshot_json FROM deliverable_sources WHERE draft_id=?1",[&d.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
-        assert_eq!(path,"assets/bank.xlsx"); assert_eq!(sha.len(),64); assert!(json.contains("bank.xlsx")); fs::remove_dir_all(p).unwrap();
+        let (path,version_id,version_no,sha,json):(String,Option<String>,Option<u32>,String,String)=db.query_row("SELECT source_relative_path,source_version_id,source_version_no,source_sha256,snapshot_json FROM deliverable_sources WHERE draft_id=?1",[&d.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).unwrap();
+        assert_eq!(path,"assets/bank-v2.xlsx"); assert_eq!(version_id.as_deref(),Some("asset-v2")); assert_eq!(version_no,Some(2)); assert_eq!(sha.len(),64); assert!(json.contains("bank.xlsx")); fs::remove_dir_all(p).unwrap();
     }
     #[test] fn source_failure_rolls_back_draft_row() {
         let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap();
