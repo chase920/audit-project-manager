@@ -370,7 +370,8 @@ pub fn search_project(
     let mut fallback = connection
         .prepare(
             "SELECT id, entity_type, title,
-                    substr(body, 1, 160), relative_path, updated_at
+                    replace(substr(body, 1, 160), ?3, '⟦' || ?3 || '⟧'),
+                    relative_path, updated_at
              FROM search_documents
              WHERE title LIKE ?1 ESCAPE '\\'
                 OR body LIKE ?1 ESCAPE '\\'
@@ -380,7 +381,7 @@ pub fn search_project(
         )
         .map_err(|error| format!("准备全文检索回退查询失败：{error}"))?;
     let rows = fallback
-        .query_map(params![pattern, limit as i64], |row| {
+        .query_map(params![pattern, limit as i64, query], |row| {
             Ok(SearchHit {
                 id: row.get(0)?,
                 entity_type: row.get(1)?,
