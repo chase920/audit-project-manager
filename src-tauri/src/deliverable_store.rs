@@ -285,20 +285,24 @@ pub fn update_draft(project_path: &str, draft_id: &str, title: &str, content_mar
 
 pub fn transition_draft(project_path: &str, draft_id: &str, to_status: &str) -> Result<DeliverableDraftRecord, String> {
     let timestamp = now();
-    let connection = project_db(project_path)?;
-    let current: String = connection.query_row(
+    let mut connection = project_db(project_path)?;
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    let current: String = transaction.query_row(
         "SELECT status FROM deliverable_drafts WHERE id = ?1", [draft_id], |row| row.get(0)
     ).optional().map_err(|error| error.to_string())?
         .ok_or_else(|| "成果草稿不存在。".to_string())?;
-    let (sql, valid) = match (current.as_str(), to_status) {
-        ("draft", "reviewed") => ("UPDATE deliverable_drafts SET status='reviewed', reviewed_at=?1, updated_at=?1 WHERE id=?2", true),
-        ("reviewed", "confirmed") => ("UPDATE deliverable_drafts SET status='confirmed', confirmed_at=?1, updated_at=?1 WHERE id=?2", true),
-        _ => ("", false),
+    let sql = match (current.as_str(), to_status) {
+        ("draft", "reviewed") => "UPDATE deliverable_drafts SET status='reviewed', reviewed_at=?1, updated_at=?1 WHERE id=?2",
+        ("reviewed", "confirmed") => "UPDATE deliverable_drafts SET status='confirmed', confirmed_at=?1, updated_at=?1 WHERE id=?2",
+        _ => return Err(format!("不允许成果草稿状态从 {current} 变更为 {to_status}。")),
     };
-    if !valid { return Err(format!("不允许成果草稿状态从 {current} 变更为 {to_status}。")); }
-    connection.execute(sql, params![timestamp, draft_id]).map_err(|error| error.to_string())?;
+    let changed = transaction.execute(sql, params![timestamp, draft_id]).map_err(|error| error.to_string())?;
+    if changed != 1 { return Err("成果草稿状态已被其他操作更新，请刷新后重试。".into()); }
+    transaction.commit().map_err(|error| error.to_string())?;
     get_draft(project_path, draft_id)
 }
+
 
 #[cfg(test)]
 mod tests {
