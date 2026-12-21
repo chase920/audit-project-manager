@@ -289,6 +289,7 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         let schema_version: i64 = source_connection
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(|e| e.to_string())?;
+        drop(source_connection);
         let manifest = BackupManifest {
             schema_version: 1,
             app_version: env!("CARGO_PKG_VERSION").into(),
