@@ -196,3 +196,13 @@
 - 索引采用 SQLite Immediate 事务；记录索引时间和 SHA-256 来源指纹；查询限制 256 字符，最多 100 条结果。
 - 为配合 Round 5 schema v5/v6，FTS5 虚拟表迁移编号统一为 schema v7；不得与异常事项迁移争用 v5。
 - 当前仅为 Round 6 首批交付。DOCX/XLSX/PDF 正文提取、自动增量更新/删除同步、日期/类型/标签筛选、命中原件定位、取消和大项目性能验收仍未完成。
+
+
+## Round 7 进展：成果模板与复核草稿首批代码
+
+- schema v8 新增 deliverable_templates、deliverable_drafts、deliverable_sources、deliverable_exports。
+- 新增成果模板和草稿 Rust 服务、Tauri IPC 与工作区 UI。
+- 来源快照当前覆盖 asset/log/sql/anomaly，保存来源版本、相对路径（适用时）、JSON 快照和 SHA-256。
+- 草稿状态必须依次 draft→reviewed→confirmed；提交复核后禁止直接修改草稿。
+- 已增加 30 个 Rust 测试场景。
+- DOCX/XLSX 文件生成、模板版本编辑、导出原子发布/回读校验仍未实现；不得标记 H-01 至 H-07 完成。
