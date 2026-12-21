@@ -65,10 +65,10 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         .unwrap_or("")
         .to_ascii_lowercase();
     let is_zip = prefix.starts_with(b"PK\x03\x04");
-    const is_ole = prefix.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+    let is_ole = prefix.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     let media = match extension.as_str() {
         "pdf" if prefix.starts_with(b"%PDF-") => "application/pdf",
-        "png" if prefix.starts_with(b"\x89PNG\\r\\n\x1a\\n") => "image/png",
+        "png" if prefix.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
         "jpg" | "jpeg" if prefix.starts_with(&[0xff, 0xd8, 0xff]) => "image/jpeg",
         "gif" if prefix.starts_with(b"GIF87a") || prefix.starts_with(b"GIF89a") => "image/gif",
         "docx" | "dotx" if is_zip => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1480,7 +1480,7 @@ mod tests {
         let (root, source) = fixture();
         let imported =
             import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
-        fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
+        fs::write(&source, b"evidence,amount\nB,200\n").unwrap();
         let second = add_asset_version(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1508,7 +1508,7 @@ mod tests {
         let imported =
             import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").unwrap();
         let original_hash = imported.sha256;
-        fs::write(&source, b"evidence,amount\\nB,200\\n").unwrap();
+        fs::write(&source, b"evidence,amount\nB,200\n").unwrap();
         add_asset_version(
             root.to_str().unwrap(),
             imported.asset_id.as_deref().unwrap(),
@@ -1559,10 +1559,10 @@ mod tests {
         let (root, source) = fixture();
         let batch = root.with_extension("batch");
         fs::create_dir_all(batch.join("nested")).unwrap();
-        fs::write(batch.join("one.csv"), b"account,amount\\nA,10\\n").unwrap();
+        fs::write(batch.join("one.csv"), b"account,amount\nA,10\n").unwrap();
         fs::write(
             batch.join("nested").join("two.csv"),
-            b"account,amount\\nB,20\\n",
+            b"account,amount\nB,20\n",
         )
         .unwrap();
         fs::write(batch.join("ignored.exe"), b"MZ").unwrap();
