@@ -24,6 +24,8 @@ mod schema_migrations;
 mod regression_tests;
 #[cfg(test)]
 mod backup_restore_matrix_tests;
+#[cfg(test)]
+mod project_management_regression;
 
 pub fn run() {
     tauri::Builder::default()
