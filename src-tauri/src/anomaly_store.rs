@@ -662,6 +662,11 @@ mod tests {
         drop(connection);
         let evidence = link_anomaly_evidence(path.to_str().unwrap(), &item.id, "asset", "asset-evidence", "supports").unwrap();
         assert_eq!(evidence.target_id, "asset-evidence");
+        assert_eq!(evidence.snapshot_sha256.len(), 64);
+        assert_eq!(evidence.source_relative_path, "assets/evidence.txt");
+        let listed = list_anomaly_evidence(path.to_str().unwrap(), &item.id).unwrap();
+        assert_eq!(listed[0].snapshot_sha256, evidence.snapshot_sha256);
+        assert_eq!(listed[0].source_relative_path, "assets/evidence.txt");
         assert_eq!(list_anomaly_evidence(path.to_str().unwrap(), &item.id).unwrap().len(), 1);
         fs::remove_dir_all(path).unwrap();
     }
