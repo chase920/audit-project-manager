@@ -467,6 +467,31 @@ mod tests {
         )
         .unwrap()
     }
+    fn insert_asset(path: &Path, asset_id: &str) {
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        db.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES (?1, 'assets/source.xlsx', '来源资料.xlsx', 10, ?2, 'now')",
+            params![asset_id, "ab".repeat(32)],
+        ).unwrap();
+    }
+
+    fn draft_with_asset(path: &Path, template_id: String) -> DeliverableDraft {
+        insert_asset(path, "source-asset");
+        create_draft(
+            path.to_str().unwrap(),
+            &CreateDraftInput {
+                template_id,
+                title: "可追溯报告".into(),
+                body_markdown: "已核实事实".into(),
+                sources: vec![DeliverableSourceInput {
+                    source_type: "asset".into(),
+                    source_id: "source-asset".into(),
+                    field_path: "asset.name".into(),
+                }],
+            },
+        ).unwrap()
+    }
+
     #[test]
     fn creates_template_and_starts_at_version_one() {
         let p = project();
@@ -686,4 +711,206 @@ mod tests {
         assert_eq!(json["payloadSha256"].as_str().unwrap().len(), 64);
         fs::remove_dir_all(p).unwrap();
     }
+
+    #[test]
+    fn lists_empty_templates_and_drafts() {
+        let p = project();
+        assert!(list_templates(p.to_str().unwrap()).unwrap().is_empty());
+        assert!(list_drafts(p.to_str().unwrap()).unwrap().is_empty());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn lists_empty_sources_for_new_draft() {
+        let p = project();
+        let t = template(&p);
+        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "空来源草稿".into(), body_markdown: "内容".into(), sources: vec![] }).unwrap();
+        assert!(list_sources(p.to_str().unwrap(), &d.id).unwrap().is_empty());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn get_missing_draft_returns_error() {
+        let p = project();
+        assert!(get_draft(p.to_str().unwrap(), "missing").is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn rejects_template_name_over_limit() {
+        let p = project();
+        let input = DeliverableTemplateInput { id: None, name: "x".repeat(121), output_format: "markdown".into(), template_content: String::new() };
+        assert!(save_template(p.to_str().unwrap(), &input).is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn rejects_update_for_unknown_template_id() {
+        let p = project();
+        let input = DeliverableTemplateInput { id: Some("missing".into()), name: "template".into(), output_format: "markdown".into(), template_content: "x".into() };
+        assert!(save_template(p.to_str().unwrap(), &input).is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn accepts_docx_template_format() {
+        let p = project();
+        let input = DeliverableTemplateInput { id: None, name: "DOCX".into(), output_format: "docx".into(), template_content: "body".into() };
+        assert_eq!(save_template(p.to_str().unwrap(), &input).unwrap().output_format, "docx");
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn accepts_xlsx_template_format() {
+        let p = project();
+        let input = DeliverableTemplateInput { id: None, name: "XLSX".into(), output_format: "xlsx".into(), template_content: "sheet".into() };
+        assert_eq!(save_template(p.to_str().unwrap(), &input).unwrap().output_format, "xlsx");
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn rejects_empty_source_field_path() {
+        let p = project();
+        let t = template(&p);
+        insert_asset(&p, "source-asset");
+        let input = CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![DeliverableSourceInput { source_type: "asset".into(), source_id: "source-asset".into(), field_path: " ".into() }] };
+        assert!(create_draft(p.to_str().unwrap(), &input).is_err());
+        assert!(list_drafts(p.to_str().unwrap()).unwrap().is_empty());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn deduplicates_repeated_source_references() {
+        let p = project();
+        let t = template(&p);
+        insert_asset(&p, "source-asset");
+        let source = DeliverableSourceInput { source_type: "asset".into(), source_id: "source-asset".into(), field_path: "asset.name".into() };
+        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![source.clone(), source] }).unwrap();
+        assert_eq!(list_sources(p.to_str().unwrap(), &d.id).unwrap().len(), 1);
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn stores_asset_source_version_and_sha256() {
+        let p = project();
+        let t = template(&p);
+        let d = draft_with_asset(&p, t.id);
+        let sources = list_sources(p.to_str().unwrap(), &d.id).unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].source_version, "v0");
+        assert_eq!(sources[0].source_sha256.len(), 64);
+        assert!(sources[0].snapshot_json.contains("来源资料.xlsx"));
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn source_snapshot_is_immutable_after_source_changes() {
+        let p = project();
+        let t = template(&p);
+        let d = draft_with_asset(&p, t.id);
+        let before = list_sources(p.to_str().unwrap(), &d.id).unwrap().remove(0);
+        let db = Connection::open(p.join(".audit/project.db")).unwrap();
+        db.execute("UPDATE assets SET original_name='更新后的资料.xlsx' WHERE id='source-asset'", []).unwrap();
+        drop(db);
+        let after = list_sources(p.to_str().unwrap(), &d.id).unwrap().remove(0);
+        assert_eq!(before.source_sha256, after.source_sha256);
+        assert!(after.snapshot_json.contains("来源资料.xlsx"));
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn confirmed_status_requires_at_least_one_source() {
+        let p = project();
+        let t = template(&p);
+        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![] }).unwrap();
+        transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "reviewer", "已检查").unwrap();
+        assert!(transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "确认").is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn confirms_reviewed_draft_with_source() {
+        let p = project();
+        let t = template(&p);
+        let d = draft_with_asset(&p, t.id);
+        transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "reviewer", "复核通过").unwrap();
+        let confirmed = transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "owner", "确认").unwrap();
+        assert_eq!(confirmed.status, "confirmed");
+        assert!(confirmed.confirmed_at.is_some());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn rejects_skipping_review_state() {
+        let p = project();
+        let t = template(&p);
+        let d = draft_with_asset(&p, t.id);
+        assert!(transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "跳过").is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn rejects_unknown_deliverable_status() {
+        let p = project();
+        let t = template(&p);
+        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![] }).unwrap();
+        assert!(transition_draft(p.to_str().unwrap(), &d.id, "exported", "reviewer", "无效").is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn requires_actor_for_review_transition() {
+        let p = project();
+        let t = template(&p);
+        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "报告".into(), body_markdown: "正文".into(), sources: vec![] }).unwrap();
+        assert!(transition_draft(p.to_str().unwrap(), &d.id, "reviewed", " ", "复核").is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn export_manifest_includes_source_hashes() {
+        let p = project();
+        let t = template(&p);
+        let d = draft_with_asset(&p, t.id);
+        let payload: serde_json::Value = serde_json::from_str(&export_draft_manifest(p.to_str().unwrap(), &d.id).unwrap()).unwrap();
+        assert_eq!(payload["payload"]["sources"][0]["sourceSha256"].as_str().unwrap().len(), 64);
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn editing_confirmed_draft_resets_status_and_timestamps() {
+        let p = project();
+        let t = template(&p);
+        let d = draft_with_asset(&p, t.id);
+        transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "reviewer", "检查").unwrap();
+        transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "owner", "确认").unwrap();
+        let edited = update_draft(p.to_str().unwrap(), &d.id, "修订后的报告", "修订正文").unwrap();
+        assert_eq!(edited.status, "draft");
+        assert!(edited.confirmed_at.is_none());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn enforces_source_count_limit() {
+        let p = project();
+        let t = template(&p);
+        let sources = (0..501).map(|i| DeliverableSourceInput { source_type: "asset".into(), source_id: format!("source-{i}"), field_path: "record".into() }).collect();
+        let input = CreateDraftInput { template_id: t.id, title: "过量来源".into(), body_markdown: String::new(), sources };
+        assert!(create_draft(p.to_str().unwrap(), &input).is_err());
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn status_history_records_actor_and_transition() {
+        let p = project();
+        let t = template(&p);
+        let d = draft_with_asset(&p, t.id);
+        transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "auditor", "复核记录").unwrap();
+        let db = Connection::open(p.join(".audit/project.db")).unwrap();
+        let (actor, note): (String, String) = db.query_row("SELECT actor,note FROM deliverable_status_history WHERE draft_id=?1", [&d.id], |r| Ok((r.get(0)?,r.get(1)?))).unwrap();
+        assert_eq!(actor, "auditor");
+        assert_eq!(note, "复核记录");
+        fs::remove_dir_all(p).unwrap();
+    }
+
 }
