@@ -81,6 +81,7 @@ fn classify(relative: &Path) -> EntryKind {
             EntryKind::Other
         }
     } else if parts.first().map(String::as_str) == Some("04_项目成果")
+        || parts.first().map(String::as_str) == Some("05_项目成果")
         || parts.first().map(String::as_str) == Some("项目成果") {
         EntryKind::Deliverable
     } else if parts.len() == 1 {

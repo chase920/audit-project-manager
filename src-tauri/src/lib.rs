@@ -24,11 +24,13 @@ mod schema_migrations;
 mod regression_tests;
 #[cfg(test)]
 mod backup_restore_matrix_tests;
+#[cfg(test)]
+mod uos_core_regression_tests;
 
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            create_project, open_project, import_asset, list_assets, search_assets,
+            create_project, open_project, import_asset, list_assets, search_assets, rebuild_search_index,
             list_asset_versions, update_asset, restore_asset_version, list_daily_logs,
             save_daily_log, link_asset_to_log, list_log_assets, list_asset_logs,
             unlink_asset_from_log, save_sql_script, list_sql_scripts,
@@ -104,6 +106,10 @@ fn list_assets(project_path: String) -> Result<Vec<asset_import::ImportedAsset>,
 #[tauri::command]
 fn search_assets(project_path: String, query: String) -> Result<Vec<asset_import::ImportedAsset>, String> {
     asset_import::search_assets(&std::path::PathBuf::from(project_path), &query)
+}
+#[tauri::command]
+fn rebuild_search_index(project_path: String) -> Result<usize, String> {
+    asset_import::rebuild_asset_search_index(&std::path::PathBuf::from(project_path))
 }
 #[tauri::command]
 fn list_asset_versions(project_path: String, asset_id: String) -> Result<Vec<asset_versions::AssetVersion>, String> {

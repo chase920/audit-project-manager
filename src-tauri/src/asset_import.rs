@@ -278,6 +278,83 @@ pub fn search_assets(project_path: &Path, query: &str) -> Result<Vec<ImportedAss
         .map_err(|e| format!("读取搜索结果失败：{e}"))
 }
 
+/// Rebuild the asset portion of the full-text search index.
+///
+/// An FTS5 external-content table can drift from its content table when a
+/// project was previously edited by an older build or an interrupted
+/// transaction. This function reconciles the sources of truth inside a single
+/// transaction: it drops index rows whose asset no longer exists, inserts rows
+/// for assets that are missing one, and refreshes rows whose title/body no
+/// longer match the asset metadata. It then issues the FTS5 `rebuild` command
+/// and returns the number of indexed assets.
+pub fn rebuild_asset_search_index(project_path: &Path) -> Result<usize, String> {
+    if !project_path.is_absolute() {
+        return Err("项目路径必须是绝对路径".into());
+    }
+    let root = project_path.canonicalize()
+        .map_err(|e| format!("无法访问项目目录：{e}"))?;
+    let audit_dir = root.join(".audit");
+    ensure_existing_real_directory(&audit_dir, "项目元数据目录")?;
+    let database_path = audit_dir.join("project.db");
+    ensure_regular_non_symlink_file(&database_path, "项目数据库")?;
+
+    let mut connection = Connection::open(&database_path)
+        .map_err(|e| format!("无法打开项目数据库：{e}"))?;
+    connection.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| format!("无法启用数据库完整性约束：{e}"))?;
+    let transaction = connection.transaction()
+        .map_err(|e| format!("无法启动索引重建事务：{e}"))?;
+
+    // 1. Drop index rows whose asset has been deleted.
+    transaction.execute(
+        "DELETE FROM search_documents
+         WHERE entity_type = 'asset'
+           AND entity_id NOT IN (SELECT id FROM assets)",
+        [],
+    ).map_err(|e| format!("无法清理失效搜索索引：{e}"))?;
+
+    // 2. Insert rows for assets that are missing an index entry.
+    transaction.execute(
+        "INSERT INTO search_documents(id, entity_type, entity_id, title, body)
+         SELECT 'search-' || a.id, 'asset', a.id, a.name,
+                COALESCE(a.relative_path, '') || ' ' || COALESCE(a.category, '')
+         FROM assets a
+         WHERE NOT EXISTS (
+             SELECT 1 FROM search_documents d
+             WHERE d.entity_type = 'asset' AND d.entity_id = a.id
+         )",
+        [],
+    ).map_err(|e| format!("无法补齐缺失搜索索引：{e}"))?;
+
+    // 3. Refresh rows whose title/body drifted from the asset metadata.
+    transaction.execute(
+        "UPDATE search_documents
+         SET title = (SELECT name FROM assets WHERE id = entity_id),
+             body = (SELECT COALESCE(relative_path, '') || ' ' || COALESCE(category, '')
+                     FROM assets WHERE id = entity_id),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE entity_type = 'asset'
+           AND (title <> (SELECT name FROM assets WHERE id = entity_id)
+                OR body <> (SELECT COALESCE(relative_path, '') || ' ' || COALESCE(category, '')
+                            FROM assets WHERE id = entity_id))",
+        [],
+    ).map_err(|e| format!("无法纠正过期搜索索引：{e}"))?;
+
+    // 4. Rebuild the FTS5 external-content index from the reconciled table.
+    transaction.execute(
+        "INSERT INTO search_documents_fts(search_documents_fts) VALUES('rebuild')",
+        [],
+    ).map_err(|e| format!("无法重建全文索引：{e}"))?;
+
+    let count: i64 = transaction.query_row(
+        "SELECT COUNT(*) FROM search_documents WHERE entity_type = 'asset'",
+        [], |row| row.get(0),
+    ).map_err(|e| format!("无法统计索引资料数：{e}"))?;
+
+    transaction.commit().map_err(|e| format!("无法提交索引重建事务：{e}"))?;
+    Ok(count.max(0) as usize)
+}
+
 fn open_project_database(project_path: &Path) -> Result<Connection, String> {
     if !project_path.is_absolute() {
         return Err("项目路径必须是绝对路径".into());
