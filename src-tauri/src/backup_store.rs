@@ -2,7 +2,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
@@ -302,9 +302,11 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         let manifest_hash = format!("{:x}", Sha256::digest(&manifest_bytes));
         fs::write(temp.join("manifest.json"), &manifest_bytes).map_err(|e| e.to_string())?;
         fs::write(temp.join("manifest.sha256"), &manifest_hash).map_err(|e| e.to_string())?;
-        File::open(temp.join("manifest.json"))
-            .and_then(|f| f.sync_all())
-            .map_err(|e| e.to_string())?;
+        OpenOptions::new()
+            .write(true)
+            .open(temp.join("manifest.json"))
+            .and_then(|file| file.sync_all())
+            .map_err(|e| format!("同步备份 manifest 失败：{e}"))?;
         fs::rename(&temp, &destination).map_err(|e| format!("发布备份目录失败：{e}"))?;
         let connection = Connection::open(&database).map_err(|e| e.to_string())?;
         connection.execute("INSERT INTO backup_records (id,backup_path,manifest_sha256,created_at,status,manifest_json) VALUES (?1,?2,?3,?4,'completed',?5)",
