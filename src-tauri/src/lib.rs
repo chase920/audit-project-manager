@@ -415,10 +415,10 @@ pub fn run() {
             save_audit_log_template,
             render_audit_log_template,
             rebuild_search_index,
-            search_project
+            search_project,
             compare_sql_script_versions,
             restore_sql_script_version,
-            export_sql_script_bundle
+            export_sql_script_bundle,
             create_anomaly,
             get_anomaly,
             list_anomalies,
