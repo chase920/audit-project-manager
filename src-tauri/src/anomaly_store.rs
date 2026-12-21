@@ -259,18 +259,6 @@ pub fn transition_anomaly_status(project_path: &str, anomaly_id: &str, input: &S
     read_anomaly(&connection, anomaly_id)
 }
 
-fn evidence_target_exists(connection: &Connection, target_type: &str, target_id: &str) -> Result<bool, String> {
-    let table = match target_type {
-        "asset" => "assets",
-        "log" => "audit_logs",
-        "sql" => "sql_scripts",
-        "sql_run" => "sql_run_records",
-        _ => return Err("证据目标类型仅支持 asset、log、sql、sql_run。".into()),
-    };
-    connection.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ?1)"), [target_id], |row| row.get(0))
-        .map_err(|error| format!("校验证据目标失败：{error}"))
-}
-
 fn evidence_snapshot(
     connection: &Connection,
     target_type: &str,
