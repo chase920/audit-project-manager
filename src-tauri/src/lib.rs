@@ -7,6 +7,9 @@ mod deliverable_store;
 mod project_store;
 mod search_store;
 mod sql_store;
+
+#[cfg(test)]
+mod integration_tests;
 mod office_preview;
 
 use app_registry::ProfileRecord;
