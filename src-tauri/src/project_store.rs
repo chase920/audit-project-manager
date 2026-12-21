@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 4;
+const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -166,6 +166,26 @@ const MIGRATIONS: &[(i64, &str)] = &[
         "ALTER TABLE audit_logs ADD COLUMN category TEXT NOT NULL DEFAULT '日常检查';
         ALTER TABLE audit_logs ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
         CREATE INDEX idx_audit_logs_category_date ON audit_logs(category, log_date);",
+    ),,
+    (
+        5,
+        "ALTER TABLE anomalies ADD COLUMN occurrence_date TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN assigned_to TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN resolution TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN review_note TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN closed_at TEXT;
+        CREATE INDEX idx_anomalies_category_date ON anomalies(category, occurrence_date);
+        CREATE TABLE anomaly_status_history (
+            id TEXT PRIMARY KEY NOT NULL,
+            anomaly_id TEXT NOT NULL REFERENCES anomalies(id) ON DELETE RESTRICT,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            actor TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
+        CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
     ),
 ];
 
