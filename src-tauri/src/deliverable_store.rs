@@ -122,18 +122,6 @@ pub struct DeliverableSource {
     pub created_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DeliverableStatusEvent {
-    pub id: String,
-    pub draft_id: String,
-    pub from_status: String,
-    pub to_status: String,
-    pub actor: String,
-    pub note: String,
-    pub changed_at: String,
-}
-
 fn source_snapshot(
     connection: &Connection,
     kind: &str,
