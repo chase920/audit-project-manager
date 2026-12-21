@@ -107,3 +107,30 @@
 7. `docs/KNOWN_ISSUES.md`：已知问题和验证状态。
 8. `docs/DEVELOPMENT_HISTORY.md`：迭代时间线。
 9. `docs/QUALITY_MANAGEMENT.md`：必须执行的质量门禁。
+
+
+## 2026-12-21 集成恢复：Round 2/3/5 与 Round 6 首批
+
+| 文件 | 符号 | 职责 |
+|---|---|---|
+| src-tauri/src/asset_store.rs | bulk_update_asset_metadata | SQLite Immediate 事务批量更新分类/标签，失败整体回滚。 |
+| src-tauri/src/asset_store.rs | export_asset_manifest | 导出资料、元数据、版本、重复引用及 SHA-256 manifest。 |
+| src-tauri/src/asset_store.rs | compare_asset_versions | 校验项目内相对路径与符号链接，比较文本版本；二进制/大文件退回哈希与大小摘要。 |
+| src-tauri/src/sql_store.rs | compare_sql_script_versions | 有上限的 LCS 逐行版本差异。 |
+| src-tauri/src/sql_store.rs | restore_sql_script_version | 将历史内容追加为新版本，不覆盖历史记录。 |
+| src-tauri/src/sql_store.rs | export_sql_script_bundle | 导出脚本版本、人工运行记录及 SHA-256 manifest；不执行 SQL。 |
+| src-tauri/src/anomaly_store.rs | create_anomaly / transition_anomaly_status | 异常事项 CRUD、受控状态机及状态历史。 |
+| src-tauri/src/anomaly_store.rs | link_anomaly_evidence | 校验当前项目内证据目标，并保存来源版本、快照 JSON 和 SHA-256。 |
+| src-tauri/src/anomaly_store.rs | get_anomaly_dashboard | 项目全量异常事项和证据关联聚合统计。 |
+| src-tauri/src/search_store.rs | rebuild_search_index / search_project | 项目级 FTS5 索引重建和 BM25 搜索。 |
+| src/App.tsx | runFullTextSearch / saveAnomaly | 全文搜索、资料批量维护、SQL 版本操作和异常事项 UI。 |
+
+### SQLite schema
+- schema v4：日志分类/标签。
+- schema v5：异常事项日期/责任人/整改/复核字段、状态历史、证据来源快照字段。
+- schema v6：项目内 FTS5 搜索表。旧分支曾把异常与 FTS 同时编号为 v5，集成时已统一顺序，不能回退。
+
+### 当前边界
+- 全文索引目前覆盖资料元数据、SQL 当前版本、检查日志、异常事项和成果模板；DOCX/XLSX/PDF 正文提取、增量索引、筛选和性能验收仍未完成。
+- 证据关联保存来源快照和哈希；删除保护需在未来所有源对象删除接口中统一执行，当前尚无完整的跨模块删除策略。
+- 异常事项仪表盘已提供项目级总量、状态统计与证据关系计数；文件地图仍待完成。
