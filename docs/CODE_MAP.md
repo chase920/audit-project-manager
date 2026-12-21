@@ -116,3 +116,12 @@
 - `src/App.tsx`：当前项目全文检索面板、手动重建和命中摘要。
 - schema v7：在异常事项 v5/v6 迁移之后创建 FTS5 虚拟表。
 - 当前覆盖资料元数据、SQL 当前版本、检查日志、异常事项、成果模板；文档正文提取和增量索引仍待实现。
+
+
+## Round 7：成果模板与可复核草稿（当前集成基线）
+
+- schema v8：deliverable_templates、deliverable_drafts、deliverable_sources、deliverable_exports。
+- `deliverable_store.rs`：模板登记、来源快照、草稿创建/读取/编辑和人工复核状态机。
+- `lib.rs`：6 个成果模板/草稿 Tauri IPC。
+- `App.tsx`：模板创建、来源 ID 关联、草稿正文编辑、提交复核/确认工作区。
+- 当前 30 个 Rust 测试；DOCX/XLSX 实际文件生成、模板版本更新、导出原子发布与回读校验仍未实现。
