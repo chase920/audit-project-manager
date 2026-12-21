@@ -217,6 +217,16 @@ const MIGRATIONS: &[(i64, &str)] = &[
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
+        CREATE TABLE deliverable_template_versions (
+            id TEXT PRIMARY KEY NOT NULL,
+            template_id TEXT NOT NULL REFERENCES deliverable_templates(id) ON DELETE RESTRICT,
+            version_no INTEGER NOT NULL CHECK(version_no > 0),
+            output_format TEXT NOT NULL,
+            template_content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(template_id, version_no)
+        );
+        CREATE INDEX idx_deliverable_template_versions ON deliverable_template_versions(template_id, version_no);
         CREATE TABLE deliverable_drafts (
             id TEXT PRIMARY KEY NOT NULL,
             template_id TEXT NOT NULL REFERENCES deliverable_templates(id) ON DELETE RESTRICT,
