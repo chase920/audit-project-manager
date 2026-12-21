@@ -2089,4 +2089,59 @@ mod tests {
         assert_eq!(diff.from_size_bytes, 1048577);
         fs::remove_dir_all(root).unwrap();
     }
+
+    fn recognizes_legacy_office_and_wps_compound_documents() {
+        let ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+        for (name, expected) in [
+            ("old.doc", "application/msword"),
+            ("old.xls", "application/vnd.ms-excel"),
+            ("old.ppt", "application/vnd.ms-powerpoint"),
+            ("audit.wps", "application/vnd.kingsoft.wps"),
+            ("audit.et", "application/vnd.kingsoft.et"),
+            ("audit.dps", "application/vnd.kingsoft.dps"),
+        ] {
+            assert_eq!(detect_media_type(Path::new(name), &ole).unwrap(), expected);
+        }
+    }
+
+    fn recognizes_modern_office_and_wps_zip_containers() {
+        let zip = b"PK\x03\x04";
+        for (name, expected) in [
+            (
+                "new.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            (
+                "new.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            (
+                "new.pptx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            ("new.xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12"),
+            (
+                "new.ppsx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            ("new.wps", "application/vnd.kingsoft.wps"),
+            ("new.et", "application/vnd.kingsoft.et"),
+            ("new.dps", "application/vnd.kingsoft.dps"),
+        ] {
+            assert_eq!(detect_media_type(Path::new(name), zip).unwrap(), expected);
+        }
+    }
+
+    fn rejects_office_extension_with_wrong_container_signature() {
+        for name in [
+            "file.doc", "file.docx", "file.xls", "file.xlsx", "file.ppt", "file.pptx", "file.wps",
+            "file.et", "file.dps",
+        ] {
+            assert!(
+                detect_media_type(Path::new(name), b"not an office document").is_err(),
+                "{name}"
+            );
+        }
+    }
+
 }
