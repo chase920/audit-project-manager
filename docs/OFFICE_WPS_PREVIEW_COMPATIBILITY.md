@@ -33,22 +33,25 @@ The matrix is a target detection/preview scope, not a claim that every format al
 - Clean temporary artifacts on success, failure, cancellation, and application exit.
 - Render untrusted text as text; do not inject document HTML into the application DOM.
 
-## Implemented in this patch slice
+## Implemented in the current integration branch
 
-- Asset import recognizes legacy OLE Office signatures for DOC/XLS/PPT and WPS/WPT/ET/DPS families.
-- Asset import recognizes ZIP-container Office Open XML families, macro-enabled Office containers, slideshow formats, and WPS ZIP-container variants.
-- Extension/signature mismatch is rejected with a clear error rather than importing a mislabeled file as a supported office document.
-- Added focused Rust tests for legacy OLE, modern ZIP containers, WPS formats, and mismatched signatures.
+- Asset import recognizes legacy OLE Office signatures for DOC/XLS/PPT and WPS/WPT/ET/DPS families, plus modern OOXML and macro-enabled ZIP containers.
+- Extension/signature mismatch is rejected. Original file bytes remain unchanged.
+- Added a bounded, local-only OOXML parser and read-only preview dialog for DOCX/DOTX/DOCM/DOTM, XLSX/XLTX/XLSM/XLTM/XLSB, and PPTX/PPSX/POTX/PPTM/PPSM/POTM.
+- WPS/WPT ZIP packages are previewed when they contain the standard WordprocessingML part; ET/ETT ZIP packages when they contain the standard SpreadsheetML workbook part; DPS/DPT ZIP packages when they contain standard presentation slide parts.
+- Preview limits include a 30 MiB source file cap, bounded ZIP entry count and XML entry size, bounded text/cell/slide output, and project-root/path/symlink checks.
+- Preview parses document text and sheet/slide content only. It does not run macros, formulas, external links, OLE objects, scripts, or embedded executables.
+- Focused Rust tests cover WPS/ET ZIP payloads, PPTX slide text extraction, legacy OLE fallback, and container-signature validation.
 
-## Not yet complete
+## Remaining before full Office/WPS acceptance
 
-This first vertical slice expands safe format identification and import acceptance. It does **not** claim full rendering yet. Remaining implementation work:
+- Legacy binary DOC/XLS/PPT and proprietary OLE WPS/WPT/ET/DPS are recognized at import but are not rendered. The UI returns a clear conversion instruction instead of executing an external converter.
+- WPS-native ZIP packages with non-OOXML internal layouts may not render; only OOXML-compatible package parts are parsed.
+- Rich layout, styles, images, charts, formulas/cached values, multiple worksheet navigation, slide thumbnails, and page rendering are not implemented; current preview is bounded text/table extraction.
+- Add a sandboxed optional converter adapter only after threat-model review, timeouts, cancellation, temporary-file cleanup and installed Microsoft Office/WPS validation.
+- Assemble sanitized, legally distributable real-world fixture samples across application versions and verify Chinese text fidelity on Windows 10/11.
 
-- Build OOXML read-only parsers and preview UI for DOCX/XLSX/PPTX.
-- Add converter adapters for old binary Office and WPS proprietary files, including real installed WPS Office and Microsoft Office compatibility testing.
-- Add preview metadata, page/sheet/slide navigation, cache invalidation, cancellation and error reporting.
-- Assemble legally distributable, sanitized real-world fixture samples across application versions.
-- Verify Windows 10/11 offline behavior and converter availability.
+The parser's support is therefore **read-only content extraction for compatible OOXML packages**, not a pixel-perfect Office renderer. No format is considered fully accepted until real fixtures are checked on Windows 10/11 and WPS Office.
 
 ## Acceptance gate
 
