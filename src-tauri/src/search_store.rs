@@ -1,4 +1,5 @@
 use rusqlite::{params, Connection, TransactionBehavior};
+use sha2::{Digest, Sha256};
 use serde::Serialize;
 use std::{
     fs,
@@ -49,7 +50,12 @@ fn insert_document(
     tags: &str,
     relative_path: &str,
     updated_at: &str,
+    fingerprint: &mut Sha256,
 ) -> Result<(), String> {
+    for value in [id, entity_type, title, body, tags, relative_path, updated_at] {
+        fingerprint.update(value.as_bytes());
+        fingerprint.update([0]);
+    }
     connection.execute(
         "INSERT INTO search_documents
          (id, entity_type, title, body, tags, relative_path, updated_at)
@@ -66,6 +72,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     transaction.execute("DELETE FROM search_documents", [])
         .map_err(|error| format!("清空旧索引失败：{error}"))?;
     let mut indexed = 0usize;
+    let mut fingerprint = Sha256::new();
 
     {
         let mut statement = transaction.prepare(
@@ -79,7 +86,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
         ))).map_err(|error| error.to_string())?;
         for row in rows {
             let (id, title, path, category, metadata, updated) = row.map_err(|error| error.to_string())?;
-            insert_document(&transaction, &id, "asset", &title, &format!("{path} {category} {metadata}"), &metadata, &path, &updated)?;
+            insert_document(&transaction, &id, "asset", &title, &format!("{path} {category} {metadata}"), &metadata, &path, &updated, &mut fingerprint)?;
             indexed += 1;
         }
     }
@@ -96,7 +103,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
         ))).map_err(|error| error.to_string())?;
         for row in rows {
             let (id, title, dialect, category, content, updated) = row.map_err(|error| error.to_string())?;
-            insert_document(&transaction, &id, "sql", &title, &format!("{dialect} {category} {content}"), &category, "", &updated)?;
+            insert_document(&transaction, &id, "sql", &title, &format!("{dialect} {category} {content}"), &category, "", &updated, &mut fingerprint)?;
             indexed += 1;
         }
     }
@@ -111,7 +118,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
         ))).map_err(|error| error.to_string())?;
         for row in rows {
             let (id, title, category, tags, body, updated) = row.map_err(|error| error.to_string())?;
-            insert_document(&transaction, &id, "log", &title, &format!("{category} {body}"), &tags, "", &updated)?;
+            insert_document(&transaction, &id, "log", &title, &format!("{category} {body}"), &tags, "", &updated, &mut fingerprint)?;
             indexed += 1;
         }
     }
@@ -126,7 +133,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
         ))).map_err(|error| error.to_string())?;
         for row in rows {
             let (id, title, category, status, description, updated) = row.map_err(|error| error.to_string())?;
-            insert_document(&transaction, &id, "anomaly", &title, &format!("{category} {status} {description}"), "", "", &updated)?;
+            insert_document(&transaction, &id, "anomaly", &title, &format!("{category} {status} {description}"), "", "", &updated, &mut fingerprint)?;
             indexed += 1;
         }
     }
@@ -140,11 +147,19 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
         ))).map_err(|error| error.to_string())?;
         for row in rows {
             let (id, title, content, updated) = row.map_err(|error| error.to_string())?;
-            insert_document(&transaction, &id, "template", &title, &content, "", "", &updated)?;
+            insert_document(&transaction, &id, "template", &title, &content, "", "", &updated, &mut fingerprint)?;
             indexed += 1;
         }
     }
 
+    let fingerprint = format!("{:x}", fingerprint.finalize());
+    transaction.execute(
+        "INSERT INTO search_index_meta (id, index_version, indexed_at, source_fingerprint)
+         VALUES (1, 1, strftime('%s', 'now'), ?1)
+         ON CONFLICT(id) DO UPDATE SET index_version = excluded.index_version,
+             indexed_at = excluded.indexed_at, source_fingerprint = excluded.source_fingerprint",
+        [&fingerprint],
+    ).map_err(|error| format!("更新索引状态失败：{error}"))?;
     transaction.commit().map_err(|error| format!("提交全文索引失败：{error}"))?;
     Ok(indexed)
 }
