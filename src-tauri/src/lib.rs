@@ -325,6 +325,25 @@ fn export_asset_manifest(project_path: String) -> Result<String, String> {
     asset_store::export_asset_manifest(&project_path)
 }
 
+fn compare_sql_script_versions(
+    script_id: String,
+    from_version_id: String,
+    to_version_id: String,
+) -> Result<sql_store::SqlVersionDiff, String> {
+    sql_store::compare_sql_script_versions(
+        &project_path,
+        &script_id,
+        &from_version_id,
+        &to_version_id,
+    )
+fn restore_sql_script_version(
+    script_id: String,
+    version_id: String,
+    change_note: String,
+) -> Result<sql_store::SqlScriptVersionRecord, String> {
+    sql_store::restore_sql_script_version(&project_path, &script_id, &version_id, &change_note)
+fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<String, String> {
+    sql_store::export_sql_script_bundle(&project_path, &script_id)
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -367,6 +386,9 @@ pub fn run() {
             list_audit_log_templates,
             save_audit_log_template,
             render_audit_log_template
+            compare_sql_script_versions,
+            restore_sql_script_version,
+            export_sql_script_bundle
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
