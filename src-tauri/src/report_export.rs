@@ -922,8 +922,11 @@ mod tests {
         let out = fx.out.join("..report.zip");
         let receipt = export_package(&fx.root, &id, &out).unwrap();
         assert!(receipt.package_path.ends_with("report.zip"));
-        assert!(receipt
-            .package_path
-            .starts_with(&fx.out.to_string_lossy().to_string()));
+        // Windows 的 canonicalize 会带 \\?\ 前缀，比较前先规范化预期目录。
+        let out_canonical = fx.out.canonicalize().unwrap();
+        let package = Path::new(&receipt.package_path);
+        assert!(package.starts_with(&out_canonical));
+        // 包内的单文件按净化后的 stem 命名，而不是字面文件名。
+        assert!(package.parent().unwrap().join("report.docx").is_file());
     }
 }
