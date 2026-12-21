@@ -229,12 +229,11 @@ pub fn create_draft(
             .ok_or_else(|| "生成成果来源快照失败。".to_string())?;
         transaction.execute(
             "INSERT INTO deliverable_sources
-             (id, draft_id, source_type, source_id, source_version_id, source_version_no, source_sha256, snapshot_json, captured_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             (id, draft_id, source_type, source_id, source_version_id, source_version_no, source_relative_path, source_sha256, snapshot_json, captured_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![id("deliverable-source"), draft_id, source.source_type, source.source_id,
-                version_id, version_no, source_sha256, snapshot_json, timestamp],
+                version_id, version_no, relative_path, source_sha256, snapshot_json, timestamp],
         ).map_err(|error| error.to_string())?;
-        let _ = relative_path;
     }
     transaction.commit().map_err(|error| error.to_string())?;
     Ok(DeliverableDraftRecord {
