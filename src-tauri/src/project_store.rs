@@ -7,7 +7,11 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 4;
+const CURRENT_SCHEMA_VERSION: i64 = 7;
+
+pub fn current_schema_version() -> i64 {
+    CURRENT_SCHEMA_VERSION
+}
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -167,6 +171,110 @@ const MIGRATIONS: &[(i64, &str)] = &[
         ALTER TABLE audit_logs ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
         CREATE INDEX idx_audit_logs_category_date ON audit_logs(category, log_date);",
     ),
+    (
+        5,
+        "ALTER TABLE anomalies ADD COLUMN occurrence_date TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN assigned_to TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN resolution TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN review_note TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN closed_at TEXT;
+        CREATE INDEX idx_anomalies_category_date ON anomalies(category, occurrence_date);
+        CREATE TABLE anomaly_status_history (
+            id TEXT PRIMARY KEY NOT NULL,
+            anomaly_id TEXT NOT NULL REFERENCES anomalies(id) ON DELETE RESTRICT,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            actor TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
+        ALTER TABLE evidence_links ADD COLUMN source_snapshot_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE evidence_links ADD COLUMN source_sha256 TEXT NOT NULL DEFAULT '';
+        ALTER TABLE evidence_links ADD COLUMN source_version TEXT NOT NULL DEFAULT '';
+        CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
+    ),    (
+        6,
+        "CREATE VIRTUAL TABLE search_documents USING fts5(
+            id UNINDEXED,
+            entity_type UNINDEXED,
+            title,
+            body,
+            tags,
+            relative_path UNINDEXED,
+            updated_at UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );",
+    ),
+    (
+        7,
+        "CREATE TABLE deliverable_templates (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            output_format TEXT NOT NULL CHECK(output_format IN ('markdown', 'docx', 'xlsx')),
+            version_no INTEGER NOT NULL DEFAULT 1 CHECK(version_no > 0),
+            template_content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE deliverable_template_versions (
+            id TEXT PRIMARY KEY NOT NULL,
+            template_id TEXT NOT NULL REFERENCES deliverable_templates(id) ON DELETE RESTRICT,
+            version_no INTEGER NOT NULL CHECK(version_no > 0),
+            output_format TEXT NOT NULL,
+            template_content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(template_id, version_no)
+        );
+        CREATE INDEX idx_deliverable_template_versions ON deliverable_template_versions(template_id, version_no);
+        CREATE TABLE deliverable_drafts (
+            id TEXT PRIMARY KEY NOT NULL,
+            template_id TEXT NOT NULL REFERENCES deliverable_templates(id) ON DELETE RESTRICT,
+            template_version INTEGER NOT NULL CHECK(template_version > 0),
+            title TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'reviewed', 'confirmed', 'exported')),
+            body_markdown TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            confirmed_at TEXT
+        );
+        CREATE INDEX idx_deliverable_drafts_status ON deliverable_drafts(status, updated_at);
+        CREATE TABLE deliverable_sources (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            source_type TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            source_version TEXT NOT NULL DEFAULT '',
+            source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
+            field_path TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(draft_id, source_type, source_id, field_path)
+        );
+        CREATE INDEX idx_deliverable_sources_draft ON deliverable_sources(draft_id);
+        CREATE TABLE deliverable_status_history (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_deliverable_history_draft ON deliverable_status_history(draft_id, changed_at);
+        CREATE TABLE deliverable_exports (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            output_format TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            exported_at TEXT NOT NULL,
+            status TEXT NOT NULL
+        );",
+    ),
+
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -933,6 +1041,26 @@ mod tests {
                     (id, relative_path, original_name, size_bytes, sha256, imported_at)
                     VALUES ('asset-1', '.audit/assets/hash', 'evidence.csv', 10,
                     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'now');
+                CREATE TABLE anomalies (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    issue_number TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT '待分类',
+                    status TEXT NOT NULL DEFAULT '待核实',
+                    description TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE evidence_links (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    source_type TEXT NOT NULL,
+                    source_id TEXT NOT NULL,
+                    target_type TEXT NOT NULL,
+                    target_id TEXT NOT NULL,
+                    relation_type TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(source_type, source_id, target_type, target_id, relation_type)
+                );
                 PRAGMA user_version = 2;",
             )
             .unwrap();
