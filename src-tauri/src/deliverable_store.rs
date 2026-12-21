@@ -438,8 +438,8 @@ pub fn export_draft_manifest(project_path: &str, draft_id: &str) -> Result<Strin
     let connection = project_db(project_path)?;
     let template = connection.query_row(
         "SELECT output_format, template_content FROM deliverable_template_versions WHERE template_id=?1 AND version_no=?2",
-        params![draft.template_id, draft.template_version],
-        |row| Ok(json!({"id":draft.template_id,"versionNo":draft.template_version,"outputFormat":row.get::<_,String>(0)?,"templateContent":row.get::<_,String>(1)?})),
+        params![&draft.template_id, draft.template_version],
+        |row| Ok(json!({"id":draft.template_id.clone(),"versionNo":draft.template_version,"outputFormat":row.get::<_,String>(0)?,"templateContent":row.get::<_,String>(1)?})),
     ).map_err(|e| format!("读取成果模板历史版本失败：{e}"))?;
     let payload = json!({"draft":draft,"template":template,"sources":sources});
     let bytes = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
