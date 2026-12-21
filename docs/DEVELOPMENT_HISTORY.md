@@ -670,3 +670,14 @@
 - 自定义模板支持创建和更新，更新时递增 version_no；禁止覆盖 builtin 模板；限制名称和正文大小。
 - 模板渲染支持 {{project_name}}、{{date}} 占位符；前端提供插入模板和保存当前正文为自定义模板。
 - 新增 6 个模板专项测试：默认模板幂等、自定义版本递增、内置保护、字段限制、占位符渲染和缺失模板。
+
+
+### 2026-12-21：第四轮模板合并与第六至第八轮启动
+- 当前基线：develop 在第四轮模板合并后为 1a8262f3bf387bcbb540416aee7a1108e438d0e9；路线图状态记录提交为 f9c17ee16564f7113deaea698ace0a9c562e8c79。
+- PR #64（检查日志模板）已 squash 合并；对应 Windows Actions run 50649894610 的前端/Rust质量门禁与 NSIS/MSI 构建均成功。artifact 17375697791，SHA-256：ed763b5cab9a81dd4cb00c8b589ac7d84f346f4957aa6a827ae735ebfef037c6。
+- PR #62（第三轮 SQL 差异/恢复/归档补强）与 PR #63（第二轮资料批量编辑/manifest/版本比较补强）均有成功 Windows CI，但当前 GitHub 报告与 develop 合并冲突；未合并，不计为集成完成。
+- PR #59（第五轮异常事项与证据链）处于关闭未合并状态；第五轮尚未完成主干集成。旧 PR #1 仍为 Draft 且与 develop 分叉，不得强制合并。
+- 第六轮全文检索、第七轮成果模板/报告草稿、第八轮备份恢复/完整性已拆分为 GitHub issues #65、#66、#67，并写入 docs/ROADMAP.md。该阶段目前属于任务启动/规划，尚无代码完成声明。
+- 下一步：从最新 develop 基线重建 #62/#63/#59 的干净集成分支；同步检查 schema 迁移编号、接口兼容和完整 CI；第 6–8 轮按独立模块并行开发，优先建设测试夹具与安全边界。
+- 验收边界：Windows CI 成功和安装包 artifact 不等于 Windows 10/11 实机验收；所有设备测试继续标记 NOT VERIFIED，直至有设备记录。
+- 状态：PR #64 = MERGED / CI-PASS；PR #62/#63 = CI-PASS / MERGE-BLOCKED；第 5 轮 = BLOCKED（未集成）；第 6–8 轮 = PLANNED / TASKS-OPEN。
