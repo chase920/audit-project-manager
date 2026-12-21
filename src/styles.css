@@ -115,3 +115,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.62}input:fo
 .fulltext-hit b{font-size:12px}.fulltext-hit small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
 .fulltext-hit p{margin:0;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
 @media(max-width:560px){.fulltext-search-controls{flex-direction:column}}
+
+
+.backup-workbench{display:grid;gap:10px}
+.backup-workbench>p{margin:0;color:var(--muted);font-size:11px;line-height:1.6}
+.backup-workbench>label{display:grid;gap:6px;color:var(--muted);font-size:11px}
+.backup-workbench input{min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:9px 10px;font:inherit;font-size:12px}
+.backup-workbench>small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
