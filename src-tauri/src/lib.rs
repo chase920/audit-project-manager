@@ -385,7 +385,7 @@ pub fn run() {
             list_log_backlinks,
             list_audit_log_templates,
             save_audit_log_template,
-            render_audit_log_template
+            render_audit_log_template,
             compare_sql_script_versions,
             restore_sql_script_version,
             export_sql_script_bundle
