@@ -80,4 +80,4 @@
 2. 所有"已完成"的判断均按总纲 DoD 严格区分「代码合并 / CI 通过 / 安装包构建」与「目标机型实机验收」，不将容器或 CI 结果冒充实机验收。
 3. 相对上一版 UOS 文档的更正：U8 由「未启动」改为 running（NO-GO）；U2 补入 12-21 新成果；补充 UOS 20 v0.1.0 的 PR #34 合并与 Release；补充 12-21 项目盘同步清单。
 4. 仓库现状复核：`develop` 已含第 1–4 轮主体 + 资料元数据整合（最新 `338dd4a`）并新增 Office/WPS 预览线（PR #109/#110）；**第 5–8 轮代码仍在各自 round 分支，未合并**；PR #75 已合并。
-5. **16:20 复核**：PR #113 已合并进 `develop`（`dca4ec9`，合并后 `cargo test --lib` 225 passed）；新增 Windows 滚动测试包 Release `test-build-latest`（`docs/TEST_BUILD.md`）；新增分支清理工作流 `branch-cleanup.yml` + 清单 `.github/branch-cleanup-allowlist.txt`（删除 27 个已合并 PR 分支、52 个已关闭未合并的旧尝试分支，及 1 个一次性 ci 分支，保留 round5–8、uos/* 与 open PR 分支）。
+5. **16:55 复核**：PR #113 已合并进 `develop`（`dca4ec9`，合并后 `cargo test --lib` 225 passed）；PR #115 已合并（`83b73eb`）：`push develop` 自动构建 Windows 安装包并刷新滚动预发布 Release `test-build-latest`（`docs/TEST_BUILD.md`）；`branch-cleanup.yml` 已按 `.github/branch-cleanup-allowlist.txt` 执行，远程分支 **109 → 30**（删除 80 个：已合并 PR 27、已关闭未合并 52、一次性 1；保留 round5–8 共 15 个、`uos/*` 3 个、open PR 6 个、无 PR 4 个及 develop/main）。首个 Release 的资产名被 GitHub 剥离中文导致与 `SHA256SUMS.txt` 不一致，随后改为 ASCII 资产名并整体重建 Release（PR #116，`fix/test-build-ascii-assets-2026-12-21`）。
