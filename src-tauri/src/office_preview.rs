@@ -27,16 +27,20 @@ pub struct SheetPreview {
     pub truncated: bool,
 }
 
-fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(PathBuf, PathBuf), String> {
+fn resolve_office_path(
+    project_path: &Path,
+    relative_path: &str,
+) -> Result<(PathBuf, PathBuf), String> {
     if !project_path.is_absolute() {
         return Err("项目路径必须是绝对路径".into());
     }
-    let root_metadata = fs::symlink_metadata(project_path)
-        .map_err(|error| format!("无法检查项目目录：{error}"))?;
+    let root_metadata =
+        fs::symlink_metadata(project_path).map_err(|error| format!("无法检查项目目录：{error}"))?;
     if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
         return Err("项目目录不能是符号链接或特殊文件".into());
     }
-    let root = project_path.canonicalize()
+    let root = project_path
+        .canonicalize()
         .map_err(|error| format!("无法访问项目目录：{error}"))?;
     let metadata_dir = root.join(".audit");
     let metadata = fs::symlink_metadata(&metadata_dir)
@@ -45,8 +49,8 @@ fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(Path
         return Err("项目元数据目录不能是符号链接".into());
     }
     let database = metadata_dir.join("project.db");
-    let database_metadata = fs::symlink_metadata(&database)
-        .map_err(|error| format!("无法检查项目数据库：{error}"))?;
+    let database_metadata =
+        fs::symlink_metadata(&database).map_err(|error| format!("无法检查项目数据库：{error}"))?;
     if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
         return Err("项目数据库必须是普通文件".into());
     }
@@ -55,12 +59,23 @@ fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(Path
     if relative_path.trim().is_empty()
         || relative_path.contains('\\')
         || relative.is_absolute()
-        || relative.components().any(|part| !matches!(part, Component::Normal(_)))
+        || relative
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
     {
         return Err("预览文件路径无效或包含越界路径".into());
     }
-    let extension = relative.extension().and_then(|value| value.to_str()).unwrap_or("");
-    if !["doc", "dot", "docx", "dotx", "docm", "dotm", "xls", "xlsx", "xltx", "xlsm", "xltm", "xlsb", "ppt", "pps", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.to_ascii_lowercase().as_str()) {
+    let extension = relative
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    if ![
+        "doc", "dot", "docx", "dotx", "docm", "dotm", "xls", "xlsx", "xltx", "xlsm", "xltm",
+        "xlsb", "ppt", "pps", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "wps", "wpt", "et",
+        "ett", "dps", "dpt",
+    ]
+    .contains(&extension.to_ascii_lowercase().as_str())
+    {
         return Err("当前文件格式不在本地 Office 预览支持范围内".into());
     }
 
@@ -83,13 +98,15 @@ fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(Path
             return Err("预览目标必须是普通文件".into());
         }
     }
-    let canonical = current.canonicalize()
+    let canonical = current
+        .canonicalize()
         .map_err(|error| format!("无法访问 Office 文件：{error}"))?;
     if !canonical.starts_with(&root) {
         return Err("Office 文件路径超出项目目录".into());
     }
     let size = fs::metadata(&canonical)
-        .map_err(|error| format!("无法读取 Office 文件属性：{error}"))?.len();
+        .map_err(|error| format!("无法读取 Office 文件属性：{error}"))?
+        .len();
     if size == 0 {
         return Err("Office 文件为空".into());
     }
@@ -100,13 +117,19 @@ fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(Path
 }
 
 fn read_zip_entry(archive: &mut ZipArchive<File>, name: &str) -> Result<String, String> {
-    let entry = archive.by_name(name)
+    let entry = archive
+        .by_name(name)
         .map_err(|_| format!("Office 文件缺少必要内容：{name}"))?;
     if entry.size() > MAX_XML_ENTRY_BYTES {
-        return Err(format!("Office XML 内容超过 {} MB 上限", MAX_XML_ENTRY_BYTES / (1024 * 1024)));
+        return Err(format!(
+            "Office XML 内容超过 {} MB 上限",
+            MAX_XML_ENTRY_BYTES / (1024 * 1024)
+        ));
     }
     let mut bytes = Vec::with_capacity(entry.size() as usize);
-    entry.take(MAX_XML_ENTRY_BYTES + 1).read_to_end(&mut bytes)
+    entry
+        .take(MAX_XML_ENTRY_BYTES + 1)
+        .read_to_end(&mut bytes)
         .map_err(|error| format!("读取 Office XML 内容失败：{error}"))?;
     if bytes.len() as u64 > MAX_XML_ENTRY_BYTES {
         return Err("Office XML 内容超过大小限制".into());
@@ -132,10 +155,14 @@ fn decode_xml(value: &str) -> String {
             "gt" => Some('>'),
             "quot" => Some('"'),
             "apos" => Some('\''),
-            _ if entity.starts_with("#x") || entity.starts_with("#X") =>
-                u32::from_str_radix(&entity[2..], 16).ok().and_then(char::from_u32),
-            _ if entity.starts_with('#') =>
-                entity[1..].parse::<u32>().ok().and_then(char::from_u32),
+            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                u32::from_str_radix(&entity[2..], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+            }
+            _ if entity.starts_with('#') => {
+                entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+            }
             _ => None,
         };
         if let Some(character) = decoded {
@@ -157,7 +184,10 @@ fn find_opening_tag(xml: &str, tag: &str, from: usize) -> Option<usize> {
     while let Some(relative) = xml[offset..].find(&opening) {
         let start = offset + relative;
         let boundary = xml.as_bytes().get(start + opening.len()).copied();
-        if matches!(boundary, Some(b'>') | Some(b'/') | Some(b' ') | Some(b'\t') | Some(b'\r') | Some(b'\n')) {
+        if matches!(
+            boundary,
+            Some(b'>') | Some(b'/') | Some(b' ') | Some(b'\t') | Some(b'\r') | Some(b'\n')
+        ) {
             return Some(start);
         }
         offset = start + opening.len();
@@ -170,10 +200,14 @@ fn text_nodes(xml: &str, tag: &str) -> Vec<String> {
     let mut values = Vec::new();
     let mut offset = 0usize;
     while let Some(start) = find_opening_tag(xml, tag, offset) {
-        let Some(open_end_relative) = xml[start..].find('>') else { break; };
+        let Some(open_end_relative) = xml[start..].find('>') else {
+            break;
+        };
         let content_start = start + open_end_relative + 1;
         let content = &xml[content_start..];
-        let Some(close) = content.find(&closing) else { break; };
+        let Some(close) = content.find(&closing) else {
+            break;
+        };
         values.push(decode_xml(&content[..close]));
         offset = content_start + close + closing.len();
     }
@@ -185,7 +219,9 @@ fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
     let mut result = Vec::new();
     let mut offset = 0usize;
     while let Some(start) = find_opening_tag(xml, tag, offset) {
-        let Some(open_end_relative) = xml[start..].find('>') else { break; };
+        let Some(open_end_relative) = xml[start..].find('>') else {
+            break;
+        };
         let open_end = start + open_end_relative + 1;
         let opening_tag = &xml[start..open_end];
         if opening_tag.ends_with("/>") {
@@ -194,7 +230,9 @@ fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
             continue;
         }
         let content = &xml[open_end..];
-        let Some(close) = content.find(&closing) else { break; };
+        let Some(close) = content.find(&closing) else {
+            break;
+        };
         result.push((opening_tag, &content[..close]));
         offset = open_end + close + closing.len();
     }
@@ -202,7 +240,10 @@ fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
 }
 
 fn blocks<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
-    elements(xml, tag).into_iter().map(|(_, content)| content).collect()
+    elements(xml, tag)
+        .into_iter()
+        .map(|(_, content)| content)
+        .collect()
 }
 
 fn attribute(tag: &str, name: &str) -> Option<String> {
@@ -237,9 +278,13 @@ fn docx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
             }
             (Some(text), _) => {
                 let after = &rest[text..];
-                let Some(open_end) = after.find('>') else { break; };
+                let Some(open_end) = after.find('>') else {
+                    break;
+                };
                 let content = &after[open_end + 1..];
-                let Some(close) = content.find("</w:t>") else { break; };
+                let Some(close) = content.find("</w:t>") else {
+                    break;
+                };
                 let decoded = decode_xml(&content[..close]);
                 let remaining = MAX_DOCX_TEXT_CHARS.saturating_sub(total_chars);
                 let accepted: String = decoded.chars().take(remaining).collect();
@@ -267,22 +312,34 @@ fn docx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
     if !current.is_empty() && paragraphs.len() < 5000 {
         paragraphs.push(current);
     }
-    Ok(OfficePreview { format: "docx".into(), paragraphs, sheets: Vec::new(), truncated })
+    Ok(OfficePreview {
+        format: "docx".into(),
+        paragraphs,
+        sheets: Vec::new(),
+        truncated,
+    })
 }
 
 fn column_index(reference: &str) -> Option<usize> {
     let mut value = 0usize;
     let mut found = false;
     for byte in reference.bytes() {
-        if !byte.is_ascii_alphabetic() { break; }
+        if !byte.is_ascii_alphabetic() {
+            break;
+        }
         found = true;
-        value = value.checked_mul(26)?.checked_add((byte.to_ascii_uppercase() - b'A' + 1) as usize)?;
+        value = value
+            .checked_mul(26)?
+            .checked_add((byte.to_ascii_uppercase() - b'A' + 1) as usize)?;
     }
     found.then_some(value.saturating_sub(1))
 }
 
 fn workbook_first_sheet(xml: &str) -> (String, String) {
-    let (sheet_tag, _) = elements(xml, "sheet").into_iter().next().unwrap_or(("", ""));
+    let (sheet_tag, _) = elements(xml, "sheet")
+        .into_iter()
+        .next()
+        .unwrap_or(("", ""));
     let name = attribute(sheet_tag, "name").unwrap_or_else(|| "工作表 1".into());
     let relationship = attribute(sheet_tag, "r:id").unwrap_or_else(|| "rId1".into());
     (name, relationship)
@@ -293,7 +350,10 @@ fn worksheet_target(xml: &str, relationship: &str) -> Result<String, String> {
         if attribute(rel_tag, "Id").as_deref() == Some(relationship) {
             let target = attribute(rel_tag, "Target").ok_or("工作簿关系缺少目标路径")?;
             let normalized = target.trim_start_matches('/');
-            if normalized.split('/').any(|part| part == ".." || part.is_empty()) {
+            if normalized
+                .split('/')
+                .any(|part| part == ".." || part.is_empty())
+            {
                 return Err("工作簿关系包含不安全路径".into());
             }
             return Ok(if normalized.starts_with("xl/") {
@@ -312,9 +372,13 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
     let (sheet_name, relationship) = workbook_first_sheet(&workbook);
     let sheet_path = worksheet_target(&relationships, &relationship)?;
     let worksheet = read_zip_entry(archive, &sheet_path)?;
-    let shared = if archive.file_names().any(|name| name == "xl/sharedStrings.xml") {
+    let shared = if archive
+        .file_names()
+        .any(|name| name == "xl/sharedStrings.xml")
+    {
         let xml = read_zip_entry(archive, "xl/sharedStrings.xml")?;
-        blocks(&xml, "si").into_iter()
+        blocks(&xml, "si")
+            .into_iter()
             .map(|item| text_nodes(item, "t").join(""))
             .collect::<Vec<_>>()
     } else {
@@ -350,7 +414,10 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
             } else {
                 let raw = text_nodes(cell, "v").into_iter().next().unwrap_or_default();
                 if cell_type == "s" {
-                    raw.parse::<usize>().ok().and_then(|index| shared.get(index).cloned()).unwrap_or_default()
+                    raw.parse::<usize>()
+                        .ok()
+                        .and_then(|index| shared.get(index).cloned())
+                        .unwrap_or_default()
                 } else {
                     raw
                 }
@@ -358,28 +425,40 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
             values[column] = value;
             cell_count += 1;
         }
-        let last = values.iter().rposition(|value| !value.is_empty()).map(|index| index + 1).unwrap_or(0);
+        let last = values
+            .iter()
+            .rposition(|value| !value.is_empty())
+            .map(|index| index + 1)
+            .unwrap_or(0);
         values.truncate(last);
         rows.push(values);
-        if cell_limit_reached { break; }
+        if cell_limit_reached {
+            break;
+        }
     }
     Ok(OfficePreview {
         format: "xlsx".into(),
         paragraphs: Vec::new(),
-        sheets: vec![SheetPreview { name: sheet_name, rows, truncated }],
+        sheets: vec![SheetPreview {
+            name: sheet_name,
+            rows,
+            truncated,
+        }],
         truncated,
     })
 }
 
 fn pptx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String> {
-    let mut slide_names: Vec<String> = archive.file_names()
+    let mut slide_names: Vec<String> = archive
+        .file_names()
         .filter(|name| name.starts_with("ppt/slides/slide") && name.ends_with(".xml"))
         .map(str::to_owned)
         .collect();
     slide_names.sort_by_key(|name| {
         name.trim_start_matches("ppt/slides/slide")
             .trim_end_matches(".xml")
-            .parse::<usize>().unwrap_or(usize::MAX)
+            .parse::<usize>()
+            .unwrap_or(usize::MAX)
     });
     if slide_names.is_empty() {
         return Err("演示文稿缺少可读取的幻灯片内容".into());
@@ -406,14 +485,28 @@ fn pptx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
             break;
         }
     }
-    if slide_names.len() > 100 { truncated = true; }
-    Ok(OfficePreview { format: "pptx".into(), paragraphs, sheets: Vec::new(), truncated })
+    if slide_names.len() > 100 {
+        truncated = true;
+    }
+    Ok(OfficePreview {
+        format: "pptx".into(),
+        paragraphs,
+        sheets: Vec::new(),
+        truncated,
+    })
 }
 
-pub fn read_office_preview(project_path: &Path, relative_path: &str) -> Result<OfficePreview, String> {
+pub fn read_office_preview(
+    project_path: &Path,
+    relative_path: &str,
+) -> Result<OfficePreview, String> {
     let (_root, path) = resolve_office_path(project_path, relative_path)?;
     let file = File::open(path).map_err(|error| format!("无法打开 Office 文件：{error}"))?;
-    let extension = relative_path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let extension = relative_path
+        .rsplit('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let mut archive = ZipArchive::new(file).map_err(|error| {
         if ["doc", "dot", "xls", "ppt", "pps", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.as_str()) {
             format!("此文件属于旧版二进制 Office/WPS 容器，当前安全预览器不会执行外部转换器。请在 Microsoft Office 或 WPS 中另存为 DOCX/XLSX/PPTX 后预览。({error})")
@@ -462,7 +555,10 @@ mod tests {
 
     #[test]
     fn extracts_docx_paragraphs_and_decodes_xml_entities() {
-        let bytes = archive(&[("word/document.xml", r#"<w:document><w:body><w:p><w:r><w:t>审计 &amp; 复核</w:t></w:r></w:p><w:p><w:r><w:t>金额 &lt; 100</w:t></w:r></w:p></w:body></w:document>"#)]);
+        let bytes = archive(&[(
+            "word/document.xml",
+            r#"<w:document><w:body><w:p><w:r><w:t>审计 &amp; 复核</w:t></w:r></w:p><w:p><w:r><w:t>金额 &lt; 100</w:t></w:r></w:p></w:body></w:document>"#,
+        )]);
         let (_temp, root) = project_with_file("底稿.docx", &bytes);
         let result = read_office_preview(&root, "底稿.docx").unwrap();
         assert_eq!(result.paragraphs, vec!["审计 & 复核", "金额 < 100"]);
@@ -470,51 +566,88 @@ mod tests {
 
     #[test]
     fn extracts_multiple_docx_runs_in_one_paragraph() {
-        let bytes = archive(&[("word/document.xml", r#"<w:document><w:p><w:r><w:t>第一</w:t></w:r><w:r><w:t>部分</w:t></w:r></w:p></w:document>"#)]);
+        let bytes = archive(&[(
+            "word/document.xml",
+            r#"<w:document><w:p><w:r><w:t>第一</w:t></w:r><w:r><w:t>部分</w:t></w:r></w:p></w:document>"#,
+        )]);
         let (_temp, root) = project_with_file("runs.docx", &bytes);
-        assert_eq!(read_office_preview(&root, "runs.docx").unwrap().paragraphs, vec!["第一部分"]);
+        assert_eq!(
+            read_office_preview(&root, "runs.docx").unwrap().paragraphs,
+            vec!["第一部分"]
+        );
     }
 
     #[test]
     fn returns_empty_docx_document_when_it_contains_no_text() {
         let bytes = archive(&[("word/document.xml", "<w:document><w:body/></w:document>")]);
         let (_temp, root) = project_with_file("empty.docx", &bytes);
-        assert!(read_office_preview(&root, "empty.docx").unwrap().paragraphs.is_empty());
+        assert!(read_office_preview(&root, "empty.docx")
+            .unwrap()
+            .paragraphs
+            .is_empty());
     }
 
     #[test]
     fn rejects_docx_missing_document_xml() {
         let bytes = archive(&[("word/styles.xml", "<w:styles/>")]);
         let (_temp, root) = project_with_file("missing.docx", &bytes);
-        assert!(read_office_preview(&root, "missing.docx").unwrap_err().contains("缺少必要内容"));
+        assert!(read_office_preview(&root, "missing.docx")
+            .unwrap_err()
+            .contains("缺少必要内容"));
     }
 
     #[test]
     fn rejects_invalid_zip_office_file() {
         let (_temp, root) = project_with_file("broken.docx", b"not zip");
-        assert!(read_office_preview(&root, "broken.docx").unwrap_err().contains("ZIP 容器"));
+        assert!(read_office_preview(&root, "broken.docx")
+            .unwrap_err()
+            .contains("ZIP 容器"));
     }
 
     #[test]
     fn reads_first_xlsx_sheet_and_shared_strings() {
         let bytes = archive(&[
-            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="汇总" sheetId="1" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
-            ("xl/sharedStrings.xml", r#"<sst><si><t>科目</t></si><si><t>金额</t></si><si><t>现金</t></si></sst>"#),
-            ("xl/worksheets/sheet1.xml", r#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>100</v></c></row></sheetData></worksheet>"#),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="汇总" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/sharedStrings.xml",
+                r#"<sst><si><t>科目</t></si><si><t>金额</t></si><si><t>现金</t></si></sst>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>100</v></c></row></sheetData></worksheet>"#,
+            ),
         ]);
         let (_temp, root) = project_with_file("余额.xlsx", &bytes);
         let result = read_office_preview(&root, "余额.xlsx").unwrap();
         assert_eq!(result.sheets[0].name, "汇总");
-        assert_eq!(result.sheets[0].rows, vec![vec!["科目", "金额"], vec!["现金", "100"]]);
+        assert_eq!(
+            result.sheets[0].rows,
+            vec![vec!["科目", "金额"], vec!["现金", "100"]]
+        );
     }
 
     #[test]
     fn reads_inline_xlsx_strings() {
         let bytes = archive(&[
-            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="明细" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
-            ("xl/worksheets/sheet1.xml", r#"<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>项目名称</t></is></c></row></sheetData></worksheet>"#),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="明细" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>项目名称</t></is></c></row></sheetData></worksheet>"#,
+            ),
         ]);
         let (_temp, root) = project_with_file("inline.xlsx", &bytes);
         let result = read_office_preview(&root, "inline.xlsx").unwrap();
@@ -524,32 +657,53 @@ mod tests {
     #[test]
     fn rejects_unsafe_workbook_relationship_target() {
         let bytes = archive(&[
-            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="坏表" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="../outside.xml"/></Relationships>"#),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="坏表" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="../outside.xml"/></Relationships>"#,
+            ),
         ]);
         let (_temp, root) = project_with_file("unsafe.xlsx", &bytes);
-        assert!(read_office_preview(&root, "unsafe.xlsx").unwrap_err().contains("不安全路径"));
+        assert!(read_office_preview(&root, "unsafe.xlsx")
+            .unwrap_err()
+            .contains("不安全路径"));
     }
 
     #[test]
     fn rejects_parent_traversal_and_non_office_extensions() {
         let (_temp, root) = project_with_file("sample.docx", b"data");
-        assert!(read_office_preview(&root, "../outside.docx").unwrap_err().contains("越界"));
-        assert!(read_office_preview(&root, "sample.pdf").unwrap_err().contains("仅支持"));
+        assert!(read_office_preview(&root, "../outside.docx")
+            .unwrap_err()
+            .contains("越界"));
+        assert!(read_office_preview(&root, "sample.pdf")
+            .unwrap_err()
+            .contains("仅支持"));
     }
 
     #[test]
     fn rejects_empty_office_files() {
         let (_temp, root) = project_with_file("empty.xlsx", b"");
-        assert!(read_office_preview(&root, "empty.xlsx").unwrap_err().contains("为空"));
+        assert!(read_office_preview(&root, "empty.xlsx")
+            .unwrap_err()
+            .contains("为空"));
     }
 
     #[test]
     fn rejects_office_files_over_size_limit() {
         let (_temp, root) = project_with_file("large.docx", b"PK");
         let file = root.join("large.docx");
-        fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(MAX_OFFICE_FILE_BYTES + 1).unwrap();
-        assert!(read_office_preview(&root, "large.docx").unwrap_err().contains("30 MB"));
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_len(MAX_OFFICE_FILE_BYTES + 1)
+            .unwrap();
+        assert!(read_office_preview(&root, "large.docx")
+            .unwrap_err()
+            .contains("30 MB"));
     }
 
     #[test]
@@ -560,8 +714,14 @@ mod tests {
         }
         worksheet.push_str("</sheetData></worksheet>");
         let bytes = archive(&[
-            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="限制测试" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="限制测试" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
             ("xl/worksheets/sheet1.xml", &worksheet),
         ]);
         let (_temp, root) = project_with_file("limits.xlsx", &bytes);
@@ -573,9 +733,15 @@ mod tests {
 
     #[test]
     fn supports_uppercase_office_extensions() {
-        let bytes = archive(&[("word/document.xml", "<w:document><w:p><w:r><w:t>OK</w:t></w:r></w:p></w:document>")]);
+        let bytes = archive(&[(
+            "word/document.xml",
+            "<w:document><w:p><w:r><w:t>OK</w:t></w:r></w:p></w:document>",
+        )]);
         let (_temp, root) = project_with_file("底稿.DOCX", &bytes);
-        assert_eq!(read_office_preview(&root, "底稿.DOCX").unwrap().paragraphs, vec!["OK"]);
+        assert_eq!(
+            read_office_preview(&root, "底稿.DOCX").unwrap().paragraphs,
+            vec!["OK"]
+        );
     }
 
     #[test]
@@ -606,36 +772,61 @@ mod tests {
         fs::write(&outside, b"PK").unwrap();
         fs::remove_file(root.join("real.docx")).unwrap();
         symlink(&outside, root.join("real.docx")).unwrap();
-        assert!(read_office_preview(&root, "real.docx").unwrap_err().contains("符号链接"));
+        assert!(read_office_preview(&root, "real.docx")
+            .unwrap_err()
+            .contains("符号链接"));
     }
     #[test]
     fn extracts_docx_table_cells_without_confusing_table_tags_for_text_tags() {
-        let bytes = archive(&[("word/document.xml", r#"<w:document><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格单元格</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"#)]);
+        let bytes = archive(&[(
+            "word/document.xml",
+            r#"<w:document><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格单元格</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"#,
+        )]);
         let (_temp, root) = project_with_file("table.docx", &bytes);
-        assert_eq!(read_office_preview(&root, "table.docx").unwrap().paragraphs, vec!["表格单元格"]);
+        assert_eq!(
+            read_office_preview(&root, "table.docx").unwrap().paragraphs,
+            vec!["表格单元格"]
+        );
     }
 
     #[test]
     fn enforces_total_docx_text_limit_across_paragraphs() {
         let text = "审".repeat(MAX_DOCX_TEXT_CHARS + 10);
-        let xml = format!("<w:document><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>", text);
+        let xml = format!(
+            "<w:document><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>",
+            text
+        );
         let bytes = archive(&[("word/document.xml", &xml)]);
         let (_temp, root) = project_with_file("long.docx", &bytes);
         let result = read_office_preview(&root, "long.docx").unwrap();
         assert!(result.truncated);
-        assert_eq!(result.paragraphs.iter().map(|p| p.chars().count()).sum::<usize>(), MAX_DOCX_TEXT_CHARS);
+        assert_eq!(
+            result
+                .paragraphs
+                .iter()
+                .map(|p| p.chars().count())
+                .sum::<usize>(),
+            MAX_DOCX_TEXT_CHARS
+        );
     }
 
     #[test]
     fn does_not_mark_docx_truncated_when_text_exactly_matches_limit() {
         let text = "审".repeat(MAX_DOCX_TEXT_CHARS);
-        let xml = format!("<w:document><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>", text);
+        let xml = format!(
+            "<w:document><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:document>",
+            text
+        );
         let bytes = archive(&[("word/document.xml", &xml)]);
         let (_temp, root) = project_with_file("exact-limit.docx", &bytes);
         let result = read_office_preview(&root, "exact-limit.docx").unwrap();
         assert!(!result.truncated);
         assert_eq!(
-            result.paragraphs.iter().map(|paragraph| paragraph.chars().count()).sum::<usize>(),
+            result
+                .paragraphs
+                .iter()
+                .map(|paragraph| paragraph.chars().count())
+                .sum::<usize>(),
             MAX_DOCX_TEXT_CHARS,
         );
     }
@@ -646,15 +837,26 @@ mod tests {
         let xml = format!("<w:document>{}</w:document>", text);
         let bytes = archive(&[("word/document.xml", &xml)]);
         let (_temp, root) = project_with_file("oversized.docx", &bytes);
-        assert!(read_office_preview(&root, "oversized.docx").unwrap_err().contains("8 MB"));
+        assert!(read_office_preview(&root, "oversized.docx")
+            .unwrap_err()
+            .contains("8 MB"));
     }
 
     #[test]
     fn supports_explicit_xl_prefixed_relationship_targets() {
         let bytes = archive(&[
-            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="总账" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>"#),
-            ("xl/worksheets/sheet1.xml", r#"<worksheet><sheetData><row><c r="A1"><v>期末余额</v></c></row></sheetData></worksheet>"#),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="总账" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet><sheetData><row><c r="A1"><v>期末余额</v></c></row></sheetData></worksheet>"#,
+            ),
         ]);
         let (_temp, root) = project_with_file("ledger.xlsx", &bytes);
         let result = read_office_preview(&root, "ledger.xlsx").unwrap();
@@ -664,15 +866,22 @@ mod tests {
 
     #[test]
     fn rejects_xlsx_without_workbook_relationships() {
-        let bytes = archive(&[("xl/workbook.xml", r#"<workbook><sheets><sheet name="总账" r:id="rId1"/></sheets></workbook>"#)]);
+        let bytes = archive(&[(
+            "xl/workbook.xml",
+            r#"<workbook><sheets><sheet name="总账" r:id="rId1"/></sheets></workbook>"#,
+        )]);
         let (_temp, root) = project_with_file("no-rel.xlsx", &bytes);
-        assert!(read_office_preview(&root, "no-rel.xlsx").unwrap_err().contains("缺少必要内容"));
+        assert!(read_office_preview(&root, "no-rel.xlsx")
+            .unwrap_err()
+            .contains("缺少必要内容"));
     }
-
 
     #[test]
     fn reads_wps_zip_container_with_wordprocessingml_payload() {
-        let bytes = archive(&[("word/document.xml", r#"<w:document><w:body><w:p><w:r><w:t>WPS 文档正文</w:t></w:r></w:p></w:body></w:document>"#)]);
+        let bytes = archive(&[(
+            "word/document.xml",
+            r#"<w:document><w:body><w:p><w:r><w:t>WPS 文档正文</w:t></w:r></w:p></w:body></w:document>"#,
+        )]);
         let (_temp, root) = project_with_file("sample.wps", &bytes);
         let result = read_office_preview(&root, "sample.wps").unwrap();
         assert_eq!(result.format, "docx");
@@ -682,9 +891,18 @@ mod tests {
     #[test]
     fn reads_et_zip_container_with_spreadsheet_payload() {
         let bytes = archive(&[
-            ("xl/workbook.xml", r#"<workbook><sheets><sheet name="ET 表格" r:id="rId1"/></sheets></workbook>"#),
-            ("xl/_rels/workbook.xml.rels", r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#),
-            ("xl/worksheets/sheet1.xml", r#"<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>ET 数据</t></is></c></row></sheetData></worksheet>"#),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="ET 表格" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>ET 数据</t></is></c></row></sheetData></worksheet>"#,
+            ),
         ]);
         let (_temp, root) = project_with_file("sample.et", &bytes);
         let result = read_office_preview(&root, "sample.et").unwrap();
@@ -695,8 +913,14 @@ mod tests {
     #[test]
     fn extracts_text_from_powerpoint_slides() {
         let bytes = archive(&[
-            ("ppt/slides/slide1.xml", r#"<p:sld><p:sp><p:txBody><a:p><a:r><a:t>第一张幻灯片</a:t></a:r></a:p></p:txBody></p:sp></p:sld>"#),
-            ("ppt/slides/slide2.xml", r#"<p:sld><p:sp><p:txBody><a:p><a:r><a:t>第二张幻灯片</a:t></a:r></a:p></p:txBody></p:sp></p:sld>"#),
+            (
+                "ppt/slides/slide1.xml",
+                r#"<p:sld><p:sp><p:txBody><a:p><a:r><a:t>第一张幻灯片</a:t></a:r></a:p></p:txBody></p:sp></p:sld>"#,
+            ),
+            (
+                "ppt/slides/slide2.xml",
+                r#"<p:sld><p:sp><p:txBody><a:p><a:r><a:t>第二张幻灯片</a:t></a:r></a:p></p:txBody></p:sp></p:sld>"#,
+            ),
         ]);
         let (_temp, root) = project_with_file("slides.pptx", &bytes);
         let result = read_office_preview(&root, "slides.pptx").unwrap();
@@ -714,5 +938,4 @@ mod tests {
         assert!(error.contains("旧版二进制 Office/WPS"));
         assert!(error.contains("另存为 DOCX/XLSX/PPTX"));
     }
-
 }
