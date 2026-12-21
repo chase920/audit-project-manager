@@ -60,8 +60,8 @@ fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(Path
         return Err("预览文件路径无效或包含越界路径".into());
     }
     let extension = relative.extension().and_then(|value| value.to_str()).unwrap_or("");
-    if !extension.eq_ignore_ascii_case("docx") && !extension.eq_ignore_ascii_case("xlsx") {
-        return Err("当前仅支持 DOCX 和 XLSX 文件预览".into());
+    if !["docx", "dotx", "docm", "dotm", "xlsx", "xltx", "xlsm", "xltm", "xlsb", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.to_ascii_lowercase().as_str()) {
+        return Err("当前文件格式不在本地 Office 预览支持范围内".into());
     }
 
     let mut current = root.clone();
@@ -371,6 +371,45 @@ fn xlsx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
     })
 }
 
+fn pptx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String> {
+    let mut slide_names: Vec<String> = archive.file_names()
+        .filter(|name| name.starts_with("ppt/slides/slide") && name.ends_with(".xml"))
+        .map(str::to_owned)
+        .collect();
+    slide_names.sort_by_key(|name| {
+        name.trim_start_matches("ppt/slides/slide")
+            .trim_end_matches(".xml")
+            .parse::<usize>().unwrap_or(usize::MAX)
+    });
+    if slide_names.is_empty() {
+        return Err("演示文稿缺少可读取的幻灯片内容".into());
+    }
+    let mut paragraphs = Vec::new();
+    let mut total_chars = 0usize;
+    let mut truncated = false;
+    for (index, name) in slide_names.iter().take(100).enumerate() {
+        let xml = read_zip_entry(archive, name)?;
+        let texts = text_nodes(&xml, "t");
+        let text = texts.join(" ").trim().to_string();
+        if !text.is_empty() {
+            let remaining = MAX_DOCX_TEXT_CHARS.saturating_sub(total_chars);
+            let accepted: String = text.chars().take(remaining).collect();
+            total_chars += accepted.chars().count();
+            paragraphs.push(format!("第 {} 张幻灯片：{}", index + 1, accepted));
+            if accepted.chars().count() < text.chars().count() {
+                truncated = true;
+                break;
+            }
+        }
+        if paragraphs.len() >= 1000 {
+            truncated = true;
+            break;
+        }
+    }
+    if slide_names.len() > 100 { truncated = true; }
+    Ok(OfficePreview { format: "pptx".into(), paragraphs, sheets: Vec::new(), truncated })
+}
+
 pub fn read_office_preview(project_path: &Path, relative_path: &str) -> Result<OfficePreview, String> {
     let (_root, path) = resolve_office_path(project_path, relative_path)?;
     let file = File::open(path).map_err(|error| format!("无法打开 Office 文件：{error}"))?;
@@ -381,9 +420,11 @@ pub fn read_office_preview(project_path: &Path, relative_path: &str) -> Result<O
     }
     let extension = relative_path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match extension.as_str() {
-        "docx" => docx_preview(&mut archive),
-        "xlsx" => xlsx_preview(&mut archive),
-        _ => Err("当前仅支持 DOCX 和 XLSX 文件预览".into()),
+        "docx" | "dotx" | "docm" | "dotm" | "wps" | "wpt" if archive.file_names().any(|name| name == "word/document.xml") => docx_preview(&mut archive),
+        "xlsx" | "xltx" | "xlsm" | "xltm" | "xlsb" | "et" | "ett" if archive.file_names().any(|name| name == "xl/workbook.xml") => xlsx_preview(&mut archive),
+        "pptx" | "ppsx" | "potx" | "pptm" | "ppsm" | "potm" | "dps" | "dpt" => pptx_preview(&mut archive),
+        "wps" | "wpt" | "et" | "ett" | "dps" | "dpt" => Err("此 WPS 文件使用旧版二进制容器或非 OOXML ZIP 结构；当前安全预览不执行外部转换器，请先在 WPS 中另存为 DOCX/XLSX/PPTX。".into()),
+        _ => Err("当前 Office 预览支持 DOCX/XLSX/PPTX 及兼容的 OOXML/WPS ZIP 容器；旧版 OLE 文件需先转换。".into()),
     }
 }
 
