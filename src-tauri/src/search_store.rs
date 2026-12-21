@@ -653,4 +653,104 @@ mod tests {
         fs::remove_dir_all(path).unwrap();
     }
 
+
+    #[test]
+    fn indexes_anomaly_issue_number() {
+        let path = project();
+        seed(&path, "INSERT INTO anomalies (id, issue_number, title, category, status, description, created_at, updated_at) VALUES ('n3', 'APM-SEARCH-3', '应收款核对', '往来', '待核实', '客户余额需要核查', 'now', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let hit = search_project(&path.to_string_lossy(), "APM-SEARCH-3", 10).unwrap().remove(0);
+        assert_eq!(hit.id, "n3");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rebuild_indexes_assets_added_after_previous_rebuild() {
+        let path = project();
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 0);
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a8', 'assets/new.txt', '新增后索引.txt', 1, 'abababababababababababababababababababababababababababababababab', 'now')");
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
+        assert_eq!(search_project(&path.to_string_lossy(), "新增后索引", 10).unwrap().len(), 1);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rebuild_removes_deleted_log_records() {
+        let path = project();
+        seed(&path, "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at) VALUES ('l3', '2026-12-21', '待删除日志', '检查', '[]', '唯一日志检索词', 'now', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        db.execute("DELETE FROM audit_logs WHERE id='l3'", []).unwrap();
+        drop(db);
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert!(search_project(&path.to_string_lossy(), "唯一日志检索词", 10).unwrap().is_empty());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn search_handles_quoted_query_characters() {
+        let path = project();
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a9', 'assets/quote.txt', '引号测试资料.txt', 1, 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd', 'now')");
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert!(search_project(&path.to_string_lossy(), "引号\"测试", 10).is_ok());
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn search_metadata_records_index_version() {
+        let path = project();
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        let version: i64 = db.query_row("SELECT index_version FROM search_index_meta WHERE id=1", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, 1);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn rejects_project_root_symlink() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let path = project();
+            let link = path.with_extension("link");
+            symlink(&path, &link).unwrap();
+            assert!(search_project(link.to_str().unwrap(), "term", 10).is_err());
+            fs::remove_file(link).unwrap();
+            fs::remove_dir_all(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn rejects_database_symlink() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let path = project();
+            let database = path.join(".audit/project.db");
+            let moved = path.join(".audit/project-real.db");
+            fs::rename(&database, &moved).unwrap();
+            symlink(&moved, &database).unwrap();
+            assert!(search_project(&path.to_string_lossy(), "term", 10).is_err());
+            fs::remove_file(&database).unwrap();
+            fs::rename(moved, database).unwrap();
+            fs::remove_dir_all(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn search_limit_is_never_greater_than_one_hundred() {
+        let path = project();
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        for index in 0..150 {
+            db.execute(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES (?1, ?2, ?3, 1, ?4, 'now')",
+                params![format!("hard-limit-{index}"),format!("assets/hard-limit-{index}.txt"),format!("hard-limit-token-{index}.txt"),format!("{:064x}",index+2000)],
+            ).unwrap();
+        }
+        drop(db);
+        rebuild_search_index(&path.to_string_lossy()).unwrap();
+        assert_eq!(search_project(&path.to_string_lossy(), "hard-limit-token", usize::MAX).unwrap().len(), MAX_LIMIT);
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
