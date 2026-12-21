@@ -143,3 +143,20 @@
 - 已支持 Markdown 草稿内容、来源快照和复核状态；DOCX/XLSX 真正文件生成、模板版本更新、导出回读校验尚未完成。
 - 当前模板版本创建后固定为 v1；来源快照仅支持 asset/log/sql/anomaly 四种类型。
 - 模板不会自动推断审计结论；草稿必须由人员编辑和确认。
+
+
+## Round 8：项目备份与恢复首批实现
+
+| 文件 | 符号 | 类型 | 当前职责 |
+|---|---|---|---|
+| src-tauri/src/backup_store.rs | BackupManifest / BackupFile | Rust DTO | 记录项目 ID、schema 版本、备份 ID、相对路径、大小和 SHA-256。 |
+| src-tauri/src/backup_store.rs | create_backup | Rust 服务 | 使用 SQLite 在线备份 API 创建一致性数据库快照；复制项目文件到临时目录，生成清单并原子发布。 |
+| src-tauri/src/backup_store.rs | verify_backup | Rust 服务 | 校验 manifest SHA-256、路径安全、文件数量/大小/哈希、额外文件和数据库项目身份。 |
+| src-tauri/src/backup_store.rs | restore_backup | Rust 服务 | 先完整验证备份，再恢复到新临时目录，执行 SQLite integrity_check/foreign_key_check，最后原子重命名。 |
+| src-tauri/src/lib.rs | create/verify/restore_project_backup | Tauri IPC | 暴露备份、校验和恢复接口。 |
+| src/App.tsx | 项目备份与完整性工作区 | React UI | 创建备份、验证备份并恢复到新目录。 |
+
+### 当前限制
+- 备份采用普通目录形式，不是 ZIP 压缩包；不支持覆盖恢复。
+- 文件复制期间通过大小/修改时间复核，SQLite 数据库使用在线备份 API；项目非数据库文件仍需要在无并发编辑条件下完成一致性复制。
+- 目前没有备份计划调度、加密、云端存储或自动保留策略。
