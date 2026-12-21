@@ -668,6 +668,7 @@ mod tests {
             )
             .unwrap();
         assert_ne!(before, after);
+        drop(db);
         fs::remove_dir_all(path).unwrap();
     }
 
