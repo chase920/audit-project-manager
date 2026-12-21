@@ -432,6 +432,34 @@ pub fn transition_draft(
     get_draft(project_path, draft_id)
 }
 
+pub fn list_status_history(
+    project_path: &str,
+    draft_id: &str,
+) -> Result<Vec<DeliverableStatusEvent>, String> {
+    let connection = project_db(project_path)?;
+    let mut statement = connection
+        .prepare(
+            "SELECT id, draft_id, from_status, to_status, actor, note, changed_at
+             FROM deliverable_status_history WHERE draft_id = ?1 ORDER BY changed_at, id",
+        )
+        .map_err(|error| format!("准备成果复核历史查询失败：{error}"))?;
+    let rows = statement
+        .query_map([draft_id], |row| {
+            Ok(DeliverableStatusEvent {
+                id: row.get(0)?,
+                draft_id: row.get(1)?,
+                from_status: row.get(2)?,
+                to_status: row.get(3)?,
+                actor: row.get(4)?,
+                note: row.get(5)?,
+                changed_at: row.get(6)?,
+            })
+        })
+        .map_err(|error| format!("查询成果复核历史失败：{error}"))?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("读取成果复核历史失败：{error}"))
+}
+
 pub fn export_draft_manifest(project_path: &str, draft_id: &str) -> Result<String, String> {
     let draft = get_draft(project_path, draft_id)?;
     let sources = list_sources(project_path, draft_id)?;
