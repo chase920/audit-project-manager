@@ -6,6 +6,7 @@ fn cross_module_audit_workflow_survives_backup_and_restore() {
     let temp = tempfile::tempdir().unwrap();
     let project_root = temp.path().join("audit-project");
     let project_path = project_root.to_string_lossy().into_owned();
+    fs::create_dir_all(&project_root).unwrap();
     project_store::initialize_project(
         &project_path,
         "round9-integration",
