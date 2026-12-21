@@ -112,3 +112,23 @@ outcome、summary、executor、environment 均由用户手工录入；外部结�
 - 日志通过 Markdown 原文保存；内部链接语法 `[[asset:id|label]]`、`[[sql:id]]`、`[[log:id]]`。
 - `evidence_links` 记录日志作为 source 的引用关系，支持出链与反向链接查询；链接目标由应用层按类型校验。
 - 日志更新和链接重建在同一 SQLite Immediate 事务内完成。
+
+
+## 2026-12-21：异常事项与不可变证据快照（Round 5 集成）
+
+### 异常事项
+- `anomalies` 保存项目内异常事项，使用稳定 ID 和唯一事项编号；记录分类、状态、描述、发生日期、责任人、整改情况、复核意见及关闭时间。
+- `anomaly_status_history` 逐次记录状态前后值、操作人、说明和时间；历史表对异常事项使用 `ON DELETE RESTRICT`。
+- 状态变更通过显式状态机校验，不能跳过必要核实/整改/复核阶段。
+
+### 证据关系
+- `evidence_links` 使用 `source_type='anomaly'` 将异常事项连接到项目内资料、检查日志、SQL 脚本或人工 SQL 运行记录。
+- `anomaly_evidence_snapshots` 保存关联时的来源 JSON 快照、来源版本 ID/序号、项目相对路径、采集时间和 SHA-256。
+- 快照在建立证据链接的同一 SQLite Immediate 事务中写入；失败时关联和快照一起回滚。
+- 快照表对证据链接使用 `ON DELETE RESTRICT`；异常事项存在证据关系时由触发器拒绝物理删除。
+- 来源后续修改或删除不会改变已保存的快照；快照 SHA-256 用于完整性核验，不等于对源文件内容的数字签名。
+
+### 迁移
+- schema v5：异常事项字段与状态历史。
+- schema v6：不可变证据快照表、哈希索引和删除保护触发器。
+- 项目数据库必须按顺序应用迁移；不得通过直接改写 schema_version 跳过迁移。
