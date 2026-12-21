@@ -746,6 +746,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 1);
+        drop(db);
         fs::remove_dir_all(p).unwrap();
         fs::remove_dir_all(root).unwrap();
     }
