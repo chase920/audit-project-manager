@@ -700,3 +700,8 @@
 - 创建第九轮 issue #103：端到端跨模块回归、迁移兼容、安全、性能和质量加固。
 - 创建第十轮 issue #104：Windows 10/11稳定版构建、安装升级卸载、实机业务验收、哈希与GitHub Release。
 - 当前仍未宣称第一至第五轮全部收尾或第六至第八轮验收完成；主集成 PR #88 未合并，Windows 10/11实机验收未执行。
+
+### Round 6 检索索引缺陷修复
+- 代码复核发现 anomalies 索引查询漏选 issue_number，但映射代码读取第七列，导致存在异常事项时全文索引重建可能失败。
+- 已修正 SELECT 列顺序与映射保持一致，现有 indexes_anomaly_title_and_description / indexes_anomaly_issue_number 测试覆盖该路径（commit 721e8ff）。
+- 该修复尚待最新 Windows Actions 复验，未宣称通过。
