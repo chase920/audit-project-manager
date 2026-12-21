@@ -2375,6 +2375,7 @@ mod tests {
         assert_eq!(title, name);
         assert!(body.contains(&name));
         assert!(body.contains("公共资料"));
+        drop(connection);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2405,6 +2406,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(other, 1);
+        drop(connection);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2431,6 +2433,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(fts_rows, 1);
+        drop(connection);
         fs::remove_dir_all(root).unwrap();
     }
 
