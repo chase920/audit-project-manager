@@ -187,6 +187,10 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         paths.sort();
         if paths.len() + 1 > MAX_ENTRIES { return Err("项目文件数量超过备份上限。".into()); }
         let database = root.join(".audit").join("project.db");
+        let database_metadata = fs::symlink_metadata(&database).map_err(|e| format!("读取项目数据库失败：{e}"))?;
+        if database_metadata.file_type().is_symlink() || !database_metadata.is_file() {
+            return Err("项目数据库必须是普通文件，不能是符号链接。".into());
+        }
         let target_database = temp.join(".audit").join("project.db");
         fs::create_dir_all(target_database.parent().unwrap()).map_err(|e| e.to_string())?;
         let source_db = Connection::open(&database).map_err(|e| e.to_string())?;
