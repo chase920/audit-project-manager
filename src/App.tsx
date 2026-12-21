@@ -1072,7 +1072,7 @@ export default function App() {
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
                 <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用</span>
                 <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
-                {/\\.(docx|dotx|docm|dotm|xlsx|xltx|xlsm|xltm|xlsb|pptx|ppsx|potx|pptm|ppsm|potm|wps|wpt|et|ett|dps|dpt)$/i.test(asset.originalName) && <button type="button" className="outline-button asset-version-open" onClick={() => setPreviewAsset(asset)}>只读预览</button>}
+                {/\.(docx|dotx|docm|dotm|xlsx|xltx|xlsm|xltm|xlsb|pptx|ppsx|potx|pptm|ppsm|potm|wps|wpt|et|ett|dps|dpt)$/i.test(asset.originalName) && <button type="button" className="outline-button asset-version-open" onClick={() => setPreviewAsset(asset)}>只读预览</button>}
                 <button type="button" className="outline-button asset-version-open" onClick={() => void openAssetMetadata(asset)}>维护信息</button><button type="button" className="outline-button asset-version-open" onClick={() => void openAssetVersions(asset)}>版本管理</button>
               </article>)}</div>}
             {selectedAssetId && <div className="asset-version-panel">
