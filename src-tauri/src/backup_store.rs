@@ -79,7 +79,7 @@ fn hash_file(path: &Path) -> Result<(u64, String), String> {
 
 fn safe_relative_path(value: &str) -> Result<PathBuf, String> {
     let path = Path::new(value);
-    if value.trim().is_empty() || path.is_absolute() || value.contains('\0') {
+    if value.trim().is_empty() || path.is_absolute() || value.contains(':') || value.starts_with("\\\\") || value.starts_with("//") || value.contains('\0') {
         return Err("备份清单包含空路径或绝对路径。".into());
     }
     for component in path.components() {
@@ -221,6 +221,34 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
     result
 }
 
+fn resolve_backup_file(root: &Path, relative: &Path) -> Result<PathBuf, String> {
+    let mut current = root.to_path_buf();
+    for component in relative.components() {
+        current.push(component.as_os_str());
+        let metadata = fs::symlink_metadata(&current).map_err(|e| format!("备份文件缺失：{e}"))?;
+        if metadata.file_type().is_symlink() {
+            return Err(format!("备份路径包含符号链接：{}", current.display()));
+        }
+    }
+    let canonical = current.canonicalize().map_err(|e| e.to_string())?;
+    if !canonical.starts_with(root) { return Err("备份路径超出备份目录。".into()); }
+    if !canonical.is_file() { return Err("备份条目不是普通文件。".into()); }
+    Ok(canonical)
+}
+
+fn collect_all_backup_files(root: &Path, current: &Path, output: &mut Vec<PathBuf>) -> Result<(), String> {
+    for entry in fs::read_dir(current).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        if metadata.file_type().is_symlink() { return Err("备份目录包含符号链接。".into()); }
+        if metadata.is_dir() { collect_all_backup_files(root, &path, output)?; }
+        else if metadata.is_file() { output.push(path.strip_prefix(root).map_err(|e| e.to_string())?.to_path_buf()); }
+        else { return Err("备份目录包含特殊文件。".into()); }
+    }
+    Ok(())
+}
+
 fn load_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, String, u64), String> {
     let root_meta = fs::symlink_metadata(backup_path).map_err(|e| format!("读取备份目录失败：{e}"))?;
     if root_meta.file_type().is_symlink() || !root_meta.is_dir() { return Err("备份源必须是普通目录。".into()); }
@@ -246,15 +274,20 @@ fn load_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, Strin
     for entry in &manifest.entries {
         let relative = safe_relative_path(&entry.relative_path)?;
         if !seen.insert(entry.relative_path.clone()) { return Err("备份清单存在重复路径。".into()); }
-        let path = root.join(relative);
-        let metadata = fs::symlink_metadata(&path).map_err(|e| format!("备份文件缺失：{} ({e})",entry.relative_path))?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() { return Err(format!("备份文件不是普通文件：{}",entry.relative_path)); }
+        let path = resolve_backup_file(&root, &relative)?;
         let (size, hash) = hash_file(&path)?;
         if size != entry.size_bytes || hash != entry.sha256 { return Err(format!("备份文件完整性校验失败：{}",entry.relative_path)); }
         total = total.checked_add(size).ok_or("备份总大小溢出。")?;
         if total > MAX_TOTAL_BYTES { return Err("备份总大小超过 50 GiB 上限。".into()); }
     }
     if !seen.contains(".audit/project.db") { return Err("备份缺少项目数据库快照。".into()); }
+    let mut actual_files = Vec::new();
+    collect_all_backup_files(&root, &root, &mut actual_files)?;
+    let actual: std::collections::BTreeSet<String> = actual_files.into_iter()
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .filter(|p| p != "manifest.json" && p != "manifest.sha256")
+        .collect();
+    if actual != seen { return Err("备份目录存在未登记的额外文件或清单缺失文件。".into()); }
     Ok((manifest,actual,total))
 }
 
@@ -273,7 +306,7 @@ pub fn restore_project(backup_path: &str, destination_path: &str) -> Result<Rest
     let result = (|| {
         for entry in &manifest.entries {
             let relative = safe_relative_path(&entry.relative_path)?;
-            let source = backup_root.join(&relative);
+            let source = resolve_backup_file(&backup_root, &relative)?;
             let target = temp.join(&relative);
             let (size, hash) = copy_and_hash(&source,&target)?;
             if size != entry.size_bytes || hash != entry.sha256 { return Err(format!("恢复写入后校验失败：{}",entry.relative_path)); }
