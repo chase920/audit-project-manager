@@ -126,3 +126,9 @@
 
 ### 当前未完成边界
 - Round 3 运行结果附件和高级筛选统计；Round 5 所有删除接口的统一证据保护、文件地图；Round 6 Office/PDF 正文提取、增量索引、筛选、取消和性能验收；Round 7 DOCX/XLSX 渲染；Round 8 ZIP 包、原生目录选择器、中断/磁盘不足/并发故障演练。
+
+
+### 质量测试计数（2026-12-21）
+- Round 2 asset_store：34 tests；Round 3 sql_store：43 tests；Round 5 anomaly_store：34 tests。
+- Round 6 search_store：30 tests；Round 7 deliverable_store：34 tests；Round 8 backup_store：32 tests。
+- 计数为源码测试函数数，最终是否通过以最新 Windows Actions 为准。
