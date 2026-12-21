@@ -9,6 +9,9 @@ mod project_store;
 mod search_store;
 mod sql_store;
 
+#[cfg(test)]
+mod integration_tests;
+
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
 use std::collections::HashMap;
