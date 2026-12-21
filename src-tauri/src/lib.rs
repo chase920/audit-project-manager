@@ -424,7 +424,7 @@ pub fn run() {
             render_audit_log_template
             compare_sql_script_versions,
             restore_sql_script_version,
-            export_sql_script_bundle
+            export_sql_script_bundle,
             create_anomaly,
             get_anomaly,
             list_anomalies,
