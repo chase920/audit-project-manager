@@ -261,6 +261,13 @@ mod tests {
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
         let db = Connection::open(path.join(".audit").join("project.db")).unwrap();
+        let (indexed_at, fingerprint): (String, String) = db.query_row(
+            "SELECT indexed_at, source_fingerprint FROM search_index_meta WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).unwrap();
+        assert!(!indexed_at.is_empty());
+        assert_eq!(fingerprint.len(), 64);
         db.execute("DELETE FROM assets WHERE id = 'a2'", []).unwrap();
         drop(db);
         rebuild_search_index(&path.to_string_lossy()).unwrap();
