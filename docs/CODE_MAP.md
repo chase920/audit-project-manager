@@ -107,3 +107,12 @@
 7. `docs/KNOWN_ISSUES.md`：已知问题和验证状态。
 8. `docs/DEVELOPMENT_HISTORY.md`：迭代时间线。
 9. `docs/QUALITY_MANAGEMENT.md`：必须执行的质量门禁。
+
+
+## 2026-12-21：Round 6 全文检索（基于当前 Round 5 集成基线）
+
+- `src-tauri/src/search_store.rs`：项目本地 FTS5 索引、重建、来源指纹和 BM25 检索。
+- `src-tauri/src/lib.rs`：`rebuild_search_index` / `search_project` Tauri IPC。
+- `src/App.tsx`：当前项目全文检索面板、手动重建和命中摘要。
+- schema v7：在异常事项 v5/v6 迁移之后创建 FTS5 虚拟表。
+- 当前覆盖资料元数据、SQL 当前版本、检查日志、异常事项、成果模板；文档正文提取和增量索引仍待实现。
