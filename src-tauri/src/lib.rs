@@ -2,6 +2,7 @@ mod app_registry;
 mod asset_store;
 mod audit_log_store;
 mod project_store;
+mod search_store;
 mod sql_store;
 
 use app_registry::ProfileRecord;
@@ -300,6 +301,20 @@ fn render_audit_log_template(
     audit_log_store::render_audit_log_template(&project_path, &template_id, &log_date)
 }
 
+#[tauri::command]
+fn rebuild_search_index(project_path: String) -> Result<usize, String> {
+    search_store::rebuild_search_index(&project_path)
+}
+
+#[tauri::command]
+fn search_project(
+    project_path: String,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<search_store::SearchHit>, String> {
+    search_store::search_project(&project_path, &query, limit.unwrap_or(50))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -338,7 +353,9 @@ pub fn run() {
             list_log_backlinks,
             list_audit_log_templates,
             save_audit_log_template,
-            render_audit_log_template
+            render_audit_log_template,
+            rebuild_search_index,
+            search_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
