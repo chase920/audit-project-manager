@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 6;
+const CURRENT_SCHEMA_VERSION: i64 = 7;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -200,6 +200,54 @@ const MIGRATIONS: &[(i64, &str)] = &[
             relative_path UNINDEXED,
             updated_at UNINDEXED,
             tokenize = 'unicode61 remove_diacritics 2'
+        );",
+    ),
+    (
+        7,
+        "CREATE TABLE deliverable_templates (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            output_format TEXT NOT NULL CHECK(output_format IN ('markdown', 'docx', 'xlsx')),
+            version_no INTEGER NOT NULL DEFAULT 1 CHECK(version_no > 0),
+            template_content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE deliverable_drafts (
+            id TEXT PRIMARY KEY NOT NULL,
+            template_id TEXT NOT NULL REFERENCES deliverable_templates(id) ON DELETE RESTRICT,
+            template_version INTEGER NOT NULL CHECK(template_version > 0),
+            title TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'reviewed', 'confirmed', 'exported')),
+            body_markdown TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            confirmed_at TEXT
+        );
+        CREATE INDEX idx_deliverable_drafts_status ON deliverable_drafts(status, updated_at);
+        CREATE TABLE deliverable_sources (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            source_type TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            source_version TEXT NOT NULL DEFAULT '',
+            source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
+            field_path TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(draft_id, source_type, source_id, field_path)
+        );
+        CREATE INDEX idx_deliverable_sources_draft ON deliverable_sources(draft_id);
+        CREATE TABLE deliverable_exports (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            output_format TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            exported_at TEXT NOT NULL,
+            status TEXT NOT NULL
         );",
     ),
 
