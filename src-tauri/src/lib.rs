@@ -437,6 +437,11 @@ fn search_project(
     search_store::search_project(&project_path, &query, limit.unwrap_or(50))
 }
 
+#[tauri::command]
+fn get_anomaly_dashboard(project_path: String) -> Result<anomaly_store::AnomalyDashboard, String> {
+    anomaly_store::get_anomaly_dashboard(&project_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -489,6 +494,7 @@ pub fn run() {
             link_anomaly_evidence,
             list_anomaly_evidence,
             list_anomaly_history,
+            get_anomaly_dashboard,
             rebuild_search_index,
             search_project,
             render_audit_log_template
