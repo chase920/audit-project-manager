@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn rebuild_is_idempotent_and_removes_deleted_records() {
         let path = project();
-        seed(&path, "assets", "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a2', 'a.txt', '旧文件.txt', 1, 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'now')");
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a2', 'a.txt', '旧文件.txt', 1, 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'now')");
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
         let db = Connection::open(path.join(".audit").join("project.db")).unwrap();
