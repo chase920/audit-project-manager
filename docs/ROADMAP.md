@@ -177,3 +177,9 @@
 - 第 1 至第 5 轮：未全部收尾。第 1/4 轮核心已有合并和 CI 证据；第 2/3 轮增强 PR 有 CI 证据但尚未合并；第 5 轮尚未集成；所有 Windows 实机验收仍未验证。
 - 第 6 至第 8 轮：任务已拆分并启动（issues #65–#67）；目前不宣称已有功能代码完成。
 - 后续必须先解决 #62/#63 的基线冲突和第 5 轮集成，再逐步把第 6–8 轮代码提交到独立分支并通过门禁。
+
+## 2026-12-21 16:25：UOS 计划 U4/U5/U6 合入 develop 与测试包
+
+- PR #113 已合并进 `develop`（合并提交 `dca4ec9`）：U4 项目管理与持久化回归（40 场景）、U5 检索索引（schema v5 + FTS5）检索与重建、U6 成果模板/人工复核链/DOCX·XLSX·ZIP 导出/字体兼容；合并后 `cargo test --lib` 225 passed / 0 failed。
+- 测试安装包：Release `test-build-latest`（每次合并进 `develop` 由 `windows-build.yml` 重建并覆盖，含 NSIS `.exe`、MSI `.msi`、`SHA256SUMS.txt`），使用说明见 `docs/TEST_BUILD.md`。
+- 以上仅为「代码已入库 + 自动化测试/CI 通过」；**UOS 20 专业版 1032 实机验收与 Windows 10/11 实机验收均未做**，因此上方里程碑勾选保持不变。

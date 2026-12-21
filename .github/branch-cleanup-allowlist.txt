@@ -1,0 +1,91 @@
+# 分支清理清单（由 .github/workflows/branch-cleanup.yml 读取）
+#
+# 规则：只删除本文件列出的分支；develop / main / uos/* 以及仍有 open PR 的分支会被自动跳过。
+# 保留：round5~round8 与 uos/* 分支（后续集成或实机验收仍会用到，见 docs/uos/UOS_TASK_RESULTS_AND_PROGRESS_2026-12-20.md）。
+#
+# A 组：PR 已合并进 develop 的分支（内容已入库，删除安全）—— 27 个
+docs/iteration-log-2026-12-18
+docs/project-achievements-summary-2026-12-21
+feat/storage-recovery-tests
+feat/u4-u5-u6-develop-rework-2026-12-21
+feature/asset-import-hardening-windows-2026-12-18
+feature/catalog-export-atomicity
+feature/central-schema-migrations-2026-12-18
+feature/markdown-wikilinks-windows-2026-12-18
+feature/native-project-registry-v5-2026-12-18
+feature/office-preview-bounded-windows-2026-12-18
+feature/project-file-catalog-ui
+feature/search-date-filters-2026-12-18
+feature/sql-run-history-filters
+feature/sql-version-diff-windows-2026-12-18
+fix/windows-dialog-profile-ui
+integration/backup-restore-matrix-v3-2026-12-18
+integration/round2-round3-core
+integration/sql-archive-hardening-v2-2026-12-18
+integration/uos-feat-merge-2026-12-18
+integration/workspace-modules-2026-12-18
+release/windows-reproducible-ci-2026-12-18
+round1/active-project-persistence
+round1/project-registry-persistence
+round2/asset-version-management
+round2/integrated-on-develop
+round4/log-knowledge-base-clean
+round4/log-templates-clean
+
+# B 组：PR 已关闭且未合并的历史尝试 / 重复 CI 验证分支（已被后续实现取代）—— 52 个
+docs/uos-progress-summary-2026-12-20  # PR #111 closed
+feat/u4-project-persistence-regression-2026-12-20  # PR #74 closed
+feature/markdown-log-preview  # PR #14 closed
+feature/markdown-log-preview-v2  # PR #15 closed
+feature/markdown-wikilinks-2026-12-18  # PR #36 closed
+feature/native-project-registry-2026-12-18  # PR #24 closed
+feature/native-project-registry-v2-2026-12-18  # PR #25 closed
+feature/native-project-registry-v3-2026-12-18  # PR #26 closed
+feature/native-project-registry-v4-2026-12-18  # PR #27 closed
+feature/office-preview-v1-2026-12-18  # PR #28 closed
+feature/office-preview-v2-2026-12-18  # PR #30 closed
+feature/office-preview-v3-2026-12-18  # PR #31 closed
+feature/office-wps-preview-clean  # PR #109 closed
+feature/office-wps-preview-compat  # PR #108 closed
+feature/sql-version-diff-2026-12-18  # PR #35 closed
+feature/u6-report-templates-2026-12-20  # PR #73 closed
+feature/workspace-module-navigation  # PR #11 closed
+integration/asset-import-hardening-v2-2026-12-18  # PR #33 closed
+integration/office-preview-v4-2026-12-18  # PR #32 closed
+integration/recovery-validation  # PR #80 closed
+integration/regression-fixtures-2026-12-18  # PR #19 closed
+integration/regression-fixtures-v2-2026-12-18  # PR #21 closed
+integration/round2-round3-round5-recovery  # PR #76 closed
+integration/round3-8-ci-recheck10  # PR #106 closed
+integration/round3-8-ci-validation9  # PR #105 closed
+integration/round3-8-final-ci  # PR #91 closed
+integration/round3-8-final-ci10  # PR #102 closed
+integration/round3-8-final-ci2  # PR #93 closed
+integration/round3-8-final-ci3  # PR #94 closed
+integration/round3-8-final-ci4  # PR #95 closed
+integration/round3-8-final-ci5  # PR #96 closed
+integration/round3-8-final-ci6  # PR #97 closed
+integration/round3-8-final-ci7  # PR #98 closed
+integration/round3-8-final-ci8  # PR #99 closed
+integration/round3-8-final-ci9  # PR #101 closed
+integration/round8-final-validation  # PR #85 closed
+integration/sql-archive-hardening-2026-12-18  # PR #20 closed
+parallel/ci-reliability  # PR #5 closed
+parallel/ci-reliability-v2  # PR #8 closed
+parallel/regression-fixtures  # PR #6 closed
+parallel/sql-export-hardening  # PR #7 closed
+round2/asset-bulk-export  # PR #63 closed
+round2/asset-directory-import  # PR #52 closed
+round2/asset-duplicate-references  # PR #53 closed
+round2/asset-import-foundation  # PR #50 closed
+round2/asset-metadata-management  # PR #55 closed
+round3/integrated-after-round2  # PR #77 closed
+round3/integrated-on-current-develop  # PR #86 closed
+round3/sql-diff-export  # PR #62 closed
+round3/sql-workbench-core  # PR #56 closed
+round4/log-knowledge-base  # PR #58 closed
+round4/log-knowledge-base-ci  # PR #60 closed
+
+# C 组：已被本次清理 PR 取代的一次性分支（仅改了 windows-build.yml 的 develop 安装包触发条件）
+ci/enable-develop-installer-build-20261221
+
