@@ -71,12 +71,20 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         "png" if prefix.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
         "jpg" | "jpeg" if prefix.starts_with(&[0xff, 0xd8, 0xff]) => "image/jpeg",
         "gif" if prefix.starts_with(b"GIF87a") || prefix.starts_with(b"GIF89a") => "image/gif",
-        "docx" | "dotx" if is_zip => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "docx" | "dotx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        }
         "docm" | "dotm" if is_zip => "application/vnd.ms-word.document.macroEnabled.12",
-        "xlsx" | "xltx" if is_zip => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "xlsx" | "xltx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
         "xlsm" | "xltm" if is_zip => "application/vnd.ms-excel.sheet.macroEnabled.12",
-        "pptx" | "ppsx" | "potx" if is_zip => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "pptm" | "ppsm" | "potm" if is_zip => "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+        "pptx" | "ppsx" | "potx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        }
+        "pptm" | "ppsm" | "potm" if is_zip => {
+            "application/vnd.ms-powerpoint.presentation.macroEnabled.12"
+        }
         "xlsb" if is_zip => "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
         "doc" if is_ole => "application/msword",
         "xls" if is_ole => "application/vnd.ms-excel",
@@ -84,9 +92,9 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         "wps" | "wpt" if is_ole || is_zip => "application/vnd.kingsoft.wps",
         "et" | "ett" if is_ole || is_zip => "application/vnd.kingsoft.et",
         "dps" | "dpt" if is_ole || is_zip => "application/vnd.kingsoft.dps",
-        "docx" | "dotx" | "docm" | "dotm" | "xlsx" | "xltx" | "xlsm" | "xltm"
-        | "pptx" | "ppsx" | "potx" | "pptm" | "ppsm" | "potm" | "xlsb" | "doc"
-        | "xls" | "ppt" | "pps" | "wps" | "wpt" | "et" | "ett" | "dps" | "dpt" => {
+        "docx" | "dotx" | "docm" | "dotm" | "xlsx" | "xltx" | "xlsm" | "xltm" | "pptx" | "ppsx"
+        | "potx" | "pptm" | "ppsm" | "potm" | "xlsb" | "doc" | "xls" | "ppt" | "pps" | "wps"
+        | "wpt" | "et" | "ett" | "dps" | "dpt" => {
             return Err("办公文档扩展名与文件签名不匹配，文件可能已损坏或被伪装。".into());
         }
         "zip" if is_zip => "application/zip",
@@ -1402,11 +1410,23 @@ mod tests {
     fn recognizes_modern_office_and_wps_zip_containers() {
         let zip = b"PK\x03\x04";
         for (name, expected) in [
-            ("new.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-            ("new.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-            ("new.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            (
+                "new.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            (
+                "new.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            (
+                "new.pptx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
             ("new.xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12"),
-            ("new.ppsx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            (
+                "new.ppsx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
             ("new.wps", "application/vnd.kingsoft.wps"),
             ("new.et", "application/vnd.kingsoft.et"),
             ("new.dps", "application/vnd.kingsoft.dps"),
@@ -1417,8 +1437,14 @@ mod tests {
 
     #[test]
     fn rejects_office_extension_with_wrong_container_signature() {
-        for name in ["file.doc", "file.docx", "file.xls", "file.xlsx", "file.ppt", "file.pptx", "file.wps", "file.et", "file.dps"] {
-            assert!(detect_media_type(Path::new(name), b"not an office document").is_err(), "{name}");
+        for name in [
+            "file.doc", "file.docx", "file.xls", "file.xlsx", "file.ppt", "file.pptx", "file.wps",
+            "file.et", "file.dps",
+        ] {
+            assert!(
+                detect_media_type(Path::new(name), b"not an office document").is_err(),
+                "{name}"
+            );
         }
     }
 
