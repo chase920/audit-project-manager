@@ -193,17 +193,16 @@ mod tests {
         path
     }
 
-    fn seed(path: &Path, table: &str, sql: &str) {
+    fn seed(path: &Path, sql: &str) {
         let db = Connection::open(path.join(".audit").join("project.db")).unwrap();
-        db.execute(sql, []).unwrap();
+        db.execute_batch(sql).unwrap();
         drop(db);
-        let _ = table;
     }
 
     #[test]
     fn indexes_and_finds_asset_filename_and_metadata() {
         let path = project();
-        seed(&path, "assets", "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at) VALUES ('a1', '01_调阅资料/公共/银行流水.xlsx', '银行流水.xlsx', 12, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '银行', '{\"tags\":[\"资金\"],\"note\":\"账户明细\"}', 'now')");
+        seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at) VALUES ('a1', '01_调阅资料/公共/银行流水.xlsx', '银行流水.xlsx', 12, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '银行', '{\"tags\":[\"资金\"],\"note\":\"账户明细\"}', 'now')");
         assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 1);
         let hits = search_project(&path.to_string_lossy(), "银行流水", 10).unwrap();
         assert_eq!(hits.len(), 1);
@@ -215,7 +214,7 @@ mod tests {
     #[test]
     fn indexes_sql_current_version_content_without_running_sql() {
         let path = project();
-        seed(&path, "sql", "INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at) VALUES ('s1', '资金核对', 'MySQL', '银行', 'v1', 'now', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v1', 's1', 1, 'SELECT account_no FROM bank_ledger', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'now')");
+        seed(&path, "INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at) VALUES ('s1', '资金核对', 'MySQL', '银行', 'v1', 'now', 'now'); INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at) VALUES ('v1', 's1', 1, 'SELECT account_no FROM bank_ledger', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         let hits = search_project(&path.to_string_lossy(), "bank_ledger", 10).unwrap();
         assert_eq!(hits[0].entity_type, "sql");
@@ -225,7 +224,7 @@ mod tests {
     #[test]
     fn indexes_audit_log_body_and_tags() {
         let path = project();
-        seed(&path, "logs", "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at) VALUES ('l1', '2026-12-21', '现场盘点', '现场检查', '[\"存货\"]', '核对仓库盘点表与总账', 'now', 'now')");
+        seed(&path, "INSERT INTO audit_logs (id, log_date, title, category, tags_json, body_markdown, created_at, updated_at) VALUES ('l1', '2026-12-21', '现场盘点', '现场检查', '[\"存货\"]', '核对仓库盘点表与总账', 'now', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         assert_eq!(search_project(&path.to_string_lossy(), "仓库盘点表", 10).unwrap()[0].id, "l1");
         fs::remove_dir_all(path).unwrap();
@@ -234,7 +233,7 @@ mod tests {
     #[test]
     fn indexes_anomaly_title_and_description() {
         let path = project();
-        seed(&path, "anomalies", "INSERT INTO anomalies (id, issue_number, title, category, status, description, created_at, updated_at) VALUES ('n1', 'APM-1', '异常收入', '收入', '待核实', '合同金额与入账金额不一致', 'now', 'now')");
+        seed(&path, "INSERT INTO anomalies (id, issue_number, title, category, status, description, created_at, updated_at) VALUES ('n1', 'APM-1', '异常收入', '收入', '待核实', '合同金额与入账金额不一致', 'now', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         assert_eq!(search_project(&path.to_string_lossy(), "合同金额", 10).unwrap()[0].entity_type, "anomaly");
         fs::remove_dir_all(path).unwrap();
@@ -265,7 +264,22 @@ mod tests {
     #[test]
     fn query_limit_is_bounded() {
         let path = project();
-        assert!(search_project(&path.to_string_lossy(), "项目", 1000).unwrap().len() <= MAX_LIMIT);
+        let db = Connection::open(path.join(".audit").join("project.db")).unwrap();
+        for index in 0..125 {
+            db.execute(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+                 VALUES (?1, ?2, ?3, 1, ?4, 'now')",
+                params![
+                    format!("limit-{index}"),
+                    format!("assets/limit-{index}.txt"),
+                    format!("limit-token-{index}.txt"),
+                    format!("{:064x}", index + 1)
+                ],
+            ).unwrap();
+        }
+        drop(db);
+        assert_eq!(rebuild_search_index(&path.to_string_lossy()).unwrap(), 125);
+        assert_eq!(search_project(&path.to_string_lossy(), "limit", 1000).unwrap().len(), MAX_LIMIT);
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -273,7 +287,7 @@ mod tests {
     fn search_is_project_scoped() {
         let first = project();
         let second = project();
-        seed(&first, "assets", "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a3', 'secret.txt', '机密测试词.txt', 1, 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'now')");
+        seed(&first, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a3', 'secret.txt', '机密测试词.txt', 1, 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', 'now')");
         rebuild_search_index(&first.to_string_lossy()).unwrap();
         rebuild_search_index(&second.to_string_lossy()).unwrap();
         assert!(search_project(&second.to_string_lossy(), "机密测试词", 10).unwrap().is_empty());
