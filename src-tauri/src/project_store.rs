@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 5;
+const CURRENT_SCHEMA_VERSION: i64 = 6;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -186,7 +186,20 @@ const MIGRATIONS: &[(i64, &str)] = &[
         );
         CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
         CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
+    ),    (
+        6,
+        "CREATE VIRTUAL TABLE search_documents USING fts5(
+            id UNINDEXED,
+            entity_type UNINDEXED,
+            title,
+            body,
+            tags,
+            relative_path UNINDEXED,
+            updated_at UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );",
     ),
+
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
