@@ -64,21 +64,40 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         .and_then(|v| v.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    let is_zip = prefix.starts_with(b"PK\x03\x04");
+    let is_ole = prefix.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     let media = match extension.as_str() {
         "pdf" if prefix.starts_with(b"%PDF-") => "application/pdf",
         "png" if prefix.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
         "jpg" | "jpeg" if prefix.starts_with(&[0xff, 0xd8, 0xff]) => "image/jpeg",
         "gif" if prefix.starts_with(b"GIF87a") || prefix.starts_with(b"GIF89a") => "image/gif",
-        "docx" | "xlsx" | "pptx" | "zip" if prefix.starts_with(b"PK\x03\x04") => {
-            match extension.as_str() {
-                "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "pptx" => {
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                }
-                _ => "application/zip",
-            }
+        "docx" | "dotx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         }
+        "docm" | "dotm" if is_zip => "application/vnd.ms-word.document.macroEnabled.12",
+        "xlsx" | "xltx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        "xlsm" | "xltm" if is_zip => "application/vnd.ms-excel.sheet.macroEnabled.12",
+        "pptx" | "ppsx" | "potx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        }
+        "pptm" | "ppsm" | "potm" if is_zip => {
+            "application/vnd.ms-powerpoint.presentation.macroEnabled.12"
+        }
+        "xlsb" if is_zip => "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+        "doc" if is_ole => "application/msword",
+        "xls" if is_ole => "application/vnd.ms-excel",
+        "ppt" | "pps" if is_ole => "application/vnd.ms-powerpoint",
+        "wps" | "wpt" if is_ole || is_zip => "application/vnd.kingsoft.wps",
+        "et" | "ett" if is_ole || is_zip => "application/vnd.kingsoft.et",
+        "dps" | "dpt" if is_ole || is_zip => "application/vnd.kingsoft.dps",
+        "docx" | "dotx" | "docm" | "dotm" | "xlsx" | "xltx" | "xlsm" | "xltm" | "pptx" | "ppsx"
+        | "potx" | "pptm" | "ppsm" | "potm" | "xlsb" | "doc" | "xls" | "ppt" | "pps" | "wps"
+        | "wpt" | "et" | "ett" | "dps" | "dpt" => {
+            return Err("办公文档扩展名与文件签名不匹配，文件可能已损坏或被伪装。".into());
+        }
+        "zip" if is_zip => "application/zip",
         "txt" | "csv" | "sql" | "md" | "json" => {
             if prefix.contains(&0) || std::str::from_utf8(prefix).is_err() {
                 return Err("文本文件内容不是有效 UTF-8，或包含二进制空字节。".into());
