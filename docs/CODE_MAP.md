@@ -126,3 +126,20 @@
 - 新增/更新业务记录后，当前版本需手动重建索引；自动增量更新队列、删除同步、筛选和原件定位仍待实现。
 - 搜索仅作用于当前项目数据库，不跨项目，不上传内容；SQL 文本只被索引，不执行。
 - 证据快照保留关联时的 JSON 和哈希；这不是源文件数字签名，也不替代原件备份。
+
+
+## Round 7：成果模板与可复核草稿（首批）
+
+| 文件 | 符号 | 类型 | 当前职责 |
+|---|---|---|---|
+| src-tauri/src/deliverable_store.rs | create_template / list_templates | Rust 服务 | 登记项目内成果模板，校验格式、字段映射 JSON 和模板大小。 |
+| src-tauri/src/deliverable_store.rs | create_draft / get_draft / update_draft | Rust 服务 | 创建和编辑成果草稿，固定模板版本并记录来源快照。 |
+| src-tauri/src/deliverable_store.rs | transition_draft | Rust 服务 | 强制 draft→reviewed→confirmed 状态顺序，复核后锁定正文编辑。 |
+| src-tauri/src/project_store.rs | MIGRATION v8 | SQLite schema | 新增成果模板、草稿、来源快照和导出记录表。 |
+| src-tauri/src/lib.rs | deliverable commands | Tauri IPC | 暴露模板和草稿生命周期命令。 |
+| src/App.tsx | 成果模板与草稿工作区 | React UI | 登记模板、创建草稿、关联来源 ID 并进行人工复核。 |
+
+### 当前限制
+- 已支持 Markdown 草稿内容、来源快照和复核状态；DOCX/XLSX 真正文件生成、模板版本更新、导出回读校验尚未完成。
+- 当前模板版本创建后固定为 v1；来源快照仅支持 asset/log/sql/anomaly 四种类型。
+- 模板不会自动推断审计结论；草稿必须由人员编辑和确认。
