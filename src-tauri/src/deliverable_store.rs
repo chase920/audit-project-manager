@@ -132,14 +132,20 @@ pub fn list_templates(project_path: &str) -> Result<Vec<DeliverableTemplateRecor
 fn source_snapshot(connection: &Connection, source_type: &str, source_id: &str) -> Result<(Option<String>, Option<u32>, String, String), String> {
     let snapshot = match source_type {
         "asset" => connection.query_row(
-            "SELECT id, original_name, relative_path, size_bytes, sha256, category, metadata_json
-             FROM assets WHERE id = ?1",
+            "SELECT a.id, a.original_name, a.relative_path, a.size_bytes, a.sha256, a.category, a.metadata_json,
+                    v.id, v.version_no, v.relative_path
+             FROM assets a LEFT JOIN asset_versions v
+               ON v.id = (SELECT id FROM asset_versions WHERE asset_id = a.id ORDER BY version_no DESC LIMIT 1)
+             WHERE a.id = ?1",
             [source_id],
             |row| Ok(serde_json::json!({
                 "id": row.get::<_, String>(0)?, "name": row.get::<_, String>(1)?,
                 "path": row.get::<_, String>(2)?, "sizeBytes": row.get::<_, i64>(3)?,
                 "sha256": row.get::<_, String>(4)?, "category": row.get::<_, String>(5)?,
-                "metadata": row.get::<_, String>(6)?
+                "metadata": row.get::<_, String>(6)?,
+                "versionId": row.get::<_, Option<String>>(7)?,
+                "versionNo": row.get::<_, Option<u32>>(8)?,
+                "versionPath": row.get::<_, Option<String>>(9)?
             })),
         ).optional().map_err(|error| error.to_string())?
             .ok_or_else(|| "成果来源资料不存在。".to_string())?,
@@ -181,7 +187,7 @@ fn source_snapshot(connection: &Connection, source_type: &str, source_id: &str) 
     };
     let version_id = snapshot.get("versionId").and_then(serde_json::Value::as_str).map(str::to_string);
     let version_no = snapshot.get("versionNo").and_then(serde_json::Value::as_u64).map(|value| value as u32);
-    let relative_path = snapshot.get("path").and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+    let relative_path = snapshot.get("versionPath").or_else(|| snapshot.get("path")).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
     let json = serde_json::to_string(&snapshot).map_err(|error| error.to_string())?;
     let sha = format!("{:x}", Sha256::digest(json.as_bytes()));
     Ok((version_id, version_no, relative_path, json + "|" + &sha))
