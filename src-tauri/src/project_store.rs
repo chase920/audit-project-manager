@@ -270,6 +270,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
             source_id TEXT NOT NULL,
             source_version_id TEXT,
             source_version_no INTEGER,
+            source_relative_path TEXT NOT NULL DEFAULT '',
             source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
             snapshot_json TEXT NOT NULL,
             captured_at TEXT NOT NULL,
