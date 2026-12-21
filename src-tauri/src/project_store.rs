@@ -9,7 +9,9 @@ use std::{
 
 const CURRENT_SCHEMA_VERSION: i64 = 7;
 
-pub fn current_schema_version() -> i64 { CURRENT_SCHEMA_VERSION }
+pub fn current_schema_version() -> i64 {
+    CURRENT_SCHEMA_VERSION
+}
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
