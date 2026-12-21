@@ -1,4 +1,5 @@
 mod anomaly_store;
+mod deliverable_store;
 mod app_registry;
 mod asset_store;
 mod audit_log_store;
@@ -442,6 +443,51 @@ fn get_anomaly_dashboard(project_path: String) -> Result<anomaly_store::AnomalyD
     anomaly_store::get_anomaly_dashboard(&project_path)
 }
 
+#[tauri::command]
+fn list_deliverable_templates(project_path: String) -> Result<Vec<deliverable_store::DeliverableTemplate>, String> {
+    deliverable_store::list_templates(&project_path)
+}
+
+#[tauri::command]
+fn save_deliverable_template(project_path: String, input: deliverable_store::DeliverableTemplateInput) -> Result<deliverable_store::DeliverableTemplate, String> {
+    deliverable_store::save_template(&project_path, &input)
+}
+
+#[tauri::command]
+fn create_deliverable_draft(project_path: String, input: deliverable_store::CreateDraftInput) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::create_draft(&project_path, &input)
+}
+
+#[tauri::command]
+fn update_deliverable_draft(project_path: String, draft_id: String, title: String, body: String) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::update_draft(&project_path, &draft_id, &title, &body)
+}
+
+#[tauri::command]
+fn get_deliverable_draft(project_path: String, draft_id: String) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::get_draft(&project_path, &draft_id)
+}
+
+#[tauri::command]
+fn list_deliverable_drafts(project_path: String) -> Result<Vec<deliverable_store::DeliverableDraft>, String> {
+    deliverable_store::list_drafts(&project_path)
+}
+
+#[tauri::command]
+fn list_deliverable_sources(project_path: String, draft_id: String) -> Result<Vec<deliverable_store::DeliverableSource>, String> {
+    deliverable_store::list_sources(&project_path, &draft_id)
+}
+
+#[tauri::command]
+fn transition_deliverable_draft(project_path: String, draft_id: String, to_status: String, actor: String, note: String) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::transition_draft(&project_path, &draft_id, &to_status, &actor, &note)
+}
+
+#[tauri::command]
+fn export_deliverable_draft_manifest(project_path: String, draft_id: String) -> Result<String, String> {
+    deliverable_store::export_draft_manifest(&project_path, &draft_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -495,6 +541,15 @@ pub fn run() {
             list_anomaly_evidence,
             list_anomaly_history,
             get_anomaly_dashboard,
+            export_deliverable_draft_manifest,
+            transition_deliverable_draft,
+            list_deliverable_sources,
+            list_deliverable_drafts,
+            get_deliverable_draft,
+            update_deliverable_draft,
+            create_deliverable_draft,
+            save_deliverable_template,
+            list_deliverable_templates,
             rebuild_search_index,
             search_project,
             render_audit_log_template
