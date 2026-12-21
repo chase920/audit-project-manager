@@ -1,4 +1,7 @@
-use crate::{anomaly_store, asset_store, audit_log_store, backup_store, deliverable_store, project_store, search_store, sql_store};
+use crate::{
+    anomaly_store, asset_store, audit_log_store, backup_store, deliverable_store, project_store,
+    search_store, sql_store,
+};
 use std::fs;
 
 #[test]
@@ -19,12 +22,8 @@ fn cross_module_audit_workflow_survives_backup_and_restore() {
 
     let source = temp.path().join("evidence.txt");
     fs::write(&source, "round9-marker 原始证据内容").unwrap();
-    let imported = asset_store::import_asset(
-        &project_path,
-        source.to_str().unwrap(),
-        "公共资料",
-    )
-    .unwrap();
+    let imported =
+        asset_store::import_asset(&project_path, source.to_str().unwrap(), "公共资料").unwrap();
     let asset_id = imported.asset_id.expect("资料导入应返回资产 ID");
 
     let sql = sql_store::create_sql_script(
@@ -129,11 +128,7 @@ fn cross_module_audit_workflow_survives_backup_and_restore() {
     assert!(hits.iter().any(|hit| hit.entity_type == "anomaly"));
 
     let backup_path = temp.path().join("project-backup");
-    backup_store::backup_project(
-        &project_path,
-        backup_path.to_str().unwrap(),
-    )
-    .unwrap();
+    backup_store::backup_project(&project_path, backup_path.to_str().unwrap()).unwrap();
     backup_store::verify_backup(backup_path.to_str().unwrap()).unwrap();
 
     let restored_path = temp.path().join("restored-project");
@@ -145,8 +140,18 @@ fn cross_module_audit_workflow_survives_backup_and_restore() {
     let restored = restored_path.to_string_lossy().into_owned();
     project_store::open_project(&restored).unwrap();
     assert_eq!(asset_store::list_assets(&restored).unwrap().len(), 1);
-    assert_eq!(anomaly_store::get_anomaly(&restored, &anomaly.id).unwrap().issue_number, "R9-001");
-    assert_eq!(deliverable_store::get_draft(&restored, &draft.id).unwrap().status, "confirmed");
+    assert_eq!(
+        anomaly_store::get_anomaly(&restored, &anomaly.id)
+            .unwrap()
+            .issue_number,
+        "R9-001"
+    );
+    assert_eq!(
+        deliverable_store::get_draft(&restored, &draft.id)
+            .unwrap()
+            .status,
+        "confirmed"
+    );
     let restored_hits = search_store::search_project(&restored, "round9-marker", 20).unwrap();
     assert!(restored_hits.iter().any(|hit| hit.entity_type == "sql"));
     assert!(!sql.id.is_empty());
