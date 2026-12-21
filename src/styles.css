@@ -105,3 +105,13 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.62}input:fo
 .anomaly-transition,.anomaly-evidence,.anomaly-history{display:grid;gap:9px;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
 .anomaly-history small{padding:5px 0;border-top:1px solid var(--line)}
 @media(max-width:900px){.anomaly-layout{grid-template-columns:1fr}.anomaly-index{max-height:260px;overflow:auto}}
+
+
+.fulltext-search{display:grid;gap:10px}
+.fulltext-search-controls{display:flex;gap:8px;min-width:0}
+.fulltext-search-controls input{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:9px 10px;font:inherit;font-size:12px}
+.fulltext-hit{display:grid;gap:5px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);min-width:0}
+.fulltext-hit>div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.fulltext-hit b{font-size:12px}.fulltext-hit small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.fulltext-hit p{margin:0;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+@media(max-width:560px){.fulltext-search-controls{flex-direction:column}}
