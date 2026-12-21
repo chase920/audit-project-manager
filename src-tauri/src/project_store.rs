@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 6;
+const CURRENT_SCHEMA_VERSION: i64 = 7;
 const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -224,6 +224,19 @@ const MIGRATIONS: &[(i64, &str)] = &[
         BEFORE DELETE ON anomalies
         WHEN EXISTS (SELECT 1 FROM evidence_links WHERE source_type = 'anomaly' AND source_id = OLD.id)
         BEGIN SELECT RAISE(ABORT, 'anomaly has linked evidence'); END;",
+    ),
+    (
+        7,
+        "CREATE VIRTUAL TABLE search_documents USING fts5(
+            id UNINDEXED,
+            entity_type UNINDEXED,
+            title,
+            body,
+            tags,
+            relative_path UNINDEXED,
+            updated_at UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );",
     ),
 ];
 
