@@ -107,3 +107,25 @@
 7. `docs/KNOWN_ISSUES.md`：已知问题和验证状态。
 8. `docs/DEVELOPMENT_HISTORY.md`：迭代时间线。
 9. `docs/QUALITY_MANAGEMENT.md`：必须执行的质量门禁。
+
+
+## 2026-12-21 更新：项目持久化与全文检索基础
+
+> 以下条目按 round6/local-fulltext-index 分支源码核对；此前第 1 节的 2026-12-17 结构快照已过期，不应再作为当前代码状态依据。
+
+| 文件 | 符号 | 类型 | 当前职责 |
+|---|---|---|---|
+| src-tauri/src/project_store.rs | CURRENT_SCHEMA_VERSION / MIGRATIONS | SQLite schema | schema v5 新增项目级 FTS5 search_documents；旧项目通过既有事务迁移升级。 |
+| src-tauri/src/search_store.rs | rebuild_search_index | Rust 服务 | 事务性重建当前项目索引，覆盖资料元数据、SQL 当前版本、检查日志、异常事项和成果模板；同步写入 search_index_meta 时间与 SHA-256 来源指纹。 |
+| src-tauri/src/search_store.rs | search_project | Rust 服务 | 项目内 FTS5 短语检索，按 BM25 排序并返回安全摘要；查询长度和结果数量有上限。 |
+| src-tauri/src/search_store.rs | SearchHit | 序列化 DTO | 返回稳定对象 ID、类型、标题、摘要、相对路径和更新时间。 |
+| src-tauri/src/lib.rs | rebuild_search_index / search_project | Tauri commands | 暴露索引重建和项目范围检索 IPC。 |
+
+### 当前全文检索边界（Round 6 第一批）
+- 当前支持字段为资料文件名/相对路径/分类/元数据，SQL 标题/方言/分类/当前版本文本，日志标题/分类/标签/正文，异常标题/分类/状态/描述，以及成果模板名称/正文。
+- 索引保存在各项目的 .audit/project.db，不跨项目共享，也不上传内容。
+- 重建操作使用 SQLite Immediate 事务；旧索引删除和新索引填充在同一事务内提交，失败时回滚。
+- 查询最大 256 字符，默认 50 条，硬上限 100 条；空白查询返回空结果。
+- 尚未实现 DOCX/XLSX/PDF 正文提取、自动增量更新/删除钩子、日期/类型/标签筛选、全局搜索 UI、取消与大型项目性能验收。未索引文件的原因提示仍是待完成要求。
+- 本模块只存储和检索 SQL 文本，不执行 SQL、不连接数据库、不保存凭据。
+- 当前 PR #68 是第一批后端实现；在对应 Windows Actions 全部成功并完成集成前，状态为 VERIFY。
