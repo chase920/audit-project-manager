@@ -203,3 +203,11 @@
 - schema v8 新增模板、草稿、来源快照和导出记录表。
 - 来源支持 asset/log/sql/anomaly，草稿状态 draft→reviewed→confirmed。
 - DOCX/XLSX 实际导出、字段自动映射、模板版本更新和导出完整性验收仍待完成。
+
+
+## Round 8 当前基线集成
+
+- 备份/恢复服务已移植到当前 Round 7 成果草稿基线，保留 schema v8 和第二至第七轮功能。
+- 使用 SQLite 在线备份 API；manifest 独立哈希；校验路径、文件完整性、数据库项目身份、额外文件。
+- 恢复到新目录，执行 integrity_check 和 foreign_key_check 后原子发布；拒绝覆盖现有目录。
+- 当前目录型备份，不支持覆盖恢复、ZIP、加密、计划任务和云同步；Windows 文件系统中断/并发演练仍待执行。
