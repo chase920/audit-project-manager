@@ -681,3 +681,27 @@
 - 下一步：从最新 develop 基线重建 #62/#63/#59 的干净集成分支；同步检查 schema 迁移编号、接口兼容和完整 CI；第 6–8 轮按独立模块并行开发，优先建设测试夹具与安全边界。
 - 验收边界：Windows CI 成功和安装包 artifact 不等于 Windows 10/11 实机验收；所有设备测试继续标记 NOT VERIFIED，直至有设备记录。
 - 状态：PR #64 = MERGED / CI-PASS；PR #62/#63 = CI-PASS / MERGE-BLOCKED；第 5 轮 = BLOCKED（未集成）；第 6–8 轮 = PLANNED / TASKS-OPEN。
+
+
+### 2026-12-21 集成重建（以最新 develop 为基线）
+- develop 已吸收 Round 2 批量资料元数据和 manifest（commit 338dd4a）；旧 PR #63 仍开放但不再作为代码是否入主线的唯一依据。
+- 新分支 integration/current-develop-round3-8 从最新 develop 重建，避免重复合入 Round 2。
+- 在新基线上恢复 Round 3 SQL 版本差异/恢复/归档，Round 5 异常状态/证据快照/统计，Round 6 FTS5（schema v6），Round 7 成果草稿（schema v7），Round 8 备份/恢复。
+- Round 6 已扩展至 30 个 Rust 测试函数；Round 7 已扩展至 36 个；Round 8 已有 32 个；需最终 Windows CI 验证。
+- 之前基于旧 develop 的 PR #76/#81/#84 与验证镜像 #80/#85 均可能因 develop 前进而过时；本轮以新分支和最终 head CI 结果为准。
+- SQL 继续严格限定为存储、版本、静态校验和人工运行记录，不执行 SQL、不连接数据库、不保存凭据。
+
+
+### 2026-12-21：本轮继续开发记录（第一至第八轮收尾、第九/十轮准备）
+- 复核 PR #88 当前集成分支与 develop 比较：ahead 50、behind 0，变更涉及异常事项、备份、成果模板、全文检索、SQL版本恢复/归档及前端集成。
+- 最新验证 run 50718403657 中，前端 TypeScript/Vite 与前端持久化回归通过；Rust fmt 在 backup_store.rs 的长错误提示行失败，导致 Clippy、cargo check、cargo test 和 Windows安装包步骤跳过。
+- 已按 rustfmt 输出修复 backup_store.rs 对应格式（commit 049013ddcdd20fb5b141b313a28eb069c4f1f90e），等待新 head Actions 重跑。未将旧失败 run 记作通过。
+- 第六轮检索30个测试函数；第七轮成果模板/来源追溯36个；第八轮备份恢复32个。测试函数计数不等于通过测试，需以最新 CI 为准。
+- 创建第九轮 issue #103：端到端跨模块回归、迁移兼容、安全、性能和质量加固。
+- 创建第十轮 issue #104：Windows 10/11稳定版构建、安装升级卸载、实机业务验收、哈希与GitHub Release。
+- 当前仍未宣称第一至第五轮全部收尾或第六至第八轮验收完成；主集成 PR #88 未合并，Windows 10/11实机验收未执行。
+
+### Round 6 检索索引缺陷修复
+- 代码复核发现 anomalies 索引查询漏选 issue_number，但映射代码读取第七列，导致存在异常事项时全文索引重建可能失败。
+- 已修正 SELECT 列顺序与映射保持一致，现有 indexes_anomaly_title_and_description / indexes_anomaly_issue_number 测试覆盖该路径（commit 721e8ff）。
+- 该修复尚待最新 Windows Actions 复验，未宣称通过。

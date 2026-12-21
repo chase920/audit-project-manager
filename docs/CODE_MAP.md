@@ -107,3 +107,41 @@
 7. `docs/KNOWN_ISSUES.md`：已知问题和验证状态。
 8. `docs/DEVELOPMENT_HISTORY.md`：迭代时间线。
 9. `docs/QUALITY_MANAGEMENT.md`：必须执行的质量门禁。
+
+
+## 2026-12-21：Round 3/5/6/7/8 当前实现地图
+
+| 文件 | 符号 | 职责 |
+|---|---|---|
+| src-tauri/src/sql_store.rs | compare_sql_script_versions / restore_sql_script_version / export_sql_script_bundle | SQL 版本差异、恢复为新版本、版本与人工运行记录归档。 |
+| src-tauri/src/anomaly_store.rs | transition_anomaly_status / link_anomaly_evidence / get_anomaly_dashboard | 异常状态机、来源快照/哈希、项目级统计。 |
+| src-tauri/src/search_store.rs | rebuild_search_index / search_project | schema v6 FTS5 项目全文索引。 |
+| src-tauri/src/deliverable_store.rs | save_template / create_draft / transition_draft | schema v7 成果模板、来源追溯草稿和人工复核。 |
+| src-tauri/src/backup_store.rs | backup_project / verify_backup / restore_project | SQLite 一致性快照、文件 SHA-256 manifest、预检和安全恢复。 |
+| src/App.tsx | SQL、异常、全文搜索、成果、备份工作台 | 当前 UI 入口。 |
+
+### schema 版本统一
+- v4 日志分类/标签；v5 异常事项和证据快照；v6 FTS5；v7 成果模板/草稿/来源/复核历史。
+- Round 8 复用既有 backup_records，不增加 schema 版本。
+
+### 当前未完成边界
+- Round 3 运行结果附件和高级筛选统计；Round 5 所有删除接口的统一证据保护、文件地图；Round 6 Office/PDF 正文提取、增量索引、筛选、取消和性能验收；Round 7 DOCX/XLSX 渲染；Round 8 ZIP 包、原生目录选择器、中断/磁盘不足/并发故障演练。
+
+
+### 质量测试计数（2026-12-21）
+- Round 2 asset_store：34 tests；Round 3 sql_store：43 tests；Round 5 anomaly_store：34 tests。
+- Round 6 search_store：30 tests；Round 7 deliverable_store：34 tests；Round 8 backup_store：32 tests。
+- 计数为源码测试函数数，最终是否通过以最新 Windows Actions 为准。
+
+### Round 7 模板版本补充
+- deliverable_template_versions 保存不可变模板版本；草稿创建时固定 template_version，导出 manifest 读取对应历史版本内容。
+- 空白草稿正文以固定版本模板内容初始化；编辑后重置复核状态。
+
+
+### 当前模块与验收状态（2026-12-21）
+- Round 5 anomaly_store：异常状态、历史、证据快照/哈希和仪表盘接口；34个Rust测试函数。
+- Round 6 search_store：SQLite FTS5本地全文索引、重建/删除同步与搜索；30个Rust测试函数。
+- Round 7 deliverable_store：模板不可变版本、草稿固定模板版本、来源快照/哈希、人工复核和manifest；36个Rust测试函数。
+- Round 8 backup_store：SQLite项目快照、manifest SHA-256、包完整性验证和恢复预检；32个Rust测试函数。
+- PR #88 为集成候选，最新 backup_store rustfmt 修复提交 049013d 尚待 CI 复验；不可将此前 fmt 失败的 Actions run 记作通过。
+- Round 9/10 准备分别见 GitHub issues #103/#104；本阶段仅完成任务拆解，不宣称开发已开始或验收完成。

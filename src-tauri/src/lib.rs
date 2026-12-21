@@ -1,8 +1,16 @@
+mod anomaly_store;
 mod app_registry;
 mod asset_store;
 mod audit_log_store;
+mod backup_store;
+mod deliverable_store;
+mod office_preview;
 mod project_store;
+mod search_store;
 mod sql_store;
+
+#[cfg(test)]
+mod integration_tests;
 
 use app_registry::ProfileRecord;
 use project_store::ProjectRecord;
@@ -301,6 +309,36 @@ fn render_audit_log_template(
 }
 
 #[tauri::command]
+fn compare_sql_script_versions(
+    project_path: String,
+    script_id: String,
+    from_version_id: String,
+    to_version_id: String,
+) -> Result<sql_store::SqlVersionDiff, String> {
+    sql_store::compare_sql_script_versions(
+        &project_path,
+        &script_id,
+        &from_version_id,
+        &to_version_id,
+    )
+}
+
+#[tauri::command]
+fn restore_sql_script_version(
+    project_path: String,
+    script_id: String,
+    version_id: String,
+    change_note: String,
+) -> Result<sql_store::SqlScriptVersionRecord, String> {
+    sql_store::restore_sql_script_version(&project_path, &script_id, &version_id, &change_note)
+}
+
+#[tauri::command]
+fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<String, String> {
+    sql_store::export_sql_script_bundle(&project_path, &script_id)
+}
+
+#[tauri::command]
 fn compare_asset_versions(
     project_path: String,
     asset_id: String,
@@ -325,6 +363,206 @@ fn export_asset_manifest(project_path: String) -> Result<String, String> {
     asset_store::export_asset_manifest(&project_path)
 }
 
+#[tauri::command]
+fn create_anomaly(
+    project_path: String,
+    input: anomaly_store::AnomalyInput,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::create_anomaly(&project_path, &input)
+}
+
+#[tauri::command]
+fn get_anomaly(
+    project_path: String,
+    anomaly_id: String,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::get_anomaly(&project_path, &anomaly_id)
+}
+
+#[tauri::command]
+fn list_anomalies(
+    project_path: String,
+    query: String,
+    category: String,
+    status: String,
+) -> Result<Vec<anomaly_store::AnomalyRecord>, String> {
+    anomaly_store::list_anomalies(&project_path, &query, &category, &status)
+}
+
+#[tauri::command]
+fn update_anomaly(
+    project_path: String,
+    anomaly_id: String,
+    update: anomaly_store::AnomalyUpdate,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::update_anomaly(&project_path, &anomaly_id, &update)
+}
+
+#[tauri::command]
+fn transition_anomaly_status(
+    project_path: String,
+    anomaly_id: String,
+    input: anomaly_store::StatusTransitionInput,
+) -> Result<anomaly_store::AnomalyRecord, String> {
+    anomaly_store::transition_anomaly_status(&project_path, &anomaly_id, &input)
+}
+
+#[tauri::command]
+fn link_anomaly_evidence(
+    project_path: String,
+    anomaly_id: String,
+    target_type: String,
+    target_id: String,
+    relation_type: String,
+) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
+    anomaly_store::link_anomaly_evidence(
+        &project_path,
+        &anomaly_id,
+        &target_type,
+        &target_id,
+        &relation_type,
+    )
+}
+
+#[tauri::command]
+fn list_anomaly_evidence(
+    project_path: String,
+    anomaly_id: String,
+) -> Result<Vec<anomaly_store::AnomalyEvidenceRecord>, String> {
+    anomaly_store::list_anomaly_evidence(&project_path, &anomaly_id)
+}
+
+#[tauri::command]
+fn list_anomaly_history(
+    project_path: String,
+    anomaly_id: String,
+) -> Result<Vec<anomaly_store::AnomalyHistoryRecord>, String> {
+    anomaly_store::list_anomaly_history(&project_path, &anomaly_id)
+}
+
+#[tauri::command]
+fn rebuild_search_index(project_path: String) -> Result<usize, String> {
+    search_store::rebuild_search_index(&project_path)
+}
+
+#[tauri::command]
+fn search_project(
+    project_path: String,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<search_store::SearchHit>, String> {
+    search_store::search_project(&project_path, &query, limit.unwrap_or(50))
+}
+
+#[tauri::command]
+fn get_anomaly_dashboard(project_path: String) -> Result<anomaly_store::AnomalyDashboard, String> {
+    anomaly_store::get_anomaly_dashboard(&project_path)
+}
+
+#[tauri::command]
+fn list_deliverable_templates(
+    project_path: String,
+) -> Result<Vec<deliverable_store::DeliverableTemplate>, String> {
+    deliverable_store::list_templates(&project_path)
+}
+
+#[tauri::command]
+fn save_deliverable_template(
+    project_path: String,
+    input: deliverable_store::DeliverableTemplateInput,
+) -> Result<deliverable_store::DeliverableTemplate, String> {
+    deliverable_store::save_template(&project_path, &input)
+}
+
+#[tauri::command]
+fn create_deliverable_draft(
+    project_path: String,
+    input: deliverable_store::CreateDraftInput,
+) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::create_draft(&project_path, &input)
+}
+
+#[tauri::command]
+fn update_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+    title: String,
+    body: String,
+) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::update_draft(&project_path, &draft_id, &title, &body)
+}
+
+#[tauri::command]
+fn get_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::get_draft(&project_path, &draft_id)
+}
+
+#[tauri::command]
+fn list_deliverable_drafts(
+    project_path: String,
+) -> Result<Vec<deliverable_store::DeliverableDraft>, String> {
+    deliverable_store::list_drafts(&project_path)
+}
+
+#[tauri::command]
+fn list_deliverable_sources(
+    project_path: String,
+    draft_id: String,
+) -> Result<Vec<deliverable_store::DeliverableSource>, String> {
+    deliverable_store::list_sources(&project_path, &draft_id)
+}
+
+#[tauri::command]
+fn list_deliverable_status_history(
+    project_path: String,
+    draft_id: String,
+) -> Result<Vec<deliverable_store::DeliverableStatusEvent>, String> {
+    deliverable_store::list_status_history(&project_path, &draft_id)
+}
+
+#[tauri::command]
+fn transition_deliverable_draft(
+    project_path: String,
+    draft_id: String,
+    to_status: String,
+    actor: String,
+    note: String,
+) -> Result<deliverable_store::DeliverableDraft, String> {
+    deliverable_store::transition_draft(&project_path, &draft_id, &to_status, &actor, &note)
+}
+
+#[tauri::command]
+fn export_deliverable_draft_manifest(
+    project_path: String,
+    draft_id: String,
+) -> Result<String, String> {
+    deliverable_store::export_draft_manifest(&project_path, &draft_id)
+}
+
+#[tauri::command]
+fn create_project_backup(
+    project_path: String,
+    destination_path: String,
+) -> Result<backup_store::BackupResult, String> {
+    backup_store::backup_project(&project_path, &destination_path)
+}
+
+#[tauri::command]
+fn verify_project_backup(backup_path: String) -> Result<backup_store::BackupResult, String> {
+    backup_store::verify_backup(&backup_path)
+}
+
+#[tauri::command]
+fn restore_project_backup(
+    backup_path: String,
+    destination_path: String,
+) -> Result<backup_store::RestoreReport, String> {
+    backup_store::restore_project(&backup_path, &destination_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -343,14 +581,17 @@ pub fn run() {
             list_asset_versions,
             add_asset_version,
             restore_asset_version,
-            compare_asset_versions,
             import_assets_from_directory,
             create_duplicate_reference,
             list_duplicate_references,
             get_asset_metadata,
             update_asset_metadata,
-            bulk_update_asset_metadata,
+            export_sql_script_bundle,
+            restore_sql_script_version,
+            compare_sql_script_versions,
             export_asset_manifest,
+            bulk_update_asset_metadata,
+            compare_asset_versions,
             create_sql_script,
             list_sql_scripts,
             list_sql_script_versions,
@@ -366,8 +607,41 @@ pub fn run() {
             list_log_backlinks,
             list_audit_log_templates,
             save_audit_log_template,
-            render_audit_log_template
+            create_anomaly,
+            get_anomaly,
+            list_anomalies,
+            update_anomaly,
+            transition_anomaly_status,
+            link_anomaly_evidence,
+            list_anomaly_evidence,
+            list_anomaly_history,
+            get_anomaly_dashboard,
+            export_deliverable_draft_manifest,
+            restore_project_backup,
+            verify_project_backup,
+            create_project_backup,
+            transition_deliverable_draft,
+            list_deliverable_sources,
+            list_deliverable_status_history,
+            list_deliverable_drafts,
+            get_deliverable_draft,
+            update_deliverable_draft,
+            create_deliverable_draft,
+            save_deliverable_template,
+            list_deliverable_templates,
+            rebuild_search_index,
+            search_project,
+            render_audit_log_template,
+            read_project_office_preview
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
+}
+
+#[tauri::command]
+fn read_project_office_preview(
+    project_path: String,
+    relative_path: String,
+) -> Result<office_preview::OfficePreview, String> {
+    office_preview::read_office_preview(std::path::Path::new(&project_path), &relative_path)
 }
