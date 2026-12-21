@@ -681,3 +681,7 @@
 - 下一步：从最新 develop 基线重建 #62/#63/#59 的干净集成分支；同步检查 schema 迁移编号、接口兼容和完整 CI；第 6–8 轮按独立模块并行开发，优先建设测试夹具与安全边界。
 - 验收边界：Windows CI 成功和安装包 artifact 不等于 Windows 10/11 实机验收；所有设备测试继续标记 NOT VERIFIED，直至有设备记录。
 - 状态：PR #64 = MERGED / CI-PASS；PR #62/#63 = CI-PASS / MERGE-BLOCKED；第 5 轮 = BLOCKED（未集成）；第 6–8 轮 = PLANNED / TASKS-OPEN。
+
+
+## 2026-12-21：第三轮 UI 集成修复
+- 首轮 Windows Actions TypeScript 编译发现 SQL 版本比较/恢复/导出 handler 在三方合并时括号与 try/finally 块丢失；已按完整异步函数重建，并在第二至第八轮集成分支同步修复。该失败不计为通过，必须以最新 head 的 Actions 重新验收。
