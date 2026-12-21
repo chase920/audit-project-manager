@@ -50,25 +50,29 @@ fn project_database(project_path: &str) -> Result<(PathBuf, Connection), String>
     Ok((root, connection))
 }
 
+struct SearchDocument<'a> {
+    id: &'a str,
+    entity_type: &'a str,
+    title: &'a str,
+    body: &'a str,
+    tags: &'a str,
+    relative_path: &'a str,
+    updated_at: &'a str,
+}
+
 fn insert_document(
     connection: &Connection,
-    id: &str,
-    entity_type: &str,
-    title: &str,
-    body: &str,
-    tags: &str,
-    relative_path: &str,
-    updated_at: &str,
+    document: SearchDocument<'_>,
     fingerprint: &mut Sha256,
 ) -> Result<(), String> {
     for value in [
-        id,
-        entity_type,
-        title,
-        body,
-        tags,
-        relative_path,
-        updated_at,
+        document.id,
+        document.entity_type,
+        document.title,
+        document.body,
+        document.tags,
+        document.relative_path,
+        document.updated_at,
     ] {
         fingerprint.update(value.as_bytes());
         fingerprint.update([0]);
@@ -79,13 +83,13 @@ fn insert_document(
              (id, entity_type, title, body, tags, relative_path, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
-                id,
-                entity_type,
-                title,
-                body,
-                tags,
-                relative_path,
-                updated_at
+                document.id,
+                document.entity_type,
+                document.title,
+                document.body,
+                document.tags,
+                document.relative_path,
+                document.updated_at
             ],
         )
         .map_err(|error| format!("写入全文索引失败：{error}"))?;
@@ -127,13 +131,15 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
                 row.map_err(|error| error.to_string())?;
             insert_document(
                 &transaction,
-                &id,
-                "asset",
-                &title,
-                &format!("{path} {category} {metadata}"),
-                &metadata,
-                &path,
-                &updated,
+                SearchDocument {
+                    id: &id,
+                    entity_type: "asset",
+                    title: &title,
+                    body: &format!("{path} {category} {metadata}"),
+                    tags: &metadata,
+                    relative_path: &path,
+                    updated_at: &updated,
+                },
                 &mut fingerprint,
             )?;
             indexed += 1;
@@ -164,13 +170,15 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
                 row.map_err(|error| error.to_string())?;
             insert_document(
                 &transaction,
-                &id,
-                "sql",
-                &title,
-                &format!("{dialect} {category} {content}"),
-                &category,
-                "",
-                &updated,
+                SearchDocument {
+                    id: &id,
+                    entity_type: "sql",
+                    title: &title,
+                    body: &format!("{dialect} {category} {content}"),
+                    tags: &category,
+                    relative_path: "",
+                    updated_at: &updated,
+                },
                 &mut fingerprint,
             )?;
             indexed += 1;
@@ -200,13 +208,15 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
                 row.map_err(|error| error.to_string())?;
             insert_document(
                 &transaction,
-                &id,
-                "log",
-                &title,
-                &format!("{category} {body}"),
-                &tags,
-                "",
-                &updated,
+                SearchDocument {
+                    id: &id,
+                    entity_type: "log",
+                    title: &title,
+                    body: &format!("{category} {body}"),
+                    tags: &tags,
+                    relative_path: "",
+                    updated_at: &updated,
+                },
                 &mut fingerprint,
             )?;
             indexed += 1;
@@ -236,13 +246,15 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
                 row.map_err(|error| error.to_string())?;
             insert_document(
                 &transaction,
-                &id,
-                "anomaly",
-                &title,
-                &format!("{category} {status} {description}"),
-                "",
-                "",
-                &updated,
+                SearchDocument {
+                    id: &id,
+                    entity_type: "anomaly",
+                    title: &title,
+                    body: &format!("{category} {status} {description}"),
+                    tags: "",
+                    relative_path: "",
+                    updated_at: &updated,
+                },
                 &mut fingerprint,
             )?;
             indexed += 1;
@@ -269,13 +281,15 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
             let (id, title, content, updated) = row.map_err(|error| error.to_string())?;
             insert_document(
                 &transaction,
-                &id,
-                "template",
-                &title,
-                &content,
-                "",
-                "",
-                &updated,
+                SearchDocument {
+                    id: &id,
+                    entity_type: "template",
+                    title: &title,
+                    body: &content,
+                    tags: "",
+                    relative_path: "",
+                    updated_at: &updated,
+                },
                 &mut fingerprint,
             )?;
             indexed += 1;
