@@ -151,13 +151,21 @@ fn project_identity(root: &Path, connection: &Connection) -> Result<(String, u32
 }
 
 pub fn create_backup(project_path: &str, destination_path: &str) -> Result<BackupReport, String> {
-    let root = Path::new(project_path).canonicalize().map_err(|error| error.to_string())?;
+    let requested_root = Path::new(project_path);
+    let requested_metadata = fs::symlink_metadata(requested_root).map_err(|error| error.to_string())?;
+    if requested_metadata.file_type().is_symlink() || !requested_metadata.is_dir() {
+        return Err("项目路径必须是普通目录，不能是符号链接。".into());
+    }
+    let root = requested_root.canonicalize().map_err(|error| error.to_string())?;
     let metadata = fs::symlink_metadata(&root).map_err(|error| error.to_string())?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("项目路径必须是普通目录。".into());
     }
     let destination = Path::new(destination_path);
-    if destination.exists() { return Err("备份目标已存在，拒绝覆盖。".into()); }
+    if fs::symlink_metadata(destination).is_ok() { return Err("备份目标已存在（包括符号链接），拒绝覆盖。".into()); }
+    if root.join("manifest.json").exists() || root.join("manifest.sha256").exists() {
+        return Err("项目根目录包含备份保留文件名 manifest.json 或 manifest.sha256。".into());
+    }
     let parent = destination.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let parent = parent.canonicalize().map_err(|error| error.to_string())?;
@@ -311,7 +319,7 @@ pub fn restore_backup(backup_path: &str, target_path: &str) -> Result<BackupRepo
     let source = Path::new(backup_path);
     let (manifest, manifest_hash) = read_and_verify_manifest(source)?;
     let target = Path::new(target_path);
-    if target.exists() { return Err("恢复目标已存在，拒绝覆盖。".into()); }
+    if fs::symlink_metadata(target).is_ok() { return Err("恢复目标已存在（包括符号链接），拒绝覆盖。".into()); }
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let parent = parent.canonicalize().map_err(|error| error.to_string())?;
