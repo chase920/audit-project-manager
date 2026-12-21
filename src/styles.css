@@ -83,3 +83,6 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.62}input:fo
 
 
 .deliverable-workbench{display:flex;flex-direction:column;gap:9px}.deliverable-workbench>label{display:grid;gap:6px;color:var(--muted);font-size:11px}.deliverable-workbench input,.deliverable-workbench select,.deliverable-workbench textarea{min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:9px 10px;font:inherit;font-size:11px}.deliverable-draft-status{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}.deliverable-draft-status b{font-size:11px}.deliverable-draft-status small{font-size:9px;color:var(--muted)}
+
+
+.backup-workbench{display:flex;flex-direction:column;gap:9px}.backup-workbench>label{display:grid;gap:6px;color:var(--muted);font-size:11px}.backup-workbench input{min-width:0;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--text);padding:9px 10px;font:inherit;font-size:11px}.backup-workbench .deliverable-draft-status small{overflow-wrap:anywhere}
