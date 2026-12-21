@@ -1,6 +1,7 @@
 mod anomaly_store;
 mod deliverable_store;
 mod app_registry;
+mod backup_store;
 mod asset_store;
 mod audit_log_store;
 mod project_store;
@@ -488,6 +489,21 @@ fn export_deliverable_draft_manifest(project_path: String, draft_id: String) -> 
     deliverable_store::export_draft_manifest(&project_path, &draft_id)
 }
 
+#[tauri::command]
+fn create_project_backup(project_path: String, destination_path: String) -> Result<backup_store::BackupResult, String> {
+    backup_store::backup_project(&project_path, &destination_path)
+}
+
+#[tauri::command]
+fn verify_project_backup(backup_path: String) -> Result<backup_store::BackupResult, String> {
+    backup_store::verify_backup(&backup_path)
+}
+
+#[tauri::command]
+fn restore_project_backup(backup_path: String, destination_path: String) -> Result<backup_store::RestoreReport, String> {
+    backup_store::restore_project(&backup_path, &destination_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -542,6 +558,9 @@ pub fn run() {
             list_anomaly_history,
             get_anomaly_dashboard,
             export_deliverable_draft_manifest,
+            restore_project_backup,
+            verify_project_backup,
+            create_project_backup,
             transition_deliverable_draft,
             list_deliverable_sources,
             list_deliverable_drafts,
