@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 4;
+const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -166,6 +166,19 @@ const MIGRATIONS: &[(i64, &str)] = &[
         "ALTER TABLE audit_logs ADD COLUMN category TEXT NOT NULL DEFAULT '日常检查';
         ALTER TABLE audit_logs ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
         CREATE INDEX idx_audit_logs_category_date ON audit_logs(category, log_date);",
+    ),
+    (
+        5,
+        "CREATE VIRTUAL TABLE search_documents USING fts5(
+            id UNINDEXED,
+            entity_type UNINDEXED,
+            title,
+            body,
+            tags,
+            relative_path UNINDEXED,
+            updated_at UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );",
     ),
 ];
 
