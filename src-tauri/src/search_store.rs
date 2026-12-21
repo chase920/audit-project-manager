@@ -238,11 +238,12 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
                     row.get::<_, String>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
                 ))
             })
             .map_err(|error| error.to_string())?;
         for row in rows {
-            let (id, title, category, status, description, updated) =
+            let (id, issue_number, title, category, status, description, updated) =
                 row.map_err(|error| error.to_string())?;
             insert_document(
                 &transaction,
@@ -250,7 +251,7 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
                     id: &id,
                     entity_type: "anomaly",
                     title: &title,
-                    body: &format!("{category} {status} {description}"),
+                    body: &format!("{issue_number} {category} {status} {description}"),
                     tags: "",
                     relative_path: "",
                     updated_at: &updated,
