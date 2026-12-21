@@ -1069,4 +1069,26 @@ mod tests {
         assert_eq!(note, "复核记录");
         fs::remove_dir_all(p).unwrap();
     }
+
+    #[test]
+    fn empty_draft_body_is_initialized_from_template_content() {
+        let p = project();
+        let t = template(&p);
+        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id, title: "模板草稿".into(), body_markdown: String::new(), sources: vec![] }).unwrap();
+        assert_eq!(d.body_markdown, "# {{标题}}\n\n## 事项概述\n\n## 核查过程\n\n## 证据与来源\n\n## 人工结论\n");
+        fs::remove_dir_all(p).unwrap();
+    }
+
+    #[test]
+    fn draft_export_pins_immutable_template_version() {
+        let p = project();
+        let t = template(&p);
+        let d = create_draft(p.to_str().unwrap(), &CreateDraftInput { template_id: t.id.clone(), title: "旧模板草稿".into(), body_markdown: String::new(), sources: vec![] }).unwrap();
+        save_template(p.to_str().unwrap(), &DeliverableTemplateInput { id: Some(t.id), name: "检查报告".into(), output_format: "markdown".into(), template_content: "新模板版本".into() }).unwrap();
+        let payload: serde_json::Value = serde_json::from_str(&export_draft_manifest(p.to_str().unwrap(), &d.id).unwrap()).unwrap();
+        assert_eq!(payload["payload"]["template"]["versionNo"], 1);
+        assert!(payload["payload"]["template"]["templateContent"].as_str().unwrap().contains("事项概述"));
+        fs::remove_dir_all(p).unwrap();
+    }
+
 }
