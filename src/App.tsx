@@ -379,7 +379,7 @@ export default function App() {
         await invoke<ReportDraftRecord>(action, { projectPath: active.folderPath, draftId: selectedReportDraftId, contentMarkdown: reportDraftContent, editor: actor });
         setNotice("草稿正文已保存并记录编辑事件。");
       } else {
-        if (action !== "update_report_draft" && !window.confirm("确认执行该复核链操作？操作会写入只追加的复核记录。")) return;
+        if (!window.confirm("确认执行该复核链操作？操作会写入只追加的复核记录。")) return;
         await invoke<ReportDraftRecord>(action, { projectPath: active.folderPath, draftId: selectedReportDraftId, actor });
         setNotice(action === "confirm_report_draft" ? "已确认并冻结草稿正文。" : action === "submit_report_draft" ? "已提交独立复核。" : "已退回草稿状态，可重新修订。");
       }
