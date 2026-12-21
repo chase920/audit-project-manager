@@ -516,7 +516,8 @@ pub fn list_anomaly_evidence(
         })
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(rows)
 }
 
 pub fn list_anomaly_history(
@@ -544,7 +545,8 @@ pub fn list_anomaly_history(
         })
         .map_err(|error| error.to_string())?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    Ok(rows)
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
