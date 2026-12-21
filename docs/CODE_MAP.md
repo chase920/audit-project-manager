@@ -107,3 +107,22 @@
 7. `docs/KNOWN_ISSUES.md`：已知问题和验证状态。
 8. `docs/DEVELOPMENT_HISTORY.md`：迭代时间线。
 9. `docs/QUALITY_MANAGEMENT.md`：必须执行的质量门禁。
+
+
+## 2026-12-21 更新：项目全文检索与异常证据快照
+
+| 文件 | 符号 | 类型 | 当前职责 |
+|---|---|---|---|
+| src-tauri/src/search_store.rs | SearchDocument / insert_document | Rust 内部模型/函数 | 规范化索引字段，写入 FTS5 文档并参与来源指纹计算。 |
+| src-tauri/src/search_store.rs | rebuild_search_index | Rust 服务 | 在项目 SQLite 事务中重建资料、SQL、日志、异常和成果模板索引，保存索引时间及 SHA-256 来源指纹。 |
+| src-tauri/src/search_store.rs | search_project | Rust 服务 | 项目范围 FTS5 短语搜索、BM25 排序、摘要和结果上限。 |
+| src-tauri/src/lib.rs | rebuild_search_index / search_project | Tauri IPC | 暴露当前项目索引重建与查询。 |
+| src/App.tsx | 项目全文检索工作区 | React UI | 搜索当前项目索引、手动重建并展示命中摘要。 |
+| src-tauri/src/anomaly_store.rs | evidence_snapshot / link_anomaly_evidence | Rust 服务 | 建立异常证据关联时捕获源记录快照、版本信息和 SHA-256。 |
+| src-tauri/src/project_store.rs | MIGRATIONS v5–v7 | SQLite schema | v5 异常状态历史；v6 不可变证据快照；v7 FTS5 搜索文档。 |
+
+### 当前边界
+- 全文检索只索引数据库中已登记的文本字段；DOCX/XLSX/PDF 正文提取尚未实现。
+- 新增/更新业务记录后，当前版本需手动重建索引；自动增量更新队列、删除同步、筛选和原件定位仍待实现。
+- 搜索仅作用于当前项目数据库，不跨项目，不上传内容；SQL 文本只被索引，不执行。
+- 证据快照保留关联时的 JSON 和哈希；这不是源文件数字签名，也不替代原件备份。
