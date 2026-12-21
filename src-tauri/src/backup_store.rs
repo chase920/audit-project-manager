@@ -283,7 +283,7 @@ fn load_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, Strin
     let mut total = 0u64;
     for entry in &manifest.entries {
         let relative = safe_relative_path(&entry.relative_path)?;
-        let normalized_key = relative.to_string_lossy().replace('\\\\', "/");
+        let normalized_key = relative.to_string_lossy().replace('\\', "/");
         if !seen.insert(normalized_key) { return Err("备份清单存在重复路径。".into()); }
         let path = resolve_backup_file(&root, &relative)?;
         let (size, hash) = hash_file(&path)?;
