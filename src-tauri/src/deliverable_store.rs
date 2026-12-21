@@ -480,7 +480,9 @@ mod tests {
                 id: None,
                 name: "检查报告".into(),
                 output_format: "markdown".into(),
-                template_content: "# {{标题}}\n\n## 事项概述\n\n## 核查过程\n\n## 证据与来源\n\n## 人工结论\n".into(),
+                template_content:
+                    "# {{标题}}\n\n## 事项概述\n\n## 核查过程\n\n## 证据与来源\n\n## 人工结论\n"
+                        .into(),
             },
         )
         .unwrap()
