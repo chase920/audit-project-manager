@@ -86,6 +86,8 @@ round3/sql-workbench-core  # PR #56 closed
 round4/log-knowledge-base  # PR #58 closed
 round4/log-knowledge-base-ci  # PR #60 closed
 
-# C 组：已被本次清理 PR 取代的一次性分支（仅改了 windows-build.yml 的 develop 安装包触发条件）
+# C 组：已被后续 PR 取代的一次性分支
 ci/enable-develop-installer-build-20261221
+ci/test-installer-release-and-cleanup-2026-12-21
+fix/test-build-ascii-assets-2026-12-21
 

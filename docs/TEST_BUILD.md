@@ -6,12 +6,12 @@
 
 - 滚动预发布 Release：https://github.com/chase920/audit-project-manager/releases/tag/test-build-latest
   （仓库 Releases 页面中的 **develop 测试构建（滚动更新）**，标记为 Pre-release）
-- 每次有改动合并进 `develop`，CI `Windows Release Build and Package` 的 `package-windows` job 会重新构建安装包、生成 `SHA256SUMS.txt`，并**覆盖**该 Release 的资产（不保留旧包）。
-- Release 资产：
-  - NSIS 安装包：`审计项目管理器_<version>_x64-setup.exe`
-  - MSI 安装包：`审计项目管理器_<version>_x64_zh-CN.msi`
+- 每次有改动合并进 `develop`，CI `Windows Release Build and Package` 的 `package-windows` job 会重新构建安装包、生成 `SHA256SUMS.txt`，并整体刷新该 Release（先删除旧 Release/旧 tag 再重建，刷新期间链接可能短暂 404；不保留旧包）。
+- Release 资产（GitHub 会剥离发布资产名中的非 ASCII 字符，因此 CI 先把安装包重命名为 ASCII 名再上传，`SHA256SUMS.txt` 中的文件名与 Release 资产名一致）：
+  - NSIS 安装包：`audit-project-manager_<version>_x64-setup.exe`
+  - MSI 安装包：`audit-project-manager_<version>_x64_zh-CN.msi`
   - `SHA256SUMS.txt`：上面两个安装包的 SHA-256（小写十六进制）
-  - 实际文件名/版本号以 Release 页面为准；当前 `src-tauri/tauri.conf.json` 版本为 `0.2.0-2`。
+  - 当前 `src-tauri/tauri.conf.json` 版本为 `0.2.0-2`，实际文件名/版本号以 Release 页面为准。
 - 也可以在 Actions 中查看构建日志：仓库 **Actions → Windows Release Build and Package → 对应 push develop 的 run**。
 - PR 触发时同一 job 也会构建安装包，但只上传为 Actions artifact（保留 14 天，需登录 GitHub 下载），不发布到 Releases。
 
@@ -20,7 +20,7 @@
 PowerShell（Windows）：
 
 ```powershell
-Get-FileHash .\审计项目管理器_0.2.0-2_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\audit-project-manager_0.2.0-2_x64-setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 

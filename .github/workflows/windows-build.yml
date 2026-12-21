@@ -127,31 +127,38 @@ jobs:
             Get-FileHash -Algorithm SHA256 $_.FullName
           }
 
-      - name: Generate SHA-256 checksum file
+      - name: Stage installers with ASCII names and generate SHA-256 checksums
         shell: pwsh
         run: |
-          $files = @(
+          $installers = @(
             Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
             Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
           ) | Where-Object { $_ }
-          if (@($files).Count -eq 0) {
+          if (@($installers).Count -eq 0) {
             throw "No Windows installer artifacts were produced."
           }
-          $lines = $files | Sort-Object Name | ForEach-Object {
-            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLower()
-            "{0}  {1}" -f $hash, $_.Name
+          $staging = "release-assets"
+          if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+          New-Item -ItemType Directory -Path $staging -Force | Out-Null
+          $lines = @()
+          foreach ($file in ($installers | Sort-Object Name)) {
+            # GitHub strips non-ASCII characters from release asset names, so use an ASCII product prefix.
+            $asciiName = $file.Name -replace '^[^_]+_', 'audit-project-manager_'
+            $staged = Join-Path $staging $asciiName
+            Copy-Item -LiteralPath $file.FullName -Destination $staged
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $staged).Hash.ToLower()
+            $lines += "{0}  {1}" -f $hash, $asciiName
           }
-          $lines | Set-Content -Path "SHA256SUMS.txt" -Encoding utf8
-          Get-Content -Path "SHA256SUMS.txt"
+          $lines | Set-Content -Path (Join-Path $staging "SHA256SUMS.txt") -Encoding utf8
+          Get-ChildItem -LiteralPath $staging | Select-Object Name, Length
+          Get-Content -Path (Join-Path $staging "SHA256SUMS.txt")
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
           name: audit-project-manager-windows-${{ github.sha }}
           path: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/msi/*.msi
-            SHA256SUMS.txt
+            release-assets/*
           if-no-files-found: error
           retention-days: 14
 
@@ -163,13 +170,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $tag = "test-build-latest"
-          $assets = @(
-            Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction SilentlyContinue
-            Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -ErrorAction SilentlyContinue
-          ) | Where-Object { $_ } | ForEach-Object { $_.FullName }
-          $assets = @($assets) + @("SHA256SUMS.txt")
+          $assets = @(Get-ChildItem -LiteralPath "release-assets" | ForEach-Object { $_.FullName })
           $notes = @(
-            "develop 分支最新测试构建：每次合并进 develop 自动重建并覆盖本 Release 的安装包资产，仅用于测试，不是稳定版。",
+            "develop 分支最新测试构建：每次合并进 develop 自动重建并整体覆盖本 Release（先删除旧 Release 再重建，刷新期间可能短暂不可用），仅用于测试，不是稳定版。",
             "",
             "来源提交：$env:GITHUB_SHA",
             "校验方法与测试范围见仓库 docs/TEST_BUILD.md。"
@@ -177,10 +180,8 @@ jobs:
           $ErrorActionPreference = 'Continue'
           gh release view $tag *> $null
           $viewExit = $LASTEXITCODE
-          $ErrorActionPreference = 'Stop'
-          if ($viewExit -ne 0) {
-            gh release create $tag $assets --target $env:GITHUB_SHA --prerelease --title "develop 测试构建（滚动更新）" --notes $notes
-          } else {
-            gh release upload $tag $assets --clobber
-            gh release edit $tag --notes $notes
+          if ($viewExit -eq 0) {
+            gh release delete $tag --yes --cleanup-tag
           }
+          $ErrorActionPreference = 'Stop'
+          gh release create $tag $assets --target $env:GITHUB_SHA --prerelease --title "develop 测试构建（滚动更新）" --notes $notes
