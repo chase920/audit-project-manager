@@ -391,4 +391,44 @@ mod tests {
     #[test] fn manifest_records_project_identity() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let r=create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); assert_eq!(r.project_id,"backup-project"); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
     #[test] fn restored_database_passes_integrity_check() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let target=p.parent().unwrap().join(format!("restore-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); restore_backup(d.to_str().unwrap(),target.to_str().unwrap()).unwrap(); let db=Connection::open(target.join(".audit/project.db")).unwrap(); let check:String=db.query_row("PRAGMA integrity_check",[],|r|r.get(0)).unwrap(); assert_eq!(check,"ok"); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); fs::remove_dir_all(target).unwrap(); }
     #[test] fn verify_reports_manifest_hash() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let created=create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); let verified=verify_backup(d.to_str().unwrap()).unwrap(); assert_eq!(created.manifest_sha256,verified.manifest_sha256); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
+
+    #[test] fn rejects_extra_file_not_in_manifest() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); fs::write(d.join("unexpected.txt"),"extra").unwrap(); assert!(verify_backup(d.to_str().unwrap()).is_err()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
+    #[test] fn rejects_missing_manifest_file() { let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); fs::remove_file(d.join("01_调阅资料/bank.txt")).unwrap(); assert!(verify_backup(d.to_str().unwrap()).is_err()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); }
+    #[test] fn rejects_backup_manifest_path_traversal_even_with_valid_hash() {
+        let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap();
+        let mut manifest:BackupManifest=serde_json::from_slice(&fs::read(d.join("manifest.json")).unwrap()).unwrap();
+        manifest.files[0].relative_path="../outside".into();
+        let bytes=serde_json::to_vec_pretty(&manifest).unwrap(); fs::write(d.join("manifest.json"),&bytes).unwrap(); fs::write(d.join("manifest.sha256"),format!("{}\n",sha256(&bytes))).unwrap();
+        assert!(verify_backup(d.to_str().unwrap()).is_err()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap();
+    }
+    #[test] fn rejects_manifest_duplicate_entries_even_with_valid_hash() {
+        let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap();
+        let mut manifest:BackupManifest=serde_json::from_slice(&fs::read(d.join("manifest.json")).unwrap()).unwrap();
+        manifest.files.push(manifest.files[0].clone());
+        let bytes=serde_json::to_vec_pretty(&manifest).unwrap(); fs::write(d.join("manifest.json"),&bytes).unwrap(); fs::write(d.join("manifest.sha256"),format!("{}\n",sha256(&bytes))).unwrap();
+        assert!(verify_backup(d.to_str().unwrap()).is_err()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap();
+    }
+    #[test] fn rejects_database_project_identity_mismatch() {
+        let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap();
+        let mut manifest:BackupManifest=serde_json::from_slice(&fs::read(d.join("manifest.json")).unwrap()).unwrap();
+        manifest.project_id="other-project".into();
+        let bytes=serde_json::to_vec_pretty(&manifest).unwrap(); fs::write(d.join("manifest.json"),&bytes).unwrap(); fs::write(d.join("manifest.sha256"),format!("{}\n",sha256(&bytes))).unwrap();
+        assert!(verify_backup(d.to_str().unwrap()).is_err()); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap();
+    }
+    #[cfg(unix)]
+    #[test] fn rejects_symlink_in_project_source() {
+        use std::os::unix::fs::symlink;
+        let p=project(); let outside=p.parent().unwrap().join(format!("outside-{}",id())); fs::write(&outside,"secret").unwrap();
+        symlink(&outside,p.join("linked-secret")).unwrap();
+        let d=p.parent().unwrap().join(format!("backup-{}",id())); assert!(create_backup(p.to_str().unwrap(),d.to_str().unwrap()).is_err());
+        fs::remove_file(p.join("linked-secret")).unwrap(); fs::remove_file(outside).unwrap(); fs::remove_dir_all(p).unwrap();
+    }
+    #[test] fn restore_preserves_database_project_id() {
+        let p=project(); let d=p.parent().unwrap().join(format!("backup-{}",id())); let target=p.parent().unwrap().join(format!("restore-{}",id()));
+        create_backup(p.to_str().unwrap(),d.to_str().unwrap()).unwrap(); restore_backup(d.to_str().unwrap(),target.to_str().unwrap()).unwrap();
+        let db=Connection::open(target.join(".audit/project.db")).unwrap(); let project_id:String=db.query_row("SELECT id FROM project LIMIT 1",[],|r|r.get(0)).unwrap();
+        assert_eq!(project_id,"backup-project"); fs::remove_dir_all(p).unwrap(); fs::remove_dir_all(d).unwrap(); fs::remove_dir_all(target).unwrap();
+    }
+    #[test] fn refuses_empty_backup_path() { assert!(verify_backup("").is_err()); }
+
 }
