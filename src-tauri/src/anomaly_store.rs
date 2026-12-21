@@ -750,4 +750,42 @@ mod tests {
         fs::remove_dir_all(path).unwrap();
     }
 
+
+    #[test]
+    fn evidence_link_persists_source_snapshot_version_and_sha256() {
+        let path = project();
+        let anomaly = create_anomaly(path.to_str().unwrap(), &input("YC-SNAPSHOT")).unwrap();
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        db.execute(
+            "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+             VALUES ('asset-snapshot', 'assets/bank.xlsx', '银行流水.xlsx', 12, ?1, 'now')",
+            ["a".repeat(64)],
+        ).unwrap();
+        drop(db);
+        let link = link_anomaly_evidence(path.to_str().unwrap(), &anomaly.id, "asset", "asset-snapshot", "supports").unwrap();
+        assert_eq!(link.source_version, "v0");
+        assert_eq!(link.source_sha256.len(), 64);
+        assert!(link.source_snapshot_json.contains("银行流水.xlsx"));
+        let db = Connection::open(path.join(".audit/project.db")).unwrap();
+        db.execute("UPDATE assets SET original_name = '已更名.xlsx' WHERE id = 'asset-snapshot'", []).unwrap();
+        drop(db);
+        let links = list_anomaly_evidence(path.to_str().unwrap(), &anomaly.id).unwrap();
+        assert_eq!(links[0].source_sha256, link.source_sha256);
+        assert!(links[0].source_snapshot_json.contains("银行流水.xlsx"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn dashboard_counts_project_anomalies_and_evidence_links() {
+        let path = project();
+        let first = create_anomaly(path.to_str().unwrap(), &input("YC-DASH-1")).unwrap();
+        create_anomaly(path.to_str().unwrap(), &input("YC-DASH-2")).unwrap();
+        transition_anomaly_status(path.to_str().unwrap(), &first.id, &transition("核实中")).unwrap();
+        let dashboard = get_anomaly_dashboard(path.to_str().unwrap()).unwrap();
+        assert_eq!(dashboard.total, 2);
+        assert!(dashboard.status_counts.iter().any(|item| item.status == "核实中" && item.count == 1));
+        assert_eq!(dashboard.evidence_count, 0);
+        fs::remove_dir_all(path).unwrap();
+    }
+
 }
