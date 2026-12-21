@@ -354,8 +354,45 @@ pub fn search_project(
             })
         })
         .map_err(|error| format!("执行全文检索失败：{error}"))?;
+    let hits = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("读取全文检索结果失败：{error}"))?;
+    drop(statement);
+    if !hits.is_empty() {
+        return Ok(hits);
+    }
+
+    // unicode61 treats contiguous CJK text as a single token, so FTS phrase
+    // matching cannot find many Chinese substrings. Keep FTS as the fast path
+    // and use an escaped substring fallback for those legitimate queries.
+    let escaped = query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+    let pattern = format!("%{escaped}%");
+    let mut fallback = connection
+        .prepare(
+            "SELECT id, entity_type, title,
+                    substr(body, 1, 160), relative_path, updated_at
+             FROM search_documents
+             WHERE title LIKE ?1 ESCAPE '\\'
+                OR body LIKE ?1 ESCAPE '\\'
+                OR tags LIKE ?1 ESCAPE '\\'
+             ORDER BY updated_at DESC
+             LIMIT ?2",
+        )
+        .map_err(|error| format!("准备全文检索回退查询失败：{error}"))?;
+    let rows = fallback
+        .query_map(params![pattern, limit as i64], |row| {
+            Ok(SearchHit {
+                id: row.get(0)?,
+                entity_type: row.get(1)?,
+                title: row.get(2)?,
+                snippet: row.get(3)?,
+                relative_path: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })
+        .map_err(|error| format!("执行全文检索回退查询失败：{error}"))?;
     rows.collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("读取全文检索结果失败：{error}"))
+        .map_err(|error| format!("读取全文检索回退结果失败：{error}"))
 }
 
 #[cfg(test)]
@@ -768,6 +805,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(version, 1);
+        drop(db);
         fs::remove_dir_all(path).unwrap();
     }
 
