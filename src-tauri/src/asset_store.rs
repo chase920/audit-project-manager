@@ -64,11 +64,11 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         .and_then(|v| v.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    const is_zip = prefix.starts_with(b"PK\\x03\\x04");
+    let is_zip = prefix.starts_with(b"PK\x03\x04");
     const is_ole = prefix.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     let media = match extension.as_str() {
         "pdf" if prefix.starts_with(b"%PDF-") => "application/pdf",
-        "png" if prefix.starts_with(b"\\x89PNG\\r\\n\\x1a\\n") => "image/png",
+        "png" if prefix.starts_with(b"\x89PNG\\r\\n\x1a\\n") => "image/png",
         "jpg" | "jpeg" if prefix.starts_with(&[0xff, 0xd8, 0xff]) => "image/jpeg",
         "gif" if prefix.starts_with(b"GIF87a") || prefix.starts_with(b"GIF89a") => "image/gif",
         "docx" | "dotx" if is_zip => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -1400,7 +1400,7 @@ mod tests {
 
     #[test]
     fn recognizes_modern_office_and_wps_zip_containers() {
-        let zip = b"PK\\x03\\x04";
+        let zip = b"PK\x03\x04";
         for (name, expected) in [
             ("new.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
             ("new.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
