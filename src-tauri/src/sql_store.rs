@@ -511,7 +511,6 @@ pub fn list_manual_sql_runs(
         .map_err(|error| format!("读取 SQL 运行记录失败：{error}"))
 }
 
-
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SqlVersionDiff {
