@@ -32,6 +32,13 @@ type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string;
 type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string; sourceVersion: string; sourceSha256: string; sourceSnapshotJson: string };
 type AnomalyDashboard = { total: number; evidenceCount: number; statusCounts: { status: string; count: number }[] };
 type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string; updatedAt: string };
+type DeliverableTemplate = { id: string; name: string; outputFormat: string; versionNo: number; templateContent: string; createdAt: string; updatedAt: string };
+type DeliverableDraft = { id: string; templateId: string; templateVersion: number; title: string; status: string; bodyMarkdown: string; createdAt: string; updatedAt: string; reviewedAt: string | null; confirmedAt: string | null };
+type DeliverableSource = { id: string; draftId: string; sourceType: string; sourceId: string; sourceVersion: string; sourceSha256: string; fieldPath: string; snapshotJson: string; createdAt: string };
+type BackupResult = { backupId: string; backupPath: string; manifestSha256: string; fileCount: number; totalBytes: number };
+type RestoreReport = { projectId: string; destinationPath: string; restoredFiles: number; totalBytes: number; sourceSchemaVersion: number; resultingSchemaVersion: number };
+
+
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -122,6 +129,24 @@ export default function App() {
   const [fullTextQuery, setFullTextQuery] = useState("");
   const [fullTextResults, setFullTextResults] = useState<SearchHit[]>([]);
   const [fullTextBusy, setFullTextBusy] = useState(false);
+  const [deliverableTemplates, setDeliverableTemplates] = useState<DeliverableTemplate[]>([]);
+  const [deliverableDrafts, setDeliverableDrafts] = useState<DeliverableDraft[]>([]);
+  const [selectedDeliverableId, setSelectedDeliverableId] = useState("");
+  const [deliverableTemplateId, setDeliverableTemplateId] = useState("");
+  const [deliverableTitle, setDeliverableTitle] = useState("");
+  const [deliverableBody, setDeliverableBody] = useState("");
+  const [deliverableSourceType, setDeliverableSourceType] = useState("asset");
+  const [deliverableSourceId, setDeliverableSourceId] = useState("");
+  const [deliverableFieldPath, setDeliverableFieldPath] = useState("record");
+  const [deliverableActor, setDeliverableActor] = useState("");
+  const [deliverableNote, setDeliverableNote] = useState("");
+  const [deliverableBusy, setDeliverableBusy] = useState(false);
+  const [deliverableSources, setDeliverableSources] = useState<DeliverableSource[]>([]);
+  const [backupDestination, setBackupDestination] = useState("");
+  const [backupVerifyPath, setBackupVerifyPath] = useState("");
+  const [restoreDestination, setRestoreDestination] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupResult, setBackupResult] = useState<BackupResult | null>(null);
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
   const [showProfile, setShowProfile] = useState(false);
@@ -234,6 +259,19 @@ export default function App() {
     return () => { cancelled = true; };
   }, [active?.folderPath]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath) { setDeliverableTemplates([]); setDeliverableDrafts([]); return; }
+    Promise.all([
+      invoke<DeliverableTemplate[]>("list_deliverable_templates", { projectPath: active.folderPath }),
+      invoke<DeliverableDraft[]>("list_deliverable_drafts", { projectPath: active.folderPath }),
+    ]).then(([templates,drafts]) => {
+      if (cancelled) return;
+      setDeliverableTemplates(templates); setDeliverableDrafts(drafts);
+      if (!deliverableTemplateId && templates[0]) setDeliverableTemplateId(templates[0].id);
+    }).catch(error => { if (!cancelled) setNotice("读取成果模板失败：" + String(error)); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath]);
   useEffect(() => {
     let cancelled = false;
     if (!active?.folderPath) { setAnomalies([]); setSelectedAnomalyId(""); return; }
@@ -638,6 +676,100 @@ export default function App() {
     finally { setFullTextBusy(false); }
   }
 
+  async function initializeDeliverableTemplate() {
+    if (!active?.folderPath || deliverableBusy) return;
+    setDeliverableBusy(true);
+    try {
+      const saved = await invoke<DeliverableTemplate>("save_deliverable_template", { projectPath: active.folderPath, input: { name: "审计工作底稿", outputFormat: "markdown", templateContent: "# {{标题}}\n\n## 事项概述\n\n## 核查过程\n\n## 证据与来源\n\n## 人工结论\n" } });
+      setDeliverableTemplates(items => [saved, ...items.filter(item => item.id !== saved.id)]);
+      setDeliverableTemplateId(saved.id);
+      setNotice("默认成果模板已建立。请根据实际审计证据编辑草稿，不会自动生成审计结论。");
+    } catch (error) { setNotice("初始化成果模板失败：" + String(error)); }
+    finally { setDeliverableBusy(false); }
+  }
+
+  async function createDeliverableDraft() {
+    if (!active?.folderPath || !deliverableTemplateId || !deliverableTitle.trim() || deliverableBusy) return;
+    setDeliverableBusy(true);
+    try {
+      const sources = deliverableSourceId.trim() ? [{ sourceType: deliverableSourceType, sourceId: deliverableSourceId.trim(), fieldPath: deliverableFieldPath.trim() || "record" }] : [];
+      const draft = await invoke<DeliverableDraft>("create_deliverable_draft", { projectPath: active.folderPath, input: { templateId: deliverableTemplateId, title: deliverableTitle, bodyMarkdown: deliverableBody, sources } });
+      setDeliverableDrafts(items => [draft, ...items]); setSelectedDeliverableId(draft.id);
+      setDeliverableSources(await invoke<DeliverableSource[]>("list_deliverable_sources", { projectPath: active.folderPath, draftId: draft.id }));
+      setNotice("成果草稿已保存，并固定来源版本与 SHA-256 快照。");
+    } catch (error) { setNotice("创建成果草稿失败：" + String(error)); }
+    finally { setDeliverableBusy(false); }
+  }
+
+  async function selectDeliverableDraft(draft: DeliverableDraft) {
+    if (!active?.folderPath) return;
+    setSelectedDeliverableId(draft.id); setDeliverableTitle(draft.title); setDeliverableBody(draft.bodyMarkdown);
+    setDeliverableSources(await invoke<DeliverableSource[]>("list_deliverable_sources", { projectPath: active.folderPath, draftId: draft.id }));
+  }
+
+  async function saveDeliverableDraft() {
+    if (!active?.folderPath || !selectedDeliverableId || deliverableBusy) return;
+    setDeliverableBusy(true);
+    try {
+      const saved = await invoke<DeliverableDraft>("update_deliverable_draft", { projectPath: active.folderPath, draftId: selectedDeliverableId, title: deliverableTitle, body: deliverableBody });
+      setDeliverableDrafts(items => items.map(item => item.id === saved.id ? saved : item));
+      setNotice("草稿已保存；原复核状态已重置，需重新复核。");
+    } catch (error) { setNotice("保存成果草稿失败：" + String(error)); }
+    finally { setDeliverableBusy(false); }
+  }
+
+  async function transitionDeliverable(status: string) {
+    if (!active?.folderPath || !selectedDeliverableId || deliverableBusy) return;
+    setDeliverableBusy(true);
+    try {
+      const saved = await invoke<DeliverableDraft>("transition_deliverable_draft", { projectPath: active.folderPath, draftId: selectedDeliverableId, toStatus: status, actor: deliverableActor, note: deliverableNote });
+      setDeliverableDrafts(items => items.map(item => item.id === saved.id ? saved : item));
+      setNotice("成果草稿状态已更新并写入复核历史。");
+    } catch (error) { setNotice("成果复核流转失败：" + String(error)); }
+    finally { setDeliverableBusy(false); }
+  }
+
+  async function exportDeliverableDraft() {
+    if (!active?.folderPath || !selectedDeliverableId) return;
+    try {
+      const payload = await invoke<string>("export_deliverable_draft_manifest", { projectPath: active.folderPath, draftId: selectedDeliverableId });
+      const url = URL.createObjectURL(new Blob([payload], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = "deliverable-" + selectedDeliverableId + ".json";
+      document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+      setNotice("成果草稿和来源快照 JSON manifest 已导出；DOCX/XLSX 渲染仍在开发。");
+    } catch (error) { setNotice("导出成果草稿失败：" + String(error)); }
+  }
+
+  async function createProjectBackup() {
+    if (!active?.folderPath || !backupDestination.trim() || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const result = await invoke<BackupResult>("create_project_backup", { projectPath: active.folderPath, destinationPath: backupDestination.trim() });
+      setBackupResult(result); setNotice("项目备份已完成，文件 " + result.fileCount + " 项，SHA-256 manifest " + result.manifestSha256.slice(0,12) + "…");
+    } catch (error) { setNotice("创建项目备份失败：" + String(error)); }
+    finally { setBackupBusy(false); }
+  }
+
+  async function verifyProjectBackup() {
+    if (!backupVerifyPath.trim() || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const result = await invoke<BackupResult>("verify_project_backup", { backupPath: backupVerifyPath.trim() });
+      setBackupResult(result); setNotice("备份完整性校验通过，共 " + result.fileCount + " 个文件。");
+    } catch (error) { setNotice("备份校验失败：" + String(error)); }
+    finally { setBackupBusy(false); }
+  }
+
+  async function restoreProjectBackup() {
+    if (!backupVerifyPath.trim() || !restoreDestination.trim() || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const result = await invoke<RestoreReport>("restore_project_backup", { backupPath: backupVerifyPath.trim(), destinationPath: restoreDestination.trim() });
+      setNotice("项目恢复完成：" + result.destinationPath + "；数据库 schema " + result.sourceSchemaVersion + " → " + result.resultingSchemaVersion);
+    } catch (error) { setNotice("恢复项目失败（原项目不会被覆盖）：" + String(error)); }
+    finally { setBackupBusy(false); }
+  }
+
   async function createSqlScript() {
     if (!active?.folderPath || sqlBusy) return;
     setSqlBusy(true);
@@ -981,8 +1113,8 @@ export default function App() {
               <input value={sqlChangeNote} onChange={event => setSqlChangeNote(event.target.value)} placeholder="版本说明" maxLength={500} />
             </div>
             <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void exportSqlScript()} disabled={!selectedSqlScriptId}>导出脚本归档（JSON）</button><span className="sql-validation-note">包含脚本版本、人工运行记录和 SHA-256 manifest。</span></div><label>选择脚本<select value={selectedSqlScriptId} onChange={event => setSelectedSqlScriptId(event.target.value)}><option value="">请选择</option>{sqlScripts.map(script => <option key={script.id} value={script.id}>{script.title} · {script.dialect} · v{script.currentVersionNo}</option>)}</select></label>
-            {selectedSqlScriptId && {sqlVersionDiff && <div className="sql-version-diff"><div className="section-heading"><b>版本差异</b><button type="button" className="text-button" onClick={() => setSqlVersionDiff(null)}>关闭</button></div><small>{sqlVersionDiff.identical ? "两个版本内容相同" : "新增 " + sqlVersionDiff.addedLines + " 行 · 删除 " + sqlVersionDiff.removedLines + " 行"}</small>{sqlVersionDiff.preview.map((line, index) => <pre key={index}>{line}</pre>)}{sqlVersionDiff.previewTruncated && <small>差异预览已截断，完整统计仍保留。</small>}</div>}
-            <div className="sql-history">
+            {sqlVersionDiff && <div className="sql-version-diff"><div className="section-heading"><b>版本差异</b><button type="button" className="text-button" onClick={() => setSqlVersionDiff(null)}>关闭</button></div><small>{sqlVersionDiff.identical ? "两个版本内容相同" : "新增 " + sqlVersionDiff.addedLines + " 行 · 删除 " + sqlVersionDiff.removedLines + " 行"}</small>{sqlVersionDiff.preview.map((line, index) => <pre key={index}>{line}</pre>)}{sqlVersionDiff.previewTruncated && <small>差异预览已截断，完整统计仍保留。</small>}</div>}
+            {selectedSqlScriptId &&             <div className="sql-history">
               <div><b>版本历史</b>{sqlVersions.map(version => <div className="sql-version-actions" key={version.id}><button type="button" className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button><button type="button" className="text-button" onClick={() => void compareSqlVersion(version.id)}>比较</button><button type="button" className="text-button" onClick={() => void restoreSqlVersion(version)} disabled={sqlBusy}>恢复为新版本</button></div>)}</div>
               <div className="sql-run-form"><b>人工运行结果登记（不执行 SQL）</b>
                 <div className="sql-editor-grid">
@@ -1064,6 +1196,35 @@ export default function App() {
                 </>}
               </div>
             </div>
+          </section>
+          <section className="workspace-settings deliverable-workbench">
+            <div className="section-heading"><h3>审计成果模板与报告草稿</h3><span>{deliverableDrafts.length} 份草稿</span></div>
+            {deliverableTemplates.length === 0 ? <button type="button" className="outline-button" onClick={() => void initializeDeliverableTemplate()} disabled={deliverableBusy}>初始化审计成果模板</button> : <>
+              <div className="sql-editor-grid">
+                <label>成果模板<select value={deliverableTemplateId} onChange={event => setDeliverableTemplateId(event.target.value)}>{deliverableTemplates.map(item => <option key={item.id} value={item.id}>{item.name} · v{item.versionNo} · {item.outputFormat}</option>)}</select></label>
+                <label>草稿标题<input value={deliverableTitle} onChange={event => setDeliverableTitle(event.target.value)} maxLength={200} placeholder="例如：银行存款审计工作底稿" /></label>
+              </div>
+              <label>草稿正文（Markdown）<textarea value={deliverableBody} onChange={event => setDeliverableBody(event.target.value)} rows={6} maxLength={2097152} placeholder="仅整理已核实的事实和证据，审计结论由人员填写并复核。" /></label>
+              <div className="sql-editor-grid">
+                <label>来源类型<select value={deliverableSourceType} onChange={event => setDeliverableSourceType(event.target.value)}><option value="asset">资料</option><option value="log">检查日志</option><option value="sql">SQL 脚本</option><option value="anomaly">异常事项</option></select></label>
+                <label>来源对象 ID<input value={deliverableSourceId} onChange={event => setDeliverableSourceId(event.target.value)} placeholder="项目内记录 ID" /></label>
+                <label>来源字段路径<input value={deliverableFieldPath} onChange={event => setDeliverableFieldPath(event.target.value)} maxLength={256} placeholder="例如：record.summary" /></label>
+              </div>
+              <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void createDeliverableDraft()} disabled={deliverableBusy || !deliverableTitle.trim()}>新建可追溯草稿</button><button type="button" className="outline-button" onClick={() => void saveDeliverableDraft()} disabled={deliverableBusy || !selectedDeliverableId}>保存当前草稿</button><button type="button" className="outline-button" onClick={() => void exportDeliverableDraft()} disabled={!selectedDeliverableId}>导出 JSON manifest</button></div>
+              <div className="deliverable-draft-list">{deliverableDrafts.map(draft => <button type="button" key={draft.id} className={"deliverable-draft-item " + (selectedDeliverableId === draft.id ? "active" : "")} onClick={() => void selectDeliverableDraft(draft)}><b>{draft.title}</b><small>{draft.status} · 模板版本 v{draft.templateVersion} · {draft.updatedAt}</small></button>)}</div>
+              {selectedDeliverableId && <div className="deliverable-review"><b>人工复核流程：{deliverableDrafts.find(item => item.id === selectedDeliverableId)?.status}</b><div className="sql-editor-grid"><label>复核人<input value={deliverableActor} onChange={event => setDeliverableActor(event.target.value)} maxLength={120} /></label><label>复核说明<input value={deliverableNote} onChange={event => setDeliverableNote(event.target.value)} maxLength={2000} /></label></div><div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void transitionDeliverable("reviewed")} disabled={deliverableBusy}>提交复核</button><button type="button" className="outline-button" onClick={() => void transitionDeliverable("confirmed")} disabled={deliverableBusy}>确认成果</button></div><small>来源快照 {deliverableSources.length} 项</small>{deliverableSources.map(source => <small key={source.id}>{source.sourceType}:{source.sourceId} · {source.fieldPath} · {source.sourceVersion} · SHA-256 {source.sourceSha256.slice(0,12)}…</small>)}</div>}
+            </>}
+          </section>
+          <section className="workspace-settings backup-workbench">
+            <div className="section-heading"><h3>项目备份、校验与恢复</h3><span>本地完整性保护</span></div>
+            <p>备份采用项目目录包：SQLite 使用一致性快照，项目文件逐项 SHA-256 校验。恢复默认写入新目录，不覆盖现有项目。</p>
+            <label>新备份目录（必须不存在）<input value={backupDestination} onChange={event => setBackupDestination(event.target.value)} placeholder="例如：D:\\AuditBackups\\项目A-2026-12-21" /></label>
+            <button type="button" className="outline-button" onClick={() => void createProjectBackup()} disabled={backupBusy || !active?.folderPath || !backupDestination.trim()}>{backupBusy ? "处理中…" : "创建完整项目备份"}</button>
+            <label>备份目录路径<input value={backupVerifyPath} onChange={event => setBackupVerifyPath(event.target.value)} placeholder="选择或粘贴备份目录路径" /></label>
+            <div className="asset-import-actions"><button type="button" className="outline-button" onClick={() => void verifyProjectBackup()} disabled={backupBusy || !backupVerifyPath.trim()}>校验备份完整性</button></div>
+            <label>恢复到新项目目录（必须不存在）<input value={restoreDestination} onChange={event => setRestoreDestination(event.target.value)} placeholder="例如：D:\\AuditProjects\\项目A-恢复副本" /></label>
+            <button type="button" className="outline-button" onClick={() => void restoreProjectBackup()} disabled={backupBusy || !backupVerifyPath.trim() || !restoreDestination.trim()}>校验并恢复到新目录</button>
+            {backupResult && <small>最近备份：{backupResult.backupId} · {backupResult.fileCount} 个文件 · {backupResult.totalBytes.toLocaleString()} bytes · SHA-256 {backupResult.manifestSha256.slice(0,16)}…</small>}
           </section>
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
           <div className="section-heading"><h2>项目概况</h2><span>当前设备 · 本地工作空间</span></div>
