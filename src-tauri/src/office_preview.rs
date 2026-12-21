@@ -60,7 +60,7 @@ fn resolve_office_path(project_path: &Path, relative_path: &str) -> Result<(Path
         return Err("预览文件路径无效或包含越界路径".into());
     }
     let extension = relative.extension().and_then(|value| value.to_str()).unwrap_or("");
-    if !["docx", "dotx", "docm", "dotm", "xlsx", "xltx", "xlsm", "xltm", "xlsb", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.to_ascii_lowercase().as_str()) {
+    if !["doc", "dot", "docx", "dotx", "docm", "dotm", "xls", "xlsx", "xltx", "xlsm", "xltm", "xlsb", "ppt", "pps", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.to_ascii_lowercase().as_str()) {
         return Err("当前文件格式不在本地 Office 预览支持范围内".into());
     }
 
@@ -413,12 +413,17 @@ fn pptx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
 pub fn read_office_preview(project_path: &Path, relative_path: &str) -> Result<OfficePreview, String> {
     let (_root, path) = resolve_office_path(project_path, relative_path)?;
     let file = File::open(path).map_err(|error| format!("无法打开 Office 文件：{error}"))?;
-    let mut archive = ZipArchive::new(file)
-        .map_err(|error| format!("Office 文件不是有效的 ZIP 容器：{error}"))?;
+    let extension = relative_path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let mut archive = ZipArchive::new(file).map_err(|error| {
+        if ["doc", "dot", "xls", "ppt", "pps", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.as_str()) {
+            format!("此文件属于旧版二进制 Office/WPS 容器，当前安全预览器不会执行外部转换器。请在 Microsoft Office 或 WPS 中另存为 DOCX/XLSX/PPTX 后预览。({error})")
+        } else {
+            format!("Office 文件不是有效的 ZIP/OOXML 容器：{error}")
+        }
+    })?;
     if archive.len() > MAX_ARCHIVE_ENTRIES {
         return Err("Office 文件包含过多压缩条目".into());
     }
-    let extension = relative_path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match extension.as_str() {
         "docx" | "dotx" | "docm" | "dotm" | "wps" | "wpt" if archive.file_names().any(|name| name == "word/document.xml") => docx_preview(&mut archive),
         "xlsx" | "xltx" | "xlsm" | "xltm" | "xlsb" | "et" | "ett" if archive.file_names().any(|name| name == "xl/workbook.xml") => xlsx_preview(&mut archive),
