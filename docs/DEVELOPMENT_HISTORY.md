@@ -687,6 +687,6 @@
 - develop 已吸收 Round 2 批量资料元数据和 manifest（commit 338dd4a）；旧 PR #63 仍开放但不再作为代码是否入主线的唯一依据。
 - 新分支 integration/current-develop-round3-8 从最新 develop 重建，避免重复合入 Round 2。
 - 在新基线上恢复 Round 3 SQL 版本差异/恢复/归档，Round 5 异常状态/证据快照/统计，Round 6 FTS5（schema v6），Round 7 成果草稿（schema v7），Round 8 备份/恢复。
-- Round 6 已扩展至 30 个 Rust 测试函数；Round 7 已扩展至 34 个；Round 8 已有 32 个；需最终 Windows CI 验证。
+- Round 6 已扩展至 30 个 Rust 测试函数；Round 7 已扩展至 36 个；Round 8 已有 32 个；需最终 Windows CI 验证。
 - 之前基于旧 develop 的 PR #76/#81/#84 与验证镜像 #80/#85 均可能因 develop 前进而过时；本轮以新分支和最终 head CI 结果为准。
 - SQL 继续严格限定为存储、版本、静态校验和人工运行记录，不执行 SQL、不连接数据库、不保存凭据。
