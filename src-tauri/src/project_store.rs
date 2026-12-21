@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 5;
+const CURRENT_SCHEMA_VERSION: i64 = 6;
 const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[(i64, &str)] = &[
@@ -207,6 +207,23 @@ const MIGRATIONS: &[(i64, &str)] = &[
         );
         CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
         CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
+    ),
+    (
+        6,
+        "CREATE TABLE anomaly_evidence_snapshots (
+            evidence_link_id TEXT PRIMARY KEY NOT NULL REFERENCES evidence_links(id) ON DELETE RESTRICT,
+            source_version_id TEXT,
+            source_version_no INTEGER,
+            source_relative_path TEXT NOT NULL DEFAULT '',
+            snapshot_json TEXT NOT NULL,
+            snapshot_sha256 TEXT NOT NULL CHECK(length(snapshot_sha256) = 64),
+            captured_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_anomaly_evidence_snapshot_hash ON anomaly_evidence_snapshots(snapshot_sha256);
+        CREATE TRIGGER prevent_anomaly_delete_with_evidence
+        BEFORE DELETE ON anomalies
+        WHEN EXISTS (SELECT 1 FROM evidence_links WHERE source_type = 'anomaly' AND source_id = OLD.id)
+        BEGIN SELECT RAISE(ABORT, 'anomaly has linked evidence'); END;",
     ),
 ];
 
