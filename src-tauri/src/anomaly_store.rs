@@ -1,5 +1,6 @@
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
@@ -130,6 +131,11 @@ pub struct AnomalyEvidenceRecord {
     pub target_id: String,
     pub relation_type: String,
     pub created_at: String,
+    pub source_version_id: Option<String>,
+    pub source_version_no: Option<u32>,
+    pub source_relative_path: String,
+    pub snapshot_sha256: String,
+    pub captured_at: String,
 }
 
 fn read_anomaly(connection: &Connection, anomaly_id: &str) -> Result<AnomalyRecord, String> {
@@ -265,19 +271,118 @@ fn evidence_target_exists(connection: &Connection, target_type: &str, target_id:
         .map_err(|error| format!("校验证据目标失败：{error}"))
 }
 
-pub fn link_anomaly_evidence(project_path: &str, anomaly_id: &str, target_type: &str, target_id: &str, relation_type: &str) -> Result<AnomalyEvidenceRecord, String> {
+fn evidence_snapshot(
+    connection: &Connection,
+    target_type: &str,
+    target_id: &str,
+) -> Result<(Option<String>, Option<u32>, String, String, String), String> {
+    let snapshot: serde_json::Value = match target_type {
+        "asset" => connection.query_row(
+            "SELECT a.id, a.original_name, a.relative_path, a.size_bytes, a.sha256, a.category,
+                    a.imported_at, a.metadata_json, v.id, v.version_no, v.relative_path
+             FROM assets a LEFT JOIN asset_versions v
+               ON v.id = (SELECT id FROM asset_versions WHERE asset_id = a.id ORDER BY version_no DESC LIMIT 1)
+             WHERE a.id = ?1",
+            [target_id],
+            |row| Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "originalName": row.get::<_, String>(1)?,
+                "relativePath": row.get::<_, String>(2)?,
+                "sizeBytes": row.get::<_, i64>(3)?,
+                "sha256": row.get::<_, String>(4)?,
+                "category": row.get::<_, String>(5)?,
+                "importedAt": row.get::<_, String>(6)?,
+                "metadata": row.get::<_, String>(7)?,
+                "versionId": row.get::<_, Option<String>>(8)?,
+                "versionNo": row.get::<_, Option<u32>>(9)?,
+                "versionPath": row.get::<_, Option<String>>(10)?
+            })),
+        ).optional().map_err(|error| error.to_string())?
+            .ok_or_else(|| "资料证据不存在。".to_string())?,
+        "log" => connection.query_row(
+            "SELECT id, log_date, title, category, tags_json, body_markdown, updated_at
+             FROM audit_logs WHERE id = ?1",
+            [target_id],
+            |row| Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "logDate": row.get::<_, String>(1)?,
+                "title": row.get::<_, String>(2)?,
+                "category": row.get::<_, String>(3)?,
+                "tags": row.get::<_, String>(4)?,
+                "bodyMarkdown": row.get::<_, String>(5)?,
+                "updatedAt": row.get::<_, String>(6)?
+            })),
+        ).optional().map_err(|error| error.to_string())?
+            .ok_or_else(|| "检查日志证据不存在。".to_string())?,
+        "sql" => connection.query_row(
+            "SELECT s.id, s.title, s.dialect, s.category, s.current_version_id,
+                    v.version_no, v.content, v.content_sha256, s.updated_at
+             FROM sql_scripts s LEFT JOIN sql_script_versions v ON v.id = s.current_version_id
+             WHERE s.id = ?1",
+            [target_id],
+            |row| Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "title": row.get::<_, String>(1)?,
+                "dialect": row.get::<_, String>(2)?,
+                "category": row.get::<_, String>(3)?,
+                "versionId": row.get::<_, Option<String>>(4)?,
+                "versionNo": row.get::<_, Option<u32>>(5)?,
+                "content": row.get::<_, Option<String>>(6)?,
+                "contentSha256": row.get::<_, Option<String>>(7)?,
+                "updatedAt": row.get::<_, String>(8)?
+            })),
+        ).optional().map_err(|error| error.to_string())?
+            .ok_or_else(|| "SQL 脚本证据不存在。".to_string())?,
+        "sql_run" => connection.query_row(
+            "SELECT r.id, r.script_id, r.script_version_id, v.version_no, r.run_at,
+                    r.executor, r.environment, r.outcome, r.summary, r.note
+             FROM sql_run_records r LEFT JOIN sql_script_versions v ON v.id = r.script_version_id
+             WHERE r.id = ?1",
+            [target_id],
+            |row| Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "scriptId": row.get::<_, String>(1)?,
+                "versionId": row.get::<_, String>(2)?,
+                "versionNo": row.get::<_, Option<u32>>(3)?,
+                "runAt": row.get::<_, String>(4)?,
+                "executor": row.get::<_, String>(5)?,
+                "environment": row.get::<_, String>(6)?,
+                "outcome": row.get::<_, String>(7)?,
+                "summary": row.get::<_, String>(8)?,
+                "note": row.get::<_, String>(9)?
+            })),
+        ).optional().map_err(|error| error.to_string())?
+            .ok_or_else(|| "SQL 人工运行记录证据不存在。".to_string())?,
+        _ => return Err("证据目标类型仅支持 asset、log、sql、sql_run。".into()),
+    };
+    let version_id = snapshot.get("versionId").and_then(serde_json::Value::as_str).map(str::to_string);
+    let version_no = snapshot.get("versionNo").and_then(serde_json::Value::as_u64).map(|value| value as u32);
+    let relative_path = snapshot.get("versionPath").or_else(|| snapshot.get("relativePath"))
+        .and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+    let serialized = serde_json::to_string(&snapshot).map_err(|error| error.to_string())?;
+    let digest = format!("{:x}", Sha256::digest(serialized.as_bytes()));
+    Ok((version_id, version_no, relative_path, serialized, digest))
+}
+
+pub fn link_anomaly_evidence(
+    project_path: &str,
+    anomaly_id: &str,
+    target_type: &str,
+    target_id: &str,
+    relation_type: &str,
+) -> Result<AnomalyEvidenceRecord, String> {
     if !matches!(relation_type, "supports" | "contradicts" | "context" | "remediation") {
         return Err("证据关系类型无效。".into());
     }
     let mut connection = project_db(project_path)?;
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
-    let exists: bool = transaction.query_row("SELECT EXISTS(SELECT 1 FROM anomalies WHERE id = ?1)", [anomaly_id], |row| row.get(0))
-        .map_err(|error| error.to_string())?;
+    let exists: bool = transaction.query_row(
+        "SELECT EXISTS(SELECT 1 FROM anomalies WHERE id = ?1)", [anomaly_id], |row| row.get(0)
+    ).map_err(|error| error.to_string())?;
     if !exists { return Err("异常事项不存在。".into()); }
-    if !evidence_target_exists(&transaction, target_type, target_id)? {
-        return Err(format!("证据目标不存在：{target_type}:{target_id}"));
-    }
+    let (version_id, version_no, relative_path, snapshot_json, snapshot_sha256) =
+        evidence_snapshot(&transaction, target_type, target_id)?;
     let link_id = id("evidence");
     let timestamp = now();
     transaction.execute(
@@ -285,20 +390,55 @@ pub fn link_anomaly_evidence(project_path: &str, anomaly_id: &str, target_type: 
          VALUES (?1, 'anomaly', ?2, ?3, ?4, ?5, ?6)",
         params![link_id, anomaly_id, target_type, target_id, relation_type, timestamp],
     ).map_err(|error| format!("建立证据关联失败（可能已存在相同关系）：{error}"))?;
+    transaction.execute(
+        "INSERT INTO anomaly_evidence_snapshots
+         (evidence_link_id, source_version_id, source_version_no, source_relative_path, snapshot_json, snapshot_sha256, captured_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![link_id, version_id, version_no, relative_path, snapshot_json, snapshot_sha256, timestamp],
+    ).map_err(|error| format!("保存证据快照失败：{error}"))?;
     transaction.commit().map_err(|error| error.to_string())?;
-    Ok(AnomalyEvidenceRecord { id: link_id, anomaly_id: anomaly_id.to_string(), target_type: target_type.to_string(), target_id: target_id.to_string(), relation_type: relation_type.to_string(), created_at: timestamp })
+    Ok(AnomalyEvidenceRecord {
+        id: link_id,
+        anomaly_id: anomaly_id.to_string(),
+        target_type: target_type.to_string(),
+        target_id: target_id.to_string(),
+        relation_type: relation_type.to_string(),
+        created_at: timestamp.clone(),
+        source_version_id: version_id,
+        source_version_no: version_no,
+        source_relative_path: relative_path,
+        snapshot_sha256,
+        captured_at: timestamp,
+    })
 }
 
-pub fn list_anomaly_evidence(project_path: &str, anomaly_id: &str) -> Result<Vec<AnomalyEvidenceRecord>, String> {
+pub fn list_anomaly_evidence(
+    project_path: &str,
+    anomaly_id: &str,
+) -> Result<Vec<AnomalyEvidenceRecord>, String> {
     let connection = project_db(project_path)?;
     let mut statement = connection.prepare(
-        "SELECT id, source_id, target_type, target_id, relation_type, created_at
-         FROM evidence_links WHERE source_type = 'anomaly' AND source_id = ?1 ORDER BY created_at, target_type, target_id"
+        "SELECT e.id, e.source_id, e.target_type, e.target_id, e.relation_type, e.created_at,
+                s.source_version_id, s.source_version_no, s.source_relative_path,
+                s.snapshot_sha256, s.captured_at
+         FROM evidence_links e JOIN anomaly_evidence_snapshots s ON s.evidence_link_id = e.id
+         WHERE e.source_type = 'anomaly' AND e.source_id = ?1
+         ORDER BY e.created_at, e.target_type, e.target_id"
     ).map_err(|error| error.to_string())?;
     statement.query_map([anomaly_id], |row| Ok(AnomalyEvidenceRecord {
-        id: row.get(0)?, anomaly_id: row.get(1)?, target_type: row.get(2)?,
-        target_id: row.get(3)?, relation_type: row.get(4)?, created_at: row.get(5)?,
-    })).map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())
+        id: row.get(0)?,
+        anomaly_id: row.get(1)?,
+        target_type: row.get(2)?,
+        target_id: row.get(3)?,
+        relation_type: row.get(4)?,
+        created_at: row.get(5)?,
+        source_version_id: row.get(6)?,
+        source_version_no: row.get(7)?,
+        source_relative_path: row.get(8)?,
+        snapshot_sha256: row.get(9)?,
+        captured_at: row.get(10)?,
+    })).map_err(|error| error.to_string())?.collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
 }
 
 pub fn list_anomaly_history(project_path: &str, anomaly_id: &str) -> Result<Vec<AnomalyHistoryRecord>, String> {
