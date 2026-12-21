@@ -1111,12 +1111,18 @@ mod tests {
     }
 
     #[test]
-    fn v24_open_db_rejects_symlinked_project_and_missing_db() {
-        let (temp, root) = new_project("db-guards");
+    fn v24_open_db_rejects_relative_path_and_missing_db() {
+        let (temp, _root) = new_project("db-guards");
         assert!(open_db(Path::new("relative/path")).is_err());
         let missing = temp.join("not-a-project");
         fs::create_dir_all(&missing).unwrap();
         assert!(open_db(&missing).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn v25_open_db_rejects_symlinked_project_root() {
+        let (temp, root) = new_project("db-symlink");
         let link = temp.join("linked-project");
         std::os::unix::fs::symlink(&root, &link).unwrap();
         assert!(open_db(&link).is_err());

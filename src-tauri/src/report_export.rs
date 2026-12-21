@@ -807,6 +807,7 @@ mod tests {
         assert!(!out2.exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn e11_package_rejects_symlink_output() {
         let fx = Fixture::new("pkg-symlink");

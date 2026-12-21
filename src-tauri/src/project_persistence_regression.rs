@@ -149,25 +149,25 @@ fn u4_05_corrupted_database_is_rejected() {
     fs::remove_dir_all(temp).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn u4_06_symlinked_metadata_is_rejected() {
     let temp = temp_root("symlink");
     let root = new_project(&temp, "符号链接元数据");
     let real = root.join(".audit-real");
     fs::rename(root.join(".audit"), &real).unwrap();
-    #[cfg(unix)]
     std::os::unix::fs::symlink(&real, root.join(".audit")).unwrap();
     assert!(project_store::open_project(&root.to_string_lossy()).is_err());
     fs::remove_dir_all(temp).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn u4_07_symlinked_database_file_is_rejected() {
     let temp = temp_root("symlink-db");
     let root = new_project(&temp, "符号链接数据库");
     let real = root.join("real.db");
     fs::rename(root.join(".audit/project.db"), &real).unwrap();
-    #[cfg(unix)]
     std::os::unix::fs::symlink(&real, root.join(".audit/project.db")).unwrap();
     assert!(project_store::open_project(&root.to_string_lossy()).is_err());
     fs::remove_dir_all(temp).unwrap();
@@ -694,24 +694,24 @@ fn u4_32_project_checklist_round_trip_in_registry_module_schema() {
     fs::remove_dir_all(temp).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn u4_33_rebuild_index_rejects_symlinked_project_root() {
     let temp = temp_root("symlink-root");
     let root = new_project(&temp, "符号链接根目录");
     let alias = temp.join("alias");
-    #[cfg(unix)]
     std::os::unix::fs::symlink(&root, &alias).unwrap();
     assert!(asset_store::rebuild_asset_search_index(&alias.to_string_lossy()).is_err());
     fs::remove_dir_all(temp).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn u4_34_asset_import_rejects_symlinked_source() {
     let temp = temp_root("symlink-src");
     let root = new_project(&temp, "符号链接来源");
     let real = write_source(&temp, "real.txt", "内容");
     let link = temp.join("link.txt");
-    #[cfg(unix)]
     std::os::unix::fs::symlink(&real, &link).unwrap();
     assert!(
         asset_store::import_asset(&root.to_string_lossy(), &link.to_string_lossy(), "公共")
