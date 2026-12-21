@@ -365,7 +365,10 @@ pub fn search_project(
     // unicode61 treats contiguous CJK text as a single token, so FTS phrase
     // matching cannot find many Chinese substrings. Keep FTS as the fast path
     // and use an escaped substring fallback for those legitimate queries.
-    let escaped = query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+    let escaped = query
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
     let pattern = format!("%{escaped}%");
     let mut fallback = connection
         .prepare(
