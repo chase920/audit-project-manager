@@ -78,8 +78,9 @@ fn hash_file(path: &Path) -> Result<(u64, String), String> {
 }
 
 fn safe_relative_path(value: &str) -> Result<PathBuf, String> {
-    let path = Path::new(value);
-    if value.trim().is_empty() || path.is_absolute() || value.contains(':') || value.starts_with("\\\\") || value.starts_with("//") || value.contains('\0') {
+    let normalized = value.replace('\\\\', "/");
+    let path = Path::new(&normalized);
+    if normalized.trim().is_empty() || path.is_absolute() || normalized.contains(':') || normalized.starts_with("//") || normalized.contains('\0') {
         return Err("备份清单包含空路径或绝对路径。".into());
     }
     for component in path.components() {
@@ -190,6 +191,7 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
 
         let mut entries = Vec::with_capacity(paths.len() + 1);
         let (db_size, db_hash) = hash_file(&target_database)?;
+        if db_size > MAX_TOTAL_BYTES { return Err("项目数据库超过 50 GiB 备份上限。".into()); }
         entries.push(BackupEntry { relative_path: ".audit/project.db".into(), size_bytes: db_size, sha256: db_hash, purpose: "project-database-snapshot".into() });
         let mut total_bytes = db_size;
         for relative in paths {
@@ -259,6 +261,8 @@ fn load_and_verify_manifest(backup_path: &Path) -> Result<(BackupManifest, Strin
         let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
         if meta.file_type().is_symlink() || !meta.is_file() { return Err("备份 manifest 文件缺失或不是普通文件。".into()); }
     }
+    let manifest_meta = fs::metadata(&manifest_path).map_err(|e| e.to_string())?;
+    if manifest_meta.len() > 16 * 1024 * 1024 { return Err("备份 manifest 超过 16 MiB 上限。".into()); }
     let bytes = fs::read(&manifest_path).map_err(|e| e.to_string())?;
     let expected = fs::read_to_string(&hash_path).map_err(|e| e.to_string())?;
     let actual = format!("{:x}",Sha256::digest(&bytes));
@@ -300,6 +304,7 @@ pub fn restore_project(backup_path: &str, destination_path: &str) -> Result<Rest
     let (manifest, _manifest_hash, total) = load_and_verify_manifest(Path::new(backup_path))?;
     let backup_root = Path::new(backup_path).canonicalize().map_err(|e| e.to_string())?;
     let (destination, name) = validate_destination(Path::new(destination_path))?;
+    if destination.starts_with(&backup_root) { return Err("恢复目标不能位于备份包内部。".into()); }
     let parent = destination.parent().ok_or("恢复目标缺少父目录。")?;
     let temp = parent.join(format!(".{name}.restore-{}", id()));
     fs::create_dir(&temp).map_err(|e| format!("创建恢复临时目录失败：{e}"))?;
@@ -313,6 +318,8 @@ pub fn restore_project(backup_path: &str, destination_path: &str) -> Result<Rest
         }
         let database = temp.join(".audit").join("project.db");
         let connection = Connection::open(&database).map_err(|e| format!("打开恢复数据库失败：{e}"))?;
+        let restored_project_id: String = connection.query_row("SELECT id FROM project LIMIT 1", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+        if restored_project_id != manifest.project_id { return Err("备份 manifest 项目 ID 与数据库不一致。".into()); }
         let integrity: String = connection.query_row("PRAGMA integrity_check", [], |r| r.get(0)).map_err(|e| e.to_string())?;
         if integrity != "ok" { return Err(format!("SQLite 完整性检查失败：{integrity}")); }
         let mut fk = connection.prepare("PRAGMA foreign_key_check").map_err(|e| e.to_string())?;
