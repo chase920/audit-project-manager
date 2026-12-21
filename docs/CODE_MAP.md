@@ -132,3 +132,7 @@
 - Round 2 asset_store：34 tests；Round 3 sql_store：43 tests；Round 5 anomaly_store：34 tests。
 - Round 6 search_store：30 tests；Round 7 deliverable_store：34 tests；Round 8 backup_store：32 tests。
 - 计数为源码测试函数数，最终是否通过以最新 Windows Actions 为准。
+
+### Round 7 模板版本补充
+- deliverable_template_versions 保存不可变模板版本；草稿创建时固定 template_version，导出 manifest 读取对应历史版本内容。
+- 空白草稿正文以固定版本模板内容初始化；编辑后重置复核状态。
