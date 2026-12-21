@@ -213,3 +213,5 @@
 - 上一验证 run 50718403657：TypeScript/Vite、前端回归通过；Rust fmt 失败，后续 Clippy/check/test 与安装包步骤跳过。该 run 不计为通过。
 - 源码测试函数计数：Round 2 asset_store 34；Round 3 sql_store 43；Round 5 anomaly_store 34；Round 6 search_store 30；Round 7 deliverable_store 36；Round 8 backup_store 32。数量为测试函数计数，实际通过情况以最新 Actions 为准。
 - PR #88 仍为集成候选，尚未合并；PR #99 是验证镜像，不作为第二条合并主线。
+
+- [x] Round 6 检索索引修复：异常事项索引查询补回 issue_number 列，修复此前 SELECT 列数与 row.get(6) 不一致导致的索引重建运行时错误（commit 721e8ff）。
