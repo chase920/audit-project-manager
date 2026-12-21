@@ -30,6 +30,7 @@ type SqlVersionDiff = { scriptId: string; fromVersionId: string; toVersionId: st
 type AnomalyRecord = { id: string; issueNumber: string; title: string; category: string; status: string; description: string; occurrenceDate: string; assignedTo: string; resolution: string; reviewNote: string; createdAt: string; updatedAt: string; closedAt: string | null };
 type AnomalyHistoryRecord = { id: string; anomalyId: string; fromStatus: string; toStatus: string; actor: string; note: string; changedAt: string };
 type AnomalyEvidenceRecord = { id: string; anomalyId: string; targetType: string; targetId: string; relationType: string; createdAt: string; sourceVersionId: string | null; sourceVersionNo: number | null; sourceRelativePath: string; snapshotSha256: string; capturedAt: string };
+type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string; updatedAt: string };
 const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
 export default function App() {
@@ -115,6 +116,10 @@ export default function App() {
   const [anomalyHistory, setAnomalyHistory] = useState<AnomalyHistoryRecord[]>([]);
   const [anomalyEvidence, setAnomalyEvidence] = useState<AnomalyEvidenceRecord[]>([]);
   const [anomalyBusy, setAnomalyBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [rebuildingSearch, setRebuildingSearch] = useState(false);
   const [query, setQuery] = useState("");
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
@@ -227,6 +232,26 @@ export default function App() {
         if (selectedAnomalyId && !records.some(record => record.id === selectedAnomalyId)) setSelectedAnomalyId("");
       .catch(error => { if (!cancelled) setNotice("读取异常事项失败：" + String(error)); });
   }, [active?.folderPath, anomalySearch, anomalyStatusFilter]);
+  useEffect(() => {
+    let cancelled = false;
+    if (!active?.folderPath || !searchQuery.trim()) { setSearchHits([]); return; }
+    setSearchBusy(true);
+    invoke<SearchHit[]>("search_project", { projectPath: active.folderPath, query: searchQuery, limit: 50 })
+      .then(hits => { if (!cancelled) setSearchHits(hits); })
+      .catch(error => { if (!cancelled) setNotice("全文检索失败：" + String(error)); })
+      .finally(() => { if (!cancelled) setSearchBusy(false); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath, searchQuery]);
+  async function rebuildProjectSearchIndex() {
+    if (!active?.folderPath || rebuildingSearch) return;
+    setRebuildingSearch(true);
+    try {
+      const count = await invoke<number>("rebuild_search_index", { projectPath: active.folderPath });
+      setNotice("全文索引重建完成，共索引 " + count + " 条项目记录。");
+      if (searchQuery.trim()) setSearchHits(await invoke<SearchHit[]>("search_project", { projectPath: active.folderPath, query: searchQuery, limit: 50 }));
+    } catch (error) { setNotice("重建全文索引失败：" + String(error)); }
+    finally { setRebuildingSearch(false); }
+  }
   useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
   useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
   useEffect(() => { let cancelled = false; loadCustomFont().then(async (buffer) => { if (!buffer || cancelled) return; try { const face = await new FontFace("AuditCustomFont", buffer).load(); if (!cancelled) { document.fonts.add(face); setFontName("AuditCustomFont"); } } catch { setNotice("已保存的自定义字体无法载入，请重新导入字体文件。"); } }).catch(() => { if (!cancelled) setNotice("读取自定义字体失败，可在设置中重新导入。"); }); return () => { cancelled = true; }; }, []);
@@ -860,6 +885,19 @@ export default function App() {
           <section className="workspace-settings"><label>SQL 脚本方言<select value={active.dialect || "标准 SQL"} onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>{SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select></label><label>项目标签（逗号分隔）<input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核" onChange={e => setProjects(items => items.map(p => p.id === active.id ? { ...p, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) } : p))} /></label><div className="tag-cloud">{(active.tags || []).map((tag, i) => <span className={"tag-chip tag-" + (i % 6)} key={tag}>{tag}</span>)}</div></section></> : <>
                   {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
               <div><b>版本历史</b>{sqlVersions.map(version => <button type="button" key={version.id} className="text-button" onClick={() => { setSelectedSqlVersionId(version.id); setSqlContent(version.content); }}>v{version.versionNo} · {version.changeNote || "无说明"} · {version.contentSha256.slice(0, 12)}…</button>)}</div>
+          <section className="workspace-settings search-workbench">
+            <div className="section-heading"><h3>项目全文检索</h3><span>{searchHits.length} 条命中</span></div>
+            <div className="search-toolbar">
+              <input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} maxLength={256} placeholder="搜索资料、SQL、检查日志、异常事项和模板" />
+              <button type="button" className="outline-button" onClick={() => void rebuildProjectSearchIndex()} disabled={rebuildingSearch}>{rebuildingSearch ? "正在重建…" : "重建索引"}</button>
+            </div>
+            {searchBusy && <small className="sql-validation-note">正在检索当前项目…</small>}
+            {searchHits.map(hit => <article className="search-hit" key={hit.entityType + ":" + hit.id}>
+              <b>{hit.title || hit.id}</b><small>{hit.entityType} · {hit.relativePath || "项目记录"} · {hit.updatedAt}</small><p>{hit.snippet}</p>
+            </article>)}
+            {!searchBusy && searchQuery.trim() && searchHits.length === 0 && <small className="asset-empty">暂无命中。若刚新增或修改记录，请先重建索引。</small>}
+            <small className="sql-validation-note">索引保存在当前项目数据库中；首次使用或资料发生变化后，请重建索引。SQL 内容只被检索，不会执行。</small>
+          </section>
           <section className="workspace-settings anomaly-workbench">
             <div className="section-heading"><h3>异常事项与证据链</h3><span>{anomalies.length} 项 · 按项目隔离</span></div>
             <div className="anomaly-layout">
