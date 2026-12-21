@@ -337,4 +337,32 @@ mod tests {
     #[test] fn confirms_reviewed_draft() { let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap(); let d=create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&[]).unwrap(); transition_draft(p.to_str().unwrap(),&d.id,"reviewed").unwrap(); assert_eq!(transition_draft(p.to_str().unwrap(),&d.id,"confirmed").unwrap().status,"confirmed"); fs::remove_dir_all(p).unwrap(); }
     #[test] fn cannot_skip_review() { let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap(); let d=create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&[]).unwrap(); assert!(transition_draft(p.to_str().unwrap(),&d.id,"confirmed").is_err()); fs::remove_dir_all(p).unwrap(); }
     #[test] fn cannot_reopen_confirmed_draft() { let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap(); let d=create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&[]).unwrap(); transition_draft(p.to_str().unwrap(),&d.id,"reviewed").unwrap(); transition_draft(p.to_str().unwrap(),&d.id,"confirmed").unwrap(); assert!(transition_draft(p.to_str().unwrap(),&d.id,"draft").is_err()); fs::remove_dir_all(p).unwrap(); }
+
+    #[test] fn rejects_template_name_over_120_unicode_chars() { let p=project(); let mut t=template(); t.name="审".repeat(121); assert!(create_template(p.to_str().unwrap(),&t).is_err()); fs::remove_dir_all(p).unwrap(); }
+    #[test] fn accepts_markdown_template_format() { let p=project(); let mut t=template(); t.output_format="markdown".into(); assert_eq!(create_template(p.to_str().unwrap(),&t).unwrap().output_format,"markdown"); fs::remove_dir_all(p).unwrap(); }
+    #[test] fn rejects_source_list_over_limit_before_lookup() { let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap(); let s=vec![DeliverableSourceInput{source_type:"asset".into(),source_id:"missing".into()};101]; assert!(create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&s).is_err()); fs::remove_dir_all(p).unwrap(); }
+    #[test] fn captures_asset_source_hash_and_relative_path() {
+        let p=project();
+        let db=Connection::open(p.join(".audit").join("project.db")).unwrap();
+        db.execute("INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, category, metadata_json, imported_at) VALUES ('asset-1','assets/bank.xlsx','bank.xlsx',10,?1,'未分类','{}','now')", [format!("{:064x}",1)]).unwrap();
+        drop(db);
+        let t=create_template(p.to_str().unwrap(),&template()).unwrap();
+        let sources=vec![DeliverableSourceInput{source_type:"asset".into(),source_id:"asset-1".into()}];
+        let d=create_draft(p.to_str().unwrap(),&t.id,"资金审计成果","正文",&sources).unwrap();
+        let db=Connection::open(p.join(".audit").join("project.db")).unwrap();
+        let (path,sha,json):(String,String,String)=db.query_row("SELECT source_relative_path,source_sha256,snapshot_json FROM deliverable_sources WHERE draft_id=?1",[&d.id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+        assert_eq!(path,"assets/bank.xlsx"); assert_eq!(sha.len(),64); assert!(json.contains("bank.xlsx")); fs::remove_dir_all(p).unwrap();
+    }
+    #[test] fn source_failure_rolls_back_draft_row() {
+        let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap();
+        let s=vec![DeliverableSourceInput{source_type:"asset".into(),source_id:"missing".into()}];
+        assert!(create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&s).is_err());
+        let db=Connection::open(p.join(".audit").join("project.db")).unwrap();
+        let count:i64=db.query_row("SELECT COUNT(*) FROM deliverable_drafts",[],|r|r.get(0)).unwrap();
+        assert_eq!(count,0); fs::remove_dir_all(p).unwrap();
+    }
+    #[test] fn rejects_empty_source_id() { let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap(); let s=vec![DeliverableSourceInput{source_type:"asset".into(),source_id:"".into()}]; assert!(create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&s).is_err()); fs::remove_dir_all(p).unwrap(); }
+    #[test] fn confirmed_draft_has_confirmation_timestamp() { let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap(); let d=create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&[]).unwrap(); transition_draft(p.to_str().unwrap(),&d.id,"reviewed").unwrap(); let confirmed=transition_draft(p.to_str().unwrap(),&d.id,"confirmed").unwrap(); assert!(confirmed.reviewed_at.is_some()); assert!(confirmed.confirmed_at.is_some()); fs::remove_dir_all(p).unwrap(); }
+    #[test] fn rejects_unknown_transition_state() { let p=project(); let t=create_template(p.to_str().unwrap(),&template()).unwrap(); let d=create_draft(p.to_str().unwrap(),&t.id,"草稿","正文",&[]).unwrap(); assert!(transition_draft(p.to_str().unwrap(),&d.id,"exported").is_err()); fs::remove_dir_all(p).unwrap(); }
+
 }
