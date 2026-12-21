@@ -300,6 +300,56 @@ fn render_audit_log_template(
     audit_log_store::render_audit_log_template(&project_path, &template_id, &log_date)
 }
 
+#[tauri::command]
+fn compare_sql_script_versions(
+    project_path: String,
+    script_id: String,
+    from_version_id: String,
+    to_version_id: String,
+) -> Result<sql_store::SqlVersionDiff, String> {
+    sql_store::compare_sql_script_versions(&project_path, &script_id, &from_version_id, &to_version_id)
+}
+
+#[tauri::command]
+fn restore_sql_script_version(
+    project_path: String,
+    script_id: String,
+    version_id: String,
+    change_note: String,
+) -> Result<sql_store::SqlScriptVersionRecord, String> {
+    sql_store::restore_sql_script_version(&project_path, &script_id, &version_id, &change_note)
+}
+
+#[tauri::command]
+fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<String, String> {
+    sql_store::export_sql_script_bundle(&project_path, &script_id)
+}
+
+#[tauri::command]
+fn compare_asset_versions(
+    project_path: String,
+    asset_id: String,
+    from_version_no: u32,
+    to_version_no: u32,
+) -> Result<asset_store::AssetVersionComparison, String> {
+    asset_store::compare_asset_versions(&project_path, &asset_id, from_version_no, to_version_no)
+}
+
+#[tauri::command]
+fn bulk_update_asset_metadata(
+    project_path: String,
+    asset_ids: Vec<String>,
+    category: String,
+    tags: Vec<String>,
+) -> Result<usize, String> {
+    asset_store::bulk_update_asset_metadata(&project_path, &asset_ids, &category, &tags)
+}
+
+#[tauri::command]
+fn export_asset_manifest(project_path: String) -> Result<String, String> {
+    asset_store::export_asset_manifest(&project_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -323,6 +373,12 @@ pub fn run() {
             list_duplicate_references,
             get_asset_metadata,
             update_asset_metadata,
+            export_sql_script_bundle,
+            restore_sql_script_version,
+            compare_sql_script_versions,
+            export_asset_manifest,
+            bulk_update_asset_metadata,
+            compare_asset_versions,
             create_sql_script,
             list_sql_scripts,
             list_sql_script_versions,
