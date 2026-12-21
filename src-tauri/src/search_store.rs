@@ -161,7 +161,7 @@ pub fn search_project(project_path: &str, query: &str, limit: usize) -> Result<V
     let (_root, connection) = project_database(project_path)?;
     let phrase = format!("\"{}\"", query.replace('"', "\"\""));
     let mut statement = connection.prepare(
-        "SELECT id, entity_type, title, snippet(search_documents, 3, '⟦', '⟧', 24, '…'),
+        "SELECT id, entity_type, title, snippet(search_documents, 3, '⟦', '⟧', '…', 24),
                 relative_path, updated_at
          FROM search_documents
          WHERE search_documents MATCH ?1
