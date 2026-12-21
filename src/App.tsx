@@ -16,6 +16,7 @@ type AssetImportResult = { status: "imported" | "duplicate"; assetId: string | n
 type AssetRecord = { id: string; originalName: string; relativePath: string; mediaType: string | null; sizeBytes: number; sha256: string; category: string; importedAt: string; versionCount: number; duplicateReferenceCount: number };
 type AssetMetadataRecord = { category: string; tags: string[]; source: string; sourceDate: string; responsible: string; note: string };
 type AssetVersionRecord = { id: string; versionNo: number; relativePath: string; sizeBytes: number; sha256: string; note: string; createdAt: string };
+type AssetVersionComparison = { assetId: string; fromVersionNo: number; toVersionNo: number; sameContent: boolean; fromSha256: string; toSha256: string; fromSizeBytes: number; toSizeBytes: number; addedLines: number; removedLines: number; textComparable: boolean; diffPreview: string[]; previewTruncated: boolean };
 type AssetDuplicateReference = { id: string; assetId: string; sourceName: string; sourcePath: string; sha256: string; createdAt: string };
 type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
 type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
@@ -42,9 +43,14 @@ export default function App() {
   const [importingAssets, setImportingAssets] = useState(false);
   const [assetImportSummary, setAssetImportSummary] = useState("");
   const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
+  const [bulkAssetCategory, setBulkAssetCategory] = useState("未分类");
+  const [bulkAssetTags, setBulkAssetTags] = useState("");
+  const [bulkAssetBusy, setBulkAssetBusy] = useState(false);
   const [loadingAssets, setLoadingAssets] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState("");
   const [assetVersions, setAssetVersions] = useState<AssetVersionRecord[]>([]);
+  const [assetVersionComparison, setAssetVersionComparison] = useState<AssetVersionComparison | null>(null);
   const [assetReferences, setAssetReferences] = useState<AssetDuplicateReference[]>([]);
   const [loadingAssetVersions, setLoadingAssetVersions] = useState(false);
   const [addingAssetVersion, setAddingAssetVersion] = useState(false);
@@ -262,6 +268,46 @@ export default function App() {
       setActiveId(project.id);
     } catch (error) { setNotice("打开项目失败：" + String(error)); }
   }
+  function toggleAssetSelection(assetId: string, checked: boolean) {
+    setSelectedAssetIds(current => checked
+      ? (current.includes(assetId) ? current : [...current, assetId])
+      : current.filter(id => id !== assetId));
+  }
+
+  async function applyBulkAssetMetadata() {
+    if (!active?.folderPath || selectedAssetIds.length === 0 || bulkAssetBusy) return;
+    setBulkAssetBusy(true);
+    try {
+      const updated = await invoke<number>("bulk_update_asset_metadata", {
+        projectPath: active.folderPath,
+        assetIds: selectedAssetIds,
+        category: bulkAssetCategory,
+        tags: bulkAssetTags.split(/[，,]/).map(tag => tag.trim()).filter(Boolean),
+      });
+      const catalog = await invoke<AssetRecord[]>("list_assets", { projectPath: active.folderPath });
+      setAssets(catalog);
+      setSelectedAssetIds([]);
+      setNotice("已批量更新 " + updated + " 份资料的分类和标签；其他元数据保持不变。");
+    } catch (error) { setNotice("批量更新资料元数据失败：" + String(error)); }
+    finally { setBulkAssetBusy(false); }
+  }
+
+  async function exportAssetCatalog() {
+    if (!active?.folderPath) return;
+    try {
+      const manifest = await invoke<string>("export_asset_manifest", { projectPath: active.folderPath });
+      const url = URL.createObjectURL(new Blob([manifest], { type: "application/json;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "audit-assets-manifest.json";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setNotice("资料清单、元数据、版本、重复引用及 SHA-256 manifest 已导出。");
+    } catch (error) { setNotice("导出资料清单失败：" + String(error)); }
+  }
+
   async function importAssets() {
     if (!active?.folderPath) {
       setNotice("当前项目尚未关联有效文件夹，无法导入资料。");
@@ -582,6 +628,19 @@ export default function App() {
     }
   }
 
+  async function compareAssetVersion(version: AssetVersionRecord) {
+    if (!active?.folderPath || !selectedAssetId || !assetVersions[0] || version.versionNo === assetVersions[0].versionNo) return;
+    try {
+      const comparison = await invoke<AssetVersionComparison>("compare_asset_versions", {
+        projectPath: active.folderPath,
+        assetId: selectedAssetId,
+        fromVersionNo: version.versionNo,
+        toVersionNo: assetVersions[0].versionNo,
+      });
+      setAssetVersionComparison(comparison);
+    } catch (error) { setNotice("比较资料版本失败：" + String(error)); }
+  }
+
   async function restoreAssetVersion(version: AssetVersionRecord) {
     const asset = assets.find(item => item.id === selectedAssetId);
     if (!asset || !active?.folderPath) return;
@@ -710,8 +769,16 @@ export default function App() {
           </section>
           <section className="workspace-settings asset-catalog">
             <div className="section-heading"><h3>项目资料清单</h3><span>{loadingAssets ? "正在读取…" : `共 ${assets.length} 份资料`}</span></div>
+            <div className="asset-bulk-toolbar">
+              <span>已选 {selectedAssetIds.length} 份</span>
+              <select value={bulkAssetCategory} onChange={event => setBulkAssetCategory(event.target.value)}><option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option></select>
+              <input value={bulkAssetTags} onChange={event => setBulkAssetTags(event.target.value)} placeholder="批量标签，逗号分隔" />
+              <button type="button" className="outline-button" onClick={() => void applyBulkAssetMetadata()} disabled={bulkAssetBusy || selectedAssetIds.length === 0}>{bulkAssetBusy ? "正在更新…" : "批量应用分类和标签"}</button>
+              <button type="button" className="outline-button" onClick={() => void exportAssetCatalog()} disabled={assets.length === 0}>导出资料清单 JSON</button>
+            </div>
             {assets.length === 0 ? <p className="asset-empty">{loadingAssets ? "正在加载资料…" : "尚无导入资料。导入后将在此显示原件信息和版本数量。"}</p> :
               <div className="asset-list">{assets.map(asset => <article className="asset-row" key={asset.id}>
+                <input type="checkbox" aria-label={"选择资料 " + asset.originalName} checked={selectedAssetIds.includes(asset.id)} onChange={event => toggleAssetSelection(asset.id, event.target.checked)} />
                 <div className="asset-file"><b>{asset.originalName}</b><small>{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB</small></div>
                 <span className="asset-category">{asset.category}</span><span className="asset-versions">{asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用</span>
                 <small className="asset-hash" title={asset.sha256}>SHA-256 {asset.sha256.slice(0, 12)}…</small>
@@ -722,8 +789,9 @@ export default function App() {
               {loadingAssetVersions ? <p className="asset-empty">正在读取版本历史…</p> : assetVersions.length === 0 ? <p className="asset-empty">尚无版本记录。</p> :
                 <div className="asset-version-list">{assetVersions.map(version => <article className="asset-version-row" key={version.id}>
                   <div><b>版本 {version.versionNo}</b><small>{version.note || "无备注"} · {(version.sizeBytes / 1024).toFixed(1)} KB</small><small title={version.sha256}>SHA-256 {version.sha256.slice(0, 16)}…</small></div>
-                  {version.versionNo !== assetVersions[0]?.versionNo && <button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button>}
+                  {version.versionNo !== assetVersions[0]?.versionNo && <div className="asset-version-actions"><button type="button" className="outline-button" onClick={() => void compareAssetVersion(version)}>与最新版本比较</button><button type="button" className="outline-button" onClick={() => void restoreAssetVersion(version)}>恢复为新版本</button></div>}
                 </article>)}</div>}
+              {assetVersionComparison && <div className="asset-version-diff"><div className="section-heading"><b>v{assetVersionComparison.fromVersionNo} 与 v{assetVersionComparison.toVersionNo} 比较</b><button type="button" className="text-button" onClick={() => setAssetVersionComparison(null)}>关闭</button></div><small>{assetVersionComparison.sameContent ? "文件内容相同" : "旧版本 " + (assetVersionComparison.fromSizeBytes / 1024).toFixed(1) + " KB · 新版本 " + (assetVersionComparison.toSizeBytes / 1024).toFixed(1) + " KB"}</small>{assetVersionComparison.textComparable ? <><small>新增 {assetVersionComparison.addedLines} 行 · 删除 {assetVersionComparison.removedLines} 行</small>{assetVersionComparison.diffPreview.map((line, index) => <pre key={index}>{line}</pre>)}</> : <small>文件为二进制或超过 1 MiB，仅提供 SHA-256 和文件大小比较。</small>}</div>}
               {assetReferences.length > 0 && <div className="asset-reference-list">
                 <b>重复来源引用（不重复存储文件）</b>
                 {assetReferences.map(reference => <div key={reference.id}><span>{reference.sourceName}</span><small title={reference.sourcePath}>{reference.sourcePath}</small></div>)}
