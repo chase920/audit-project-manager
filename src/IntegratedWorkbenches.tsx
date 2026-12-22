@@ -48,7 +48,6 @@ export default function IntegratedWorkbenches({ projectPath }: { projectPath: st
   const [backup, setBackup] = useState<Backup | null>(null);
 
   const refreshAnomalies = async () => setAnomalies(await invoke<Anomaly[]>("list_anomalies", { projectPath, query: "", category: "", status: "" }));
-  const refreshScripts = async () => setScripts(await invoke<SqlScript[]>("list_sql_scripts", { projectPath }));
   const refreshDeliverables = async () => {
     const [nextTemplates, nextDrafts] = await Promise.all([
       invoke<Template[]>("list_deliverable_templates", { projectPath }),
