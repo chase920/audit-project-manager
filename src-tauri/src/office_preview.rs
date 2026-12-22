@@ -531,7 +531,21 @@ mod tests {
     use super::*;
     use crate::project_store;
     use std::io::{Cursor, Write};
-    use tempfile::TempDir;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TEMP_DIR: AtomicU64 = AtomicU64::new(1);
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("apm-office-preview-{}-{}", std::process::id(), NEXT_TEMP_DIR.fetch_add(1, Ordering::Relaxed)));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+        fn path(&self) -> &Path { &self.0 }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
     use zip::write::FileOptions;
     use zip::ZipWriter;
 
@@ -546,7 +560,7 @@ mod tests {
     }
 
     fn project_with_file(name: &str, bytes: &[u8]) -> (TempDir, PathBuf) {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = TempDir::new();
         let root = temp.path().join("project");
         project_store::create_project(&root, "Office 预览").unwrap();
         fs::write(root.join(name), bytes).unwrap();
