@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 type Anomaly = { id: string; issueNumber: string; title: string; category: string; status: string; description: string; occurrenceDate: string; assignedTo: string };
@@ -10,7 +10,7 @@ type Draft = { id: string; title: string; status: string; templateVersion: numbe
 type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string };
 type Backup = { backupId: string; backupPath: string; manifestSha256: string; fileCount: number; totalBytes: number };
 
-const field: React.CSSProperties = { width: "100%", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface-2)", color: "var(--text)", font: "inherit", fontSize: 12 };
+const field: CSSProperties = { width: "100%", padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface-2)", color: "var(--text)", font: "inherit", fontSize: 12 };
 const button: React.CSSProperties = { padding: "8px 11px", border: "1px solid var(--line)", borderRadius: 7, background: "var(--surface-2)", color: "var(--text)", cursor: "pointer", font: "inherit", fontSize: 12 };
 const panel: React.CSSProperties = { display: "grid", gap: 10, padding: 14, border: "1px solid var(--line)", borderRadius: 10, background: "var(--surface)" };
 
