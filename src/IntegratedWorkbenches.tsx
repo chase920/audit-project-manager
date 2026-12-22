@@ -89,7 +89,7 @@ export default function IntegratedWorkbenches({ projectPath }: { projectPath: st
   const loadVersions = (id: string) => run(async () => {
     setScriptId(id); setDiff(null);
     const rows = await invoke<SqlVersion[]>("list_sql_script_versions", { projectPath, scriptId: id });
-    setVersions(rows); setFromVersion(rows.at(-1)?.id || ""); setToVersion(rows[0]?.id || "");
+    setVersions(rows); setFromVersion(rows[rows.length - 1]?.id || ""); setToVersion(rows[0]?.id || "");
   });
   const compareVersions = () => run(async () => {
     if (!scriptId || !fromVersion || !toVersion) throw new Error("请选择脚本及两个版本。");
