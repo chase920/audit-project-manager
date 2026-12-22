@@ -2469,6 +2469,7 @@ mod tests {
         assert_eq!(archive_sort_key("卷宗02号"), archive_sort_key("卷宗2号"));
     }
 
+    #[test]
     fn recognizes_legacy_office_and_wps_compound_documents() {
         let ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
         for (name, expected) in [
@@ -2483,6 +2484,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn recognizes_modern_office_and_wps_zip_containers() {
         let zip = b"PK\x03\x04";
         for (name, expected) in [
@@ -2511,6 +2513,7 @@ mod tests {
         }
     }
 
+    #[test]
     fn rejects_office_extension_with_wrong_container_signature() {
         for name in [
             "file.doc",
