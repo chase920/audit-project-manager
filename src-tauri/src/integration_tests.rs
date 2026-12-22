@@ -2,11 +2,26 @@ use crate::{
     anomaly_store, asset_store, audit_log_store, backup_store, deliverable_store, project_store,
     search_store, sql_store,
 };
-use std::fs;
+use std::{fs, path::{Path, PathBuf}, sync::atomic::{AtomicU64, Ordering}};
+
+static NEXT_TEMP_DIR: AtomicU64 = AtomicU64::new(1);
+
+struct TestTempDir(PathBuf);
+impl TestTempDir {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!("apm-integration-{}-{}", std::process::id(), NEXT_TEMP_DIR.fetch_add(1, Ordering::Relaxed)));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+    fn path(&self) -> &Path { &self.0 }
+}
+impl Drop for TestTempDir {
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+}
 
 #[test]
 fn cross_module_audit_workflow_survives_backup_and_restore() {
-    let temp = tempfile::tempdir().unwrap();
+    let temp = TestTempDir::new();
     let project_root = temp.path().join("audit-project");
     let project_path = project_root.to_string_lossy().into_owned();
     fs::create_dir_all(&project_root).unwrap();
