@@ -823,7 +823,7 @@ pub fn run() {
             export_report_package,
             verify_report_package,
             report_font_compatibility,
-            report_ofd_7z_assessment
+            report_ofd_7z_assessment,
             compare_sql_script_versions,
             restore_sql_script_version,
             export_sql_script_bundle,
