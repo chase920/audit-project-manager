@@ -4,8 +4,8 @@ mod asset_store;
 mod audit_log_store;
 mod backup_store;
 mod deliverable_store;
-mod office_preview;
 mod font_compat;
+mod office_preview;
 mod project_store;
 mod report_export;
 mod report_templates;
@@ -763,7 +763,6 @@ fn restore_project_backup(
     backup_store::restore_project(&backup_path, &destination_path)
 }
 
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -856,7 +855,6 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
 }
-
 
 #[tauri::command]
 fn read_project_office_preview(
