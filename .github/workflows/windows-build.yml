@@ -68,7 +68,28 @@ jobs:
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 
       - name: Rust Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          $log = @(cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings 2>&1)
+          $code = $LASTEXITCODE
+          $log | ForEach-Object { Write-Host "$_" }
+          if ($code -ne 0) {
+            $text = $log | Out-String
+            if ($text.Length -gt 40000) { $text = $text.Substring($text.Length - 40000) }
+            $body = '### Windows Rust Clippy diagnostics' + "`n`n" + '```text' + "`n" + $text + "`n" + '```'
+            $diagPath = Join-Path $env:RUNNER_TEMP 'rust-clippy-diagnostics.md'
+            Set-Content -Path $diagPath -Value $body -Encoding utf8
+            if ($env:PR_NUMBER) {
+              gh pr comment $env:PR_NUMBER --body-file $diagPath
+              if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Failed to post Windows Rust Clippy diagnostics to PR." }
+            }
+            $log | Where-Object { "$_" -match '^(error|warning)' } | Select-Object -First 40 | ForEach-Object { Write-Host "::error::$_" }
+          }
+          exit $code
 
       - name: Rust compile check
         run: cargo check --manifest-path src-tauri/Cargo.toml
