@@ -1,0 +1,37 @@
+name: Apply UI P1 Patch (One-Shot)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: integration/ui-p1-refactor-2026-12-23
+          fetch-depth: 1
+      - name: Reassemble and apply patch
+        run: |
+          set -euo pipefail
+          P=".apm_parts"
+          FILES=""
+          for i in $(seq -w 1 41); do FILES="$FILES $P/q$i.txt"; done
+          for i in 42 43 44 45 46 47 48; do FILES="$FILES $P/f$i.txt"; done
+          for i in 47 48 49 50 51 52 53 54 55 56; do FILES="$FILES $P/q$i.txt"; done
+          for i in 59 60 61 62 63 64 65 66; do FILES="$FILES $P/f$i.txt"; done
+          cat $FILES | tr -d '\n' > ui_p1_xz.b64
+          echo "adfbd855df3b85c721f9d515aab3585ef3d6c5f32431e971fb2b418e52a034e3  ui_p1_xz.b64" | sha256sum -c -
+          base64 -d ui_p1_xz.b64 | xz -d > ui_p1.patch
+          echo "574f79f3b4596c2068e1baa6893a3dfacdcc0f672854a099b8ad3bd46dac509a  ui_p1.patch" | sha256sum -c -
+          git apply --check ui_p1.patch
+          git apply ui_p1.patch
+          rm -rf ui_p1_xz.b64 ui_p1.patch "$P" .github/workflows/apply-ui-p1.yml
+          git config user.name "OneDev"
+          git config user.email "onedev@local"
+          git add -A
+          git commit -m "refactor(ui): P1 design system, 8-module IA, three-pane workbench"
+          git push origin HEAD:integration/ui-p1-refactor-2026-12-23
