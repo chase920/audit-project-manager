@@ -22,6 +22,9 @@ jobs:
   validate:
     name: Frontend and Rust quality gates
     runs-on: windows-latest
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -72,6 +75,10 @@ jobs:
 
       - name: Rust automated tests
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           $log = @(cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast 2>&1)
           $code = $LASTEXITCODE
@@ -81,8 +88,17 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($log | Out-String)
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
-            $diagnostics = @($log | Where-Object { "$_" -match '^(test .* FAILED|failures:|    |---- .* stdout ----|panicked at|thread |assertion|  left:| right:|Error:|.*os error)' })
-            $diagnostics | Select-Object -First 120 | ForEach-Object { Write-Host "::error::$_" }
+            $log | Where-Object { "$_" -match '^test .* FAILED' } | Select-Object -First 80 | ForEach-Object { Write-Host "::error::$_" }
+            if ($env:PR_NUMBER) {
+              $text = $log | Out-String
+              $idx = $text.IndexOf('failures:')
+              if ($idx -ge 0) { $text = $text.Substring($idx) }
+              if ($text.Length -gt 40000) { $text = $text.Substring($text.Length - 40000) }
+              $body = "### Windows Rust test diagnostics`n`n```text`n$text`n```"
+              $diagPath = Join-Path $env:RUNNER_TEMP 'rust-test-diagnostics.md'
+              Set-Content -Path $diagPath -Value $body -Encoding utf8
+              gh pr comment $env:PR_NUMBER --body-file $diagPath
+            }
           }
           exit $code
 
