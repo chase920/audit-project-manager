@@ -81,7 +81,8 @@ jobs:
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($log | Out-String)
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
-            $log | Where-Object { "$_" -match '^test .* FAILED' } | Select-Object -First 80 | ForEach-Object { Write-Host "::error::$_" }
+            $diagnostics = @($log | Where-Object { "$_" -match '^(test .* FAILED|failures:|    |---- .* stdout ----|panicked at|thread |assertion|  left:| right:|Error:|.*os error)' })
+            $diagnostics | Select-Object -First 120 | ForEach-Object { Write-Host "::error::$_" }
           }
           exit $code
 
