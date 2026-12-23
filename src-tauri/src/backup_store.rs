@@ -184,28 +184,43 @@ fn collect_project_files(
     Ok(())
 }
 
+fn write_file_synced(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    // Windows 上对只读句柄调用 FlushFileBuffers 会返回 os error 5，必须用写句柄落盘并同步。
+    let mut file =
+        File::create(path).map_err(|e| format!("创建备份文件失败 {}：{e}", path.display()))?;
+    file.write_all(bytes)
+        .map_err(|e| format!("写入备份文件失败 {}：{e}", path.display()))?;
+    file.sync_all()
+        .map_err(|e| format!("同步备份文件失败 {}：{e}", path.display()))?;
+    Ok(())
+}
+
 fn copy_and_hash(source: &Path, target: &Path) -> Result<(u64, String), String> {
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).map_err(|e| format!("创建备份子目录失败：{e}"))?;
     }
-    let input = File::open(source).map_err(|e| e.to_string())?;
-    let mut output = File::create(target).map_err(|e| e.to_string())?;
+    let input = File::open(source).map_err(|e| format!("打开源文件失败：{e}"))?;
+    let mut output = File::create(target).map_err(|e| format!("创建备份文件失败：{e}"))?;
     let mut reader = std::io::BufReader::new(input);
     let mut hasher = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
     let mut total = 0u64;
     loop {
-        let read = reader.read(&mut buffer).map_err(|e| e.to_string())?;
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|e| format!("读取源文件失败：{e}"))?;
         if read == 0 {
             break;
         }
         output
             .write_all(&buffer[..read])
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| format!("写入备份文件失败：{e}"))?;
         hasher.update(&buffer[..read]);
         total = total.checked_add(read as u64).ok_or("文件大小溢出。")?;
     }
-    output.sync_all().map_err(|e| e.to_string())?;
+    output
+        .sync_all()
+        .map_err(|e| format!("同步备份文件失败：{e}"))?;
     Ok((total, format!("{:x}", hasher.finalize())))
 }
 
@@ -339,11 +354,8 @@ fn backup_project_once(project_path: &str, destination_path: &str) -> Result<Bac
         };
         let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
         let manifest_hash = format!("{:x}", Sha256::digest(&manifest_bytes));
-        fs::write(temp.join("manifest.json"), &manifest_bytes).map_err(|e| e.to_string())?;
-        fs::write(temp.join("manifest.sha256"), &manifest_hash).map_err(|e| e.to_string())?;
-        File::open(temp.join("manifest.json"))
-            .and_then(|f| f.sync_all())
-            .map_err(|e| e.to_string())?;
+        write_file_synced(&temp.join("manifest.json"), &manifest_bytes)?;
+        write_file_synced(&temp.join("manifest.sha256"), manifest_hash.as_bytes())?;
         fs::rename(&temp, &destination).map_err(|e| format!("发布备份目录失败：{e}"))?;
         let connection = Connection::open(&database).map_err(|e| e.to_string())?;
         connection.execute("INSERT INTO backup_records (id,backup_path,manifest_sha256,created_at,status,manifest_json) VALUES (?1,?2,?3,?4,'completed',?5)",

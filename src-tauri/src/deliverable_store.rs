@@ -1097,6 +1097,7 @@ mod tests {
             .unwrap();
         assert_eq!(actor, "auditor");
         assert_eq!(note, "复核记录");
+        drop(db);
         crate::test_support::remove_dir_all_retry(&p);
     }
 

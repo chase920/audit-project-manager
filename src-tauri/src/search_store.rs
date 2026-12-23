@@ -720,6 +720,7 @@ mod tests {
             )
             .unwrap();
         assert_ne!(before, after);
+        drop(db);
         crate::test_support::remove_dir_all_retry(&path);
     }
 
@@ -861,6 +862,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(version, 1);
+        drop(db);
         crate::test_support::remove_dir_all_retry(&path);
     }
 
@@ -949,6 +951,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(fingerprint.len(), 64);
+        drop(db);
         crate::test_support::remove_dir_all_retry(&path);
     }
 }
