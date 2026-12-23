@@ -1,42 +1,99 @@
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, FileSearch, GitFork, Link2, Search, Unlink2 } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import type { GraphEdge, GraphNode } from "../components/RelationGraph";
+
+const RelationGraph = lazy(() => import("../components/RelationGraph"));
 
 type SearchHit = { id: string; entityType: string; title: string; snippet: string; relativePath: string };
+type AnomalyRow = { id: string; issueNumber: string; title: string; category?: string };
+type LogLink = { sourceId?: string; targetId: string; relationType: string };
+type AnomalyEvidence = { id: string; anomalyId: string; targetId: string; relationType: string };
+type DeliverableSource = { id: string; draftId: string; sourceId: string; sourceType: string };
+type ProjectLink = { sourceId: string; targetId: string; relationType: string };
 const QUALITY_VIEWS = ["全部对象", "孤立节点", "断链", "版本漂移", "未决矛盾"] as const;
+const VIEW_TABS = ["关系图谱", "质检视图", "全文检索"] as const;
 
 export default function MapView() {
   const app = useApp();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [anomalies, setAnomalies] = useState<AnomalyRow[]>([]);
+  const [projectLinks, setProjectLinks] = useState<ProjectLink[]>([]);
   const [quality, setQuality] = useState<(typeof QUALITY_VIEWS)[number]>("全部对象");
+  const [tab, setTab] = useState<(typeof VIEW_TABS)[number]>("关系图谱");
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
 
-  const knownIds = new Set<string>([
-    ...app.assets.map(a => a.id), ...app.sqlScripts.map(s => s.id),
-    ...app.auditLogs.map(l => l.id), ...app.reportDrafts.map(d => d.id),
-  ]);
-  const allLinks = app.auditLogs.flatMap(log => app.logLinks.map(l => ({ ...l, sourceId: log.id })));
-  const brokenLinks = allLinks.filter(l => !knownIds.has(l.targetId));
-  const linkedTargets = new Set(allLinks.map(l => l.targetId));
-  const isolatedAssets = app.assets.filter(a => !linkedTargets.has(a.id));
+  useEffect(() => {
+    const projectPath = app.active?.folderPath;
+    if (!projectPath) { setAnomalies([]); setProjectLinks([]); return; }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [rows, logLinkGroups, sourceGroups] = await Promise.all([
+          invoke<AnomalyRow[]>("list_anomalies", { projectPath }),
+          Promise.all(app.auditLogs.map(log => invoke<LogLink[]>("list_log_links", { projectPath, logId: log.id }))),
+          Promise.all(app.reportDrafts.map(draft => invoke<DeliverableSource[]>("list_deliverable_sources", { projectPath, draftId: draft.id }))),
+        ]);
+        if (cancelled) return;
+        setAnomalies(rows || []);
+        const anomalyEvidence = await Promise.all((rows || []).map(a =>
+          invoke<AnomalyEvidence[]>("list_anomaly_evidence", { projectPath, anomalyId: a.id })));
+        if (cancelled) return;
+        const links: ProjectLink[] = [
+          ...logLinkGroups.flatMap((group, i) => (group || []).map(l => ({ sourceId: app.auditLogs[i]?.id || l.sourceId || "", targetId: l.targetId, relationType: l.relationType }))),
+          ...anomalyEvidence.flatMap((group, i) => (group || []).map(e => ({ sourceId: rows[i]?.id || e.anomalyId, targetId: e.targetId, relationType: e.relationType }))),
+          ...sourceGroups.flatMap((group, i) => (group || []).map(s => ({ sourceId: app.reportDrafts[i]?.id || s.draftId, targetId: s.sourceId, relationType: "derive" }))),
+        ];
+        setProjectLinks(links);
+      } catch { if (!cancelled) { setAnomalies([]); setProjectLinks([]); } }
+    })();
+    return () => { cancelled = true; };
+  }, [app.active?.folderPath, app.auditLogs, app.reportDrafts]);
+
+  const nodes = useMemo<GraphNode[]>(() => [
+    ...app.assets.map(a => ({ id: a.id, kind: "资料", label: a.originalName, meta: `${a.category} · SHA ${a.sha256.slice(0, 8)}` })),
+    ...app.sqlScripts.map(s => ({ id: s.id, kind: "脚本", label: s.title, meta: `${s.dialect} · v${s.currentVersionNo}` })),
+    ...app.auditLogs.map(l => ({ id: l.id, kind: "记录", label: l.title, meta: `${l.logDate} · ${l.category}` })),
+    ...anomalies.map(a => ({ id: a.id, kind: "异常", label: `${a.issueNumber} ${a.title}`, meta: a.category || "异常事项" })),
+    ...app.reportDrafts.map(d => ({ id: d.id, kind: "成果", label: d.title, meta: d.status || "成果草稿" })),
+  ], [app.assets, app.sqlScripts, app.auditLogs, app.reportDrafts, anomalies]);
+
+  const allLinks = useMemo<ProjectLink[]>(() => projectLinks.length > 0 ? projectLinks
+    : app.auditLogs.flatMap(log => app.logLinks.map(l => ({ sourceId: log.id, targetId: l.targetId, relationType: l.relationType }))),
+  [projectLinks, app.auditLogs, app.logLinks]);
+  const knownIds = useMemo(() => new Set(nodes.map(n => n.id)), [nodes]);
+  const brokenLinks = useMemo(() => allLinks.filter(l => !knownIds.has(l.targetId)), [allLinks, knownIds]);
+  const edges = useMemo<GraphEdge[]>(() => allLinks
+    .filter(l => knownIds.has(l.sourceId) && knownIds.has(l.targetId))
+    .map((l, i) => ({ id: `e${i}`, source: l.sourceId, target: l.targetId, relation: l.relationType || "reference" })),
+  [allLinks, knownIds]);
+
+  const linkedIds = useMemo(() => new Set([...edges.map(e => e.source), ...edges.map(e => e.target)]), [edges]);
+  const isolatedNodes = useMemo(() => nodes.filter(n => !linkedIds.has(n.id)), [nodes, linkedIds]);
 
   const objects = [
     { kind: "资料", count: app.assets.length, icon: "file" },
     { kind: "脚本", count: app.sqlScripts.length, icon: "script" },
     { kind: "记录", count: app.auditLogs.length, icon: "entry" },
-    { kind: "异常", count: 0, icon: "anomaly" },
+    { kind: "异常", count: anomalies.length, icon: "anomaly" },
     { kind: "成果", count: app.reportDrafts.length, icon: "deliverable" },
     { kind: "编译页", count: 0, icon: "compiled" },
   ];
+
+  const openNode = (node: GraphNode) => app.setDrawer(<>
+    <div className="drawer-head"><h3>{node.label}</h3></div>
+    <div className="drawer-body"><dl className="kv"><dt>对象类型</dt><dd>{node.kind}</dd><dt>对象 ID</dt><dd className="mono">{node.id}</dd>{node.meta && <><dt>摘要</dt><dd>{node.meta}</dd></>}</dl></div>
+  </>);
 
   const search = () => {
     const projectPath = app.active?.folderPath;
     if (!projectPath || !query.trim()) return;
     setBusy(true);
     setSearched(true);
+    setTab("全文检索");
     (async () => {
       try {
         await invoke<number>("rebuild_project_search_index", { projectPath });
@@ -50,7 +107,7 @@ export default function MapView() {
 
   const qualityList = (() => {
     switch (quality) {
-      case "孤立节点": return isolatedAssets.map(a => ({ title: a.originalName, meta: `资料 · ${a.category} · SHA ${a.sha256.slice(0, 8)}` }));
+      case "孤立节点": return isolatedNodes.map(n => ({ title: n.label, meta: `${n.kind} · ${n.meta || n.id}` }));
       case "断链": return brokenLinks.map(l => ({ title: l.targetId, meta: `断链 · 来源 ${l.sourceId} · 关系 ${l.relationType}` }));
       case "版本漂移": return [{ title: "当前 schema v8 未持久化链接版本绑定", meta: "升级至 v9 后自动比对 links.target_sha256 与 target_version_no" }];
       case "未决矛盾": return [{ title: "当前 schema v8 未设矛盾登记卡实体", meta: "升级至 v9 后支持冲突双方证据登记与清零校验" }];
@@ -73,7 +130,9 @@ export default function MapView() {
       </div>
       <div className="list-scroll">
         <div className="nav-label">四种质检视图</div>
-        <div className="wb-list">{QUALITY_VIEWS.map(view => <button type="button" key={view} className={"nav-item " + (quality === view ? "active" : "")} onClick={() => setQuality(view)}>
+        <div className="wb-list">{QUALITY_VIEWS.map(view => <button type="button" key={view}
+          className={"nav-item " + (quality === view && tab === "质检视图" ? "active" : "")}
+          onClick={() => { setQuality(view); setTab("质检视图"); }}>
           {view === "孤立节点" ? <Unlink2 size={15} /> : view === "断链" ? <Link2 size={15} /> : view === "未决矛盾" ? <AlertTriangle size={15} /> : <GitFork size={15} />}
           <span>{view}</span>
         </button>)}</div>
@@ -84,7 +143,12 @@ export default function MapView() {
     <main className="content" aria-label="文件地图内容">
       <div className="content-inner">
         <div className="page-head">
-          <div><h1>文件地图</h1><p>项目文档整体检索与可视化关系视图。当前为文本化关系视图，P2 将引入力导向图谱。</p></div>
+          <div><h1>文件地图</h1><p>项目文档整体检索与 Cytoscape.js 关系图谱，联动四种质检视图。版本漂移与未决矛盾待 v9 模型落地。</p></div>
+        </div>
+
+        <div className="filter-row" role="tablist" aria-label="文件地图视图">
+          {VIEW_TABS.map(t => <button type="button" key={t} role="tab" aria-selected={tab === t}
+            className={"chip " + (tab === t ? "active" : "")} onClick={() => setTab(t)}>{t}</button>)}
         </div>
 
         <h3 className="section-title">六类对象分布 <span className="caption">资料 / 脚本 / 记录 / 异常 / 成果 / 编译页</span></h3>
@@ -95,30 +159,48 @@ export default function MapView() {
           </>)}>
             <div className="label"><span className={"li-icon " + obj.icon} style={{ width: 20, height: 20, borderRadius: 5 }}><GitFork size={12} /></span>{obj.kind}</div>
             <div className="value">{obj.count}</div>
-            <div className="hint">点击查看详情 · {index < 3 ? "已落地" : "v9 模型预留"}</div>
+            <div className="hint">点击查看详情 · {index < 5 ? "已落地" : "v9 模型预留"}</div>
           </button>)}
         </div>
 
-        <h3 className="section-title">质检视图 · {quality} <span className="caption">{qualityList.length} 项</span></h3>
-        <section className="card">
-          {qualityList.length === 0 ? <p className="caption">当前视图无异常条目。</p> :
-            <div className="row-list">{qualityList.map((item, i) => <div className="row-item" key={i}>
-              <span className="badge badge-muted">{quality}</span>
-              <div><div className="row-name">{item.title}</div><div className="row-meta">{item.meta}</div></div>
-            </div>)}</div>}
-        </section>
+        {tab === "关系图谱" && <>
+          <h3 className="section-title">对象关系图谱 <span className="caption">{nodes.length} 节点 · {edges.length} 条边</span></h3>
+          <section className="card">
+            {nodes.length === 0 ? <p className="caption">当前项目尚无对象。导入资料、创建脚本或日志后，图谱将自动生成。</p> :
+              <Suspense fallback={<p className="caption">正在加载关系图谱…</p>}>
+                <RelationGraph nodes={nodes} edges={edges} onSelectNode={openNode}
+                  onSelectEdge={edge => app.setDrawer(<>
+                    <div className="drawer-head"><h3>链接关系</h3></div>
+                    <div className="drawer-body"><dl className="kv"><dt>语义</dt><dd>{edge.relation}</dd><dt>起点</dt><dd className="mono">{edge.source}</dd><dt>终点</dt><dd className="mono">{edge.target}</dd></dl></div>
+                  </>)} />
+              </Suspense>}
+          </section>
+        </>}
 
-        <h3 className="section-title">全文检索结果 <span className="caption">{searched ? `${hits.length} 条命中` : "输入关键词后检索"}</span></h3>
-        <section className="card">
-          {!searched ? <p className="caption"><FileSearch size={14} /> 支持按资料、日志、异常或成果关键词检索；结果按对象类型分组。</p> :
-            hits.length === 0 ? <p className="caption">无匹配结果。</p> :
-              <div className="wb-list">{hits.map(hit => <article className="wb-hit" key={hit.id} onClick={() => app.setDrawer(<>
-                <div className="drawer-head"><h3>{hit.title}</h3></div>
-                <div className="drawer-body"><dl className="kv"><dt>类型</dt><dd>{hit.entityType}</dd><dt>路径</dt><dd>{hit.relativePath}</dd></dl><p className="caption">{hit.snippet}</p></div>
-              </>)}>
-                <b>{hit.title}</b><small>{hit.entityType} · {hit.relativePath}</small><p>{hit.snippet}</p>
-              </article>)}</div>}
-        </section>
+        {tab === "质检视图" && <>
+          <h3 className="section-title">质检视图 · {quality} <span className="caption">{qualityList.length} 项</span></h3>
+          <section className="card">
+            {qualityList.length === 0 ? <p className="caption">当前视图无异常条目。</p> :
+              <div className="row-list">{qualityList.map((item, i) => <div className="row-item" key={i}>
+                <span className="badge badge-muted">{quality}</span>
+                <div><div className="row-name">{item.title}</div><div className="row-meta">{item.meta}</div></div>
+              </div>)}</div>}
+          </section>
+        </>}
+
+        {tab === "全文检索" && <>
+          <h3 className="section-title">全文检索结果 <span className="caption">{searched ? `${hits.length} 条命中` : "输入关键词后检索"}</span></h3>
+          <section className="card">
+            {!searched ? <p className="caption"><FileSearch size={14} /> 支持按资料、日志、异常或成果关键词检索；结果按对象类型分组。</p> :
+              hits.length === 0 ? <p className="caption">无匹配结果。</p> :
+                <div className="wb-list">{hits.map(hit => <article className="wb-hit" key={hit.id} onClick={() => app.setDrawer(<>
+                  <div className="drawer-head"><h3>{hit.title}</h3></div>
+                  <div className="drawer-body"><dl className="kv"><dt>类型</dt><dd>{hit.entityType}</dd><dt>路径</dt><dd>{hit.relativePath}</dd></dl><p className="caption">{hit.snippet}</p></div>
+                </>)}>
+                  <b>{hit.title}</b><small>{hit.entityType} · {hit.relativePath}</small><p>{hit.snippet}</p>
+                </article>)}</div>}
+          </section>
+        </>}
       </div>
     </main>
   </>;

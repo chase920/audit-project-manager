@@ -719,14 +719,14 @@ function useAppState() {
     finally { setLogBusy(false); }
   }
 
-  async function createSqlScript() {
+  async function createSqlScript(dialectOverride?: string) {
     if (!active?.folderPath || sqlBusy) return;
     setSqlBusy(true);
     try {
       const record = await invoke<SqlScriptRecord>("create_sql_script", {
         projectPath: active.folderPath,
         title: sqlTitle,
-        dialect: active.dialect || "标准 SQL",
+        dialect: dialectOverride || active.dialect || "标准 SQL",
         category: sqlCategory,
         content: sqlContent,
       });
@@ -983,11 +983,13 @@ function useAppState() {
   const [drawer, setDrawer] = useState<ReactNode>(null);
   const [commandOpen, setCommandOpen] = useState(false);
   const [listPaneCollapsed, setListPaneCollapsed] = useState(false);
+  const [editorThemeResolved, setEditorThemeResolved] = useState<"light" | "dark" | "sepia" | "high-contrast">("light");
 
   useEffect(() => {
     const resolved = editorTheme === "follow"
       ? (document.documentElement.dataset.theme === "light" ? "light" : "dark")
       : editorTheme;
+    setEditorThemeResolved(resolved);
     document.documentElement.dataset.editorTheme = resolved;
     document.documentElement.style.setProperty("--editor-font-size", editorFontSize + "px");
     document.documentElement.style.setProperty("--editor-line-height", String(editorLineHeight));
@@ -1239,6 +1241,7 @@ function useAppState() {
     setActiveModule,
     editorTheme,
     setEditorTheme,
+    editorThemeResolved,
     editorFontSize,
     setEditorFontSize,
     editorLineHeight,

@@ -1,33 +1,50 @@
-import { useState } from "react";
-import { BookOpen, Link2, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { BookOpen, Eye, Link2, Pencil, Plus } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import CodeEditor from "../components/CodeEditor";
+import type { WikiTarget } from "../components/CodeEditor";
 
-type CompletionItem = { insert: string; label: string; kind: string };
+type AnomalyRow = { id: string; issueNumber: string; title: string };
+
+function renderSafeMarkdown(body: string) {
+  return body.split("\n").map((line, index) => {
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    if (heading) {
+      const Tag = heading[1].length === 1 ? "h2" : heading[1].length === 2 ? "h3" : "h4";
+      return <Tag key={index} className="md-heading">{heading[2]}</Tag>;
+    }
+    const parts = line.split(/(\[\[[^\]]+\]\])/g);
+    return <p key={index} className="md-line">{parts.map((part, i) => {
+      const link = part.match(/^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/);
+      if (link) return <span key={i} className="badge badge-info">{link[2] || link[1]}</span>;
+      return <span key={i}>{part}</span>;
+    })}</p>;
+  });
+}
 
 export default function LogsView() {
   const app = useApp();
-  const [completionOpen, setCompletionOpen] = useState(false);
-  const [completionQuery, setCompletionQuery] = useState("");
+  const [anomalies, setAnomalies] = useState<AnomalyRow[]>([]);
+  const [preview, setPreview] = useState(false);
 
-  const completions: CompletionItem[] = [
-    ...app.assets.map(a => ({ insert: `[[asset:${a.id}|${a.originalName}]]`, label: a.originalName, kind: "资料" })),
-    ...app.sqlScripts.map(s => ({ insert: `[[sql:${s.id}|${s.title}]]`, label: s.title, kind: "脚本" })),
-    ...app.auditLogs.map(l => ({ insert: `[[log:${l.id}|${l.title}]]`, label: l.title, kind: "日志" })),
-  ].filter(item => !completionQuery || item.label.toLowerCase().includes(completionQuery.toLowerCase()));
+  useEffect(() => {
+    const projectPath = app.active?.folderPath;
+    if (!projectPath) { setAnomalies([]); return; }
+    let cancelled = false;
+    void invoke<AnomalyRow[]>("list_anomalies", { projectPath })
+      .then(rows => { if (!cancelled) setAnomalies(rows || []); })
+      .catch(() => { if (!cancelled) setAnomalies([]); });
+    return () => { cancelled = true; };
+  }, [app.active?.folderPath]);
 
-  const onBodyChange = (value: string) => {
-    app.setLogBody(value);
-    const match = value.match(/\[\[([^\]]*)$/);
-    if (match) { setCompletionQuery(match[1]); setCompletionOpen(true); }
-    else setCompletionOpen(false);
-  };
-
-  const insertCompletion = (item: CompletionItem) => {
-    const next = app.logBody.replace(/\[\[[^\]]*$/, "") + item.insert;
-    app.setLogBody(next);
-    setCompletionOpen(false);
-    setCompletionQuery("");
-  };
+  const wikiTargets = useMemo<WikiTarget[]>(() => [
+    ...app.assets.map(a => ({ id: a.id, label: a.originalName, kind: "资料", insert: `[[asset:${a.id}|${a.originalName}]]` })),
+    ...app.sqlScripts.map(s => ({ id: s.id, label: s.title, kind: "脚本", insert: `[[sql:${s.id}|${s.title}]]` })),
+    ...app.auditLogs.map(l => ({ id: l.id, label: l.title, kind: "日志", insert: `[[log:${l.id}|${l.title}]]` })),
+    ...anomalies.map(a => ({ id: a.id, label: `${a.issueNumber} ${a.title}`, kind: "异常", insert: `[[anomaly:${a.id}|${a.issueNumber} ${a.title}]]` })),
+    ...app.reportDrafts.map(d => ({ id: d.id, label: d.title, kind: "成果", insert: `[[deliverable:${d.id}|${d.title}]]` })),
+  ], [app.assets, app.sqlScripts, app.auditLogs, app.reportDrafts, anomalies]);
 
   return <>
     <section className="list-pane" aria-label="检查日志列表">
@@ -56,7 +73,7 @@ export default function LogsView() {
     <main className="content" aria-label="检查日志内容">
       <div className="content-inner">
         <div className="page-head">
-          <div><h1>每日检查日志</h1><p>日记式记录运行脚本、生成疑点与核实过程。输入 <code>[[</code> 可插入对象双向链接，保存时校验目标并维护反向引用。</p></div>
+          <div><h1>每日检查日志</h1><p>日记式记录运行脚本、生成疑点与核实过程。输入 <code>[[</code> 唤出五类对象补全，保存时校验目标并维护反向引用。</p></div>
         </div>
 
         <section className="panel">
@@ -72,7 +89,7 @@ export default function LogsView() {
           </div>
         </section>
 
-        <h3 className="section-title">{app.selectedLogId ? "编辑日志" : "新建日志"} <span className="caption">正文以安全纯文本显示，不执行 HTML 或脚本</span></h3>
+        <h3 className="section-title">{app.selectedLogId ? "编辑日志" : "新建日志"} <span className="caption">CodeMirror 6 · 安全纯文本渲染，不执行 HTML 或脚本</span></h3>
         <section className="panel">
           <div className="form-grid">
             <label>检查日期<input type="date" value={app.logDate} onChange={e => app.setLogDate(e.target.value)} /></label>
@@ -82,24 +99,23 @@ export default function LogsView() {
             <label>日志标题<input value={app.logTitle} onChange={e => app.setLogTitle(e.target.value)} maxLength={120} placeholder="例如：银行存款余额核对" /></label>
             <label>标签<input value={app.logTagsText} onChange={e => app.setLogTagsText(e.target.value)} placeholder="银行、重点、待复核" /></label>
           </div>
-          <label className="field-label">日志正文（Markdown + 双向链接）</label>
-          <div style={{ position: "relative" }}>
-            <textarea className="log-markdown-editor" value={app.logBody} onChange={e => onBodyChange(e.target.value)}
-              rows={12} maxLength={262144} placeholder={"## 检查目标\n记录检查过程、发现和后续安排。\n\n关联资料：[[asset:资料ID|银行对账单]]"} />
-            {completionOpen && <div className="project-menu" style={{ left: 0, top: "auto", width: "100%", maxHeight: 220 }}>
-              <div className="caption" style={{ padding: "4px 10px" }}>插入对象链接 · 按名称筛选</div>
-              {completions.length === 0 ? <div className="caption" style={{ padding: "8px 10px" }}>暂无匹配对象</div> :
-                completions.slice(0, 12).map(item => <button type="button" key={item.insert} onClick={() => insertCompletion(item)}>
-                  <span className="badge badge-info">{item.kind}</span>{item.label}
-                </button>)}
-              <button type="button" className="btn btn-ghost" onClick={() => setCompletionOpen(false)}>关闭补全</button>
-            </div>}
+          <div className="editor-head-row">
+            <label className="field-label">日志正文（Markdown + 双向链接）</label>
+            <button type="button" className="btn btn-ghost" onClick={() => setPreview(v => !v)}>
+              {preview ? <><Pencil size={14} />返回编辑</> : <><Eye size={14} />安全预览</>}
+            </button>
           </div>
+          {preview ? <div className="editor-surface safe-preview" aria-label="日志安全预览">
+            {app.logBody ? renderSafeMarkdown(app.logBody) : <p className="caption">暂无正文。</p>}
+          </div> : <CodeEditor language="markdown" value={app.logBody} onChange={app.setLogBody}
+            editorTheme={app.editorThemeResolved} wikiTargets={wikiTargets}
+            placeholder={"## 检查目标\n记录检查过程、发现和后续安排。\n\n关联资料：[[asset:资料ID|银行对账单]]"}
+            ariaLabel="日志正文 Markdown 编辑器" minHeight={220} maxHeight={560} />}
           <div className="editor-toolbar">
             <button type="button" className="btn btn-primary" onClick={() => void app.saveAuditLog()} disabled={app.logBusy || !app.logTitle.trim()}>
               {app.logBusy ? "正在保存…" : app.selectedLogId ? "保存日志修改" : "创建检查日志"}
             </button>
-            <span className="editor-hint">链接格式：<code>[[asset:资料ID|显示文字]]</code>、<code>[[sql:脚本ID]]</code>、<code>[[log:日志ID]]</code></span>
+            <span className="editor-hint">输入 <code>[[</code> 补全五类对象 · 格式：<code>[[asset:资料ID|显示文字]]</code>、<code>[[sql:脚本ID]]</code>、<code>[[log:日志ID]]</code></span>
           </div>
         </section>
 
@@ -115,7 +131,6 @@ export default function LogsView() {
             </div>)}</div>
           </div>
         </section>}
-        {app.logBody && <details className="panel"><summary className="caption" style={{ cursor: "pointer" }}>安全文本预览</summary><pre className="code" style={{ marginTop: 12, whiteSpace: "pre-wrap" }}>{app.logBody}</pre></details>}
       </div>
     </main>
   </>;

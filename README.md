@@ -27,7 +27,10 @@
 - SQLite + FTS5：本地元数据、关系与全文检索（中文查询当前使用字面 `LIKE` 临时兜底，正式 trigram/预分词方案排期 S2）
 - Zip + 自研 OOXML 只读解析：DOCX / XLSX / PPTX 及兼容 WPS ZIP 容器预览（详见 [格式矩阵](docs/OFFICE_PREVIEW_MATRIX.md)）
 
-**后续评估（未引入，勿视为已实现）**：CodeMirror 6 编辑器、PDF.js、Cytoscape.js 图谱、Tantivy 中文分词。
+- CodeMirror 6：SQL 多方言高亮与 Markdown `[[` 五类对象补全（P2 已引入）
+- Cytoscape.js：六类对象 / 七类链接关系图谱，按需 `lazy()` 加载（P2 已引入）
+
+**后续评估（未引入，勿视为已实现）**：PDF.js、Tantivy 中文分词、v9 链接版本绑定与矛盾登记卡。
 
 ## 安全原则
 仓库仅存放源代码、开发文档和虚构测试数据。严禁提交真实审计资料、客户数据、项目数据库、凭据或生产连接信息。项目资料默认留在用户本地设备。
