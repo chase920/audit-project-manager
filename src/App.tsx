@@ -103,6 +103,8 @@ export default function App() {
   const [assetQuery, setAssetQuery] = useState("");
   const [rebuildingIndex, setRebuildingIndex] = useState(false);
   const [reportTemplates, setReportTemplates] = useState<ReportTemplateRecord[]>([]);
+  const [reportTemplateName, setReportTemplateName] = useState("");
+  const [reportTemplateVersions, setReportTemplateVersions] = useState<string[]>([]);
   const [reportDrafts, setReportDrafts] = useState<ReportDraftRecord[]>([]);
   const [selectedReportDraftId, setSelectedReportDraftId] = useState("");
   const [reportDraftTitle, setReportDraftTitle] = useState("");
@@ -303,16 +305,17 @@ export default function App() {
     setExportReceipt(null);
     if (!active?.folderPath) { setReportTemplates([]); setReportDrafts([]); return; }
     let cancelled = false;
-    Promise.all([
-      invoke<ReportTemplateRecord[]>("list_report_templates", { projectPath: active.folderPath }),
-      invoke<ReportDraftRecord[]>("list_report_drafts", { projectPath: active.folderPath }),
-    ])
-      .then(([templates, drafts]) => {
-        if (cancelled) return;
-        setReportTemplates(templates);
-        setReportDrafts(drafts);
-        setReportTemplateId(current => current && templates.some(template => template.id === current) ? current : (templates.find(template => template.builtin)?.id || ""));
-      })
+    (async () => {
+      await invoke<number>("ensure_report_builtin_templates", { projectPath: active.folderPath });
+      const [templates, drafts] = await Promise.all([
+        invoke<ReportTemplateRecord[]>("list_report_templates", { projectPath: active.folderPath }),
+        invoke<ReportDraftRecord[]>("list_report_drafts", { projectPath: active.folderPath }),
+      ]);
+      if (cancelled) return;
+      setReportTemplates(templates);
+      setReportDrafts(drafts);
+      setReportTemplateId(current => current && templates.some(template => template.id === current) ? current : (templates.find(template => template.builtin)?.id || ""));
+    })()
       .catch(error => { if (!cancelled) setNotice("读取成果模板与草稿失败：" + String(error)); });
     return () => { cancelled = true; };
   }, [active?.folderPath]);
@@ -371,6 +374,38 @@ export default function App() {
       setNotice("已从模板与真实项目数据生成草稿；结论/金额/意见需人工填写，占位清空前不得确认。");
     } catch (error) { setNotice("生成成果草稿失败：" + String(error)); }
     finally { setReportBusy(false); }
+  }
+
+  async function saveReportTemplate() {
+    if (!active?.folderPath || reportBusy) return;
+    const name = reportTemplateName.trim();
+    if (!name) { setNotice("请填写新成果模板名称。"); return; }
+    setReportBusy(true);
+    try {
+      await invoke<ReportTemplateRecord>("save_report_template", {
+        projectPath: active.folderPath,
+        id: null,
+        name,
+        category: "自定义",
+        description: "",
+        bodyMarkdown: reportDraftContent.trim() || "# 审计成果\n\n## 主要发现\n\n## 审计结论\n",
+        changeNote: "由当前草稿正文另存",
+      });
+      setReportTemplateName("");
+      setReportTemplates(await invoke<ReportTemplateRecord[]>("list_report_templates", { projectPath: active.folderPath }));
+      setNotice("已保存为新的成果模板版本。");
+    } catch (error) { setNotice("保存成果模板失败：" + String(error)); }
+    finally { setReportBusy(false); }
+  }
+
+  async function loadReportTemplateVersions(templateId: string) {
+    if (!active?.folderPath || !templateId) { setReportTemplateVersions([]); return; }
+    try {
+      setReportTemplateVersions(await invoke<string[]>("list_report_template_versions", {
+        projectPath: active.folderPath,
+        templateId,
+      }));
+    } catch (error) { setNotice("读取成果模板版本历史失败：" + String(error)); }
   }
 
   async function runReportAction(action: "update_report_draft" | "confirm_report_draft" | "submit_report_draft" | "reopen_report_draft") {
@@ -584,19 +619,20 @@ export default function App() {
   async function selectAuditLog(record: AuditLogRecord) {
     if (!active?.folderPath) return;
     setSelectedLogId(record.id);
-    setLogDate(record.logDate);
-    setLogTitle(record.title);
-    setLogCategory(record.category);
-    setLogTagsText(record.tags.join(", "));
-    setLogBody(record.bodyMarkdown);
     try {
-      const [links, backlinks] = await Promise.all([
+      const [fresh, links, backlinks] = await Promise.all([
+        invoke<AuditLogRecord>("get_audit_log", { projectPath: active.folderPath, logId: record.id }),
         invoke<LogLinkRecord[]>("list_log_links", { projectPath: active.folderPath, logId: record.id }),
         invoke<LogLinkRecord[]>("list_log_backlinks", { projectPath: active.folderPath, targetType: "log", targetId: record.id }),
       ]);
+      setLogDate(fresh.logDate);
+      setLogTitle(fresh.title);
+      setLogCategory(fresh.category);
+      setLogTagsText(fresh.tags.join(", "));
+      setLogBody(fresh.bodyMarkdown);
       setLogLinks(links);
       setLogBacklinks(backlinks);
-    } catch (error) { setNotice("读取日志关联关系失败：" + String(error)); }
+    } catch (error) { setNotice("读取日志详情与关联关系失败：" + String(error)); }
   }
 
   function resetAuditLogDraft() {
@@ -1064,11 +1100,14 @@ export default function App() {
             <p>成果草稿只引用真实项目数据（资料、日志、异常计数），结论/金额/意见均为「待人工确认」占位。草稿需经编制人确认（须为编制人本人）、提交后由独立复核人（不得与编制人/提交人相同）复核通过，方可导出 DOCX/XLSX/Markdown/ZIP 成果包。复核记录只追加，不可修改或删除。</p>
             {fontResolutions.length > 0 && <div className="report-font-hint">{fontResolutions.filter(item => !item.available && item.fallbackHint).map(item => <small key={item.requested} className="fallback">{item.requested} → {item.resolved}：{item.fallbackHint}</small>)}</div>}
             <div className="report-template-toolbar">
-              <label>选择成果模板<select value={reportTemplateId} onChange={event => setReportTemplateId(event.target.value)}>{reportTemplates.map(template => <option key={template.id} value={template.id}>{template.builtin ? "［内置］" : ""}{template.name} · {template.category} · v{template.version}</option>)}</select></label>
+              <label>选择成果模板<select value={reportTemplateId} onChange={event => { setReportTemplateId(event.target.value); void loadReportTemplateVersions(event.target.value); }}>{reportTemplates.map(template => <option key={template.id} value={template.id}>{template.builtin ? "［内置］" : ""}{template.name} · {template.category} · v{template.version}</option>)}</select></label>
               <label>成果标题<input value={reportDraftTitle} onChange={event => setReportDraftTitle(event.target.value)} placeholder="例如：2026 年度审计结论报告" maxLength={120} /></label>
               <label>编制人<input value={reportActor} onChange={event => setReportActor(event.target.value)} placeholder="编制人姓名" maxLength={60} /></label>
               <button type="button" className="outline-button" onClick={() => void createReportDraftFromTemplate()} disabled={reportBusy || !reportTemplateId || !reportDraftTitle.trim() || !reportActor.trim()}>从模板生成草稿</button>
+              <label>将当前正文另存为模板<input value={reportTemplateName} onChange={event => setReportTemplateName(event.target.value)} placeholder="新模板名称" maxLength={80} /></label>
+              <button type="button" className="outline-button" onClick={() => void saveReportTemplate()} disabled={reportBusy || !reportTemplateName.trim()}>保存模板新版本</button>
             </div>
+            {reportTemplateVersions.length > 0 && <div className="report-font-hint"><small>当前模板版本历史：{reportTemplateVersions.join(" · ")}</small></div>}
             <div className="report-draft-layout">
               <aside className="report-draft-list">
                 {reportDrafts.map(draft => <button type="button" key={draft.id} className={"log-index-item " + (selectedReportDraftId === draft.id ? "active" : "")} onClick={() => void selectReportDraft(draft)}>

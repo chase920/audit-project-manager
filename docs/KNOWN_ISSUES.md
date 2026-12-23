@@ -1,6 +1,6 @@
 # 已知问题、技术债与回归案例库（KNOWN ISSUES）
 
-> 基线核对：2026-12-23 / `integration/rebuild-develop-2026-12-22 @ 6b8cdc9`（schema v8 / 83 command）。
+> 基线核对：2026-12-23 / `develop @ 74bdfa9`（PR #117 合并提交，schema v8 / 81 command，Windows CI 全绿）。
 > 状态含义：OPEN=已确认未解决；IN PROGRESS=处理中；RESOLVED=已修复并验证；VERIFY=修复已提交但证据不足；PLANNED=规划项，并非当前缺陷。
 > 仅将有源码、日志、CI 或明确历史记录支持的问题登记为“已确认”。
 
@@ -15,22 +15,22 @@
 - 验收：关闭应用后可从真实项目目录重新打开，数据库与目录结构一致；不得仅凭 localStorage 显示成功。
 
 ### APM-002：Rust 业务后端尚未建立
-- 状态：RESOLVED（2026-12-23，PR #117 集成收口；本地 397 项 Rust 测试全绿，远端 CI 待最终确认）
-- 位置：`src-tauri/src/lib.rs`（83 个 command）、`src-tauri/src/*_store.rs`（17 个 Rust 模块）
+- 状态：RESOLVED（2026-12-23，PR #117 合并至 `develop @ 74bdfa9`；Windows CI 388 项 Rust 测试全绿，前端 81/81 command 已接线）
+- 位置：`src-tauri/src/lib.rs`（81 个 command）、`src-tauri/src/*_store.rs`（17 个 Rust 模块）
 - 现象：项目、资料、版本、SQL、日志、异常、证据关系、成果模板/草稿、FTS5 检索、备份恢复与 Office 预览均已实现 Rust 侧业务链路。
 - 回归：IPC 命令参数校验、错误映射、应用状态生命周期、应用退出时资源清理。
 - 残余风险：Windows 实机验收尚未执行（见 APM-009）。
 
 ### APM-003：Windows 构建缺少 Tauri 图标资源
-- 状态：VERIFY（资源已补齐并增加 CI 预检；等待后续完整 Windows CI 验证）
+- 状态：RESOLVED（2026-12-23，`develop @ 74bdfa9` Windows CI 图标预检与 NSIS/MSI 打包全绿）
 - 证据：2026-12-17 Actions run `50024712090`，head `203746a496da71b1b883474b95f82e6de05f6d58`，日志明确报错 `src-tauri/icons/icon.ico not found`；Clippy 在 Tauri build script 阶段失败，cargo check/test 和安装包 job 随后跳过。
 - 根因：develop 分支缺少 Tauri Windows 资源文件 `src-tauri/icons/icon.ico`，不是 Rust 源码 lint 缺陷。
 - 修复提交：`a935b4c8581cb400bcb52ae1efbb091c743658d4` 将已有 ICO 资源加入 develop；随后 workflow 增加 ICO 文件头预检，避免再次到 Rust build script 才暴露缺失资源。
 - 回归：最新 develop Actions 必须通过图标预检、Clippy、cargo check、cargo test；Windows 打包只在允许的发布触发条件下执行。随后检查 NSIS/MSI 产物及 SHA-256，并在 Windows 10 实机安装启动。
-- 注意：修复提交和预检配置不等于 CI 已通过；在新 run 全部门禁成功前保持 VERIFY。
+- 验证记录：`develop` push run `51239914140` success；滚动 Release `test-build-latest` 已刷新至 `74bdfa9`。
 
 ### APM-004：CI 原先缺少 PR 质量门禁
-- 状态：VERIFY（工作流配置已补充，运行结果仍待 CI 证据）
+- 状态：RESOLVED（2026-12-23，PR #117 与 `develop` push 均自动触发并执行完整质量门禁）
 - 历史现状：原工作流仅 workflow_dispatch 和 v* tag 触发；没有 pull_request / develop push 自动验证，也没有 fmt/Clippy 步骤。
 - 改进：拆分常规验证与正式 Windows 打包；常规验证加入 npm build、cargo fmt、Clippy、cargo check、cargo test。
 - 回归：PR 到 develop 自动触发；故意引入格式/Clippy错误时 job 应失败；workflow_dispatch/tag 才执行安装包构建。
@@ -51,7 +51,7 @@
 - 边界：这只是当前 localStorage 原型的防御性修复，不替代后续真实 SQLite 持久化迁移。
 
 ### APM-007：仓库缺少 npm lockfile，CI 暂时无法使用 npm ci
-- 状态：VERIFY（2026-12-23，`package-lock.json` 已随 `fca9510` 提交；CI 工作流仍使用 `npm install`，待切换为 `npm ci` 并验证）
+- 状态：RESOLVED（2026-12-23，`package-lock.json` 已随 `fca9510` 提交，`635dee90` 将 CI 切换为 `npm ci` + npm cache 并通过 Windows CI）
 - 证据：此前 develop 根目录无 `package-lock.json`，导致 setup-node npm cache 失败；PR #117 修复补丁已补入锁文件（2097 行）。
 - 影响：锁文件已固定依赖解析，但 CI 尚未启用 `npm ci`，可重复性门禁未完全闭环。
 - 正式修复：将 `.github/workflows/windows-build.yml` 的安装步骤切换为 `npm ci` 并重新启用 npm cache。
@@ -80,13 +80,27 @@
 - 正式修复：S2 采用 FTS5 `trigram` 或预分词方案替换 `LIKE` 兜底，并纳入自动化回归测试。
 
 ### APM-011：Windows 上 Rust 测试清理临时目录遭遇 os error 5/32
-- 状态：VERIFY（修复提交 `25c2d27` 已进入集成分支；待 Windows CI 回归确认）
-- 位置：`src-tauri/src/lib.rs`（`test_support`）、`backup_store.rs`、`project_store.rs` 等测试清理点
+- 状态：RESOLVED（2026-12-23，`develop @ 74bdfa9` Windows CI 388 项 Rust 测试全绿）
+- 位置：`src-tauri/src/lib.rs`（`test_support`）、`backup_store.rs`、`search_store.rs`、`deliverable_store.rs`、`project_store.rs` 等测试清理点
 - 证据：Windows CI run `51224082557` / `51218484886` 的 `Rust automated tests` 失败 10 项，均集中在 `backup_store::tests`；报错为删除测试临时目录时 `Access is denied (os error 5)` / `os error 32`（文件被占用）。同一批测试在 Linux 上全绿。
-- 根因：测试结束立即 `fs::remove_dir_all` 清理临时目录，Windows 下 SQLite 连接/文件句柄释放与 Defender 扫描存在延迟，导致权限拒绝或占用错误；Linux 允许立即删除。
-- 修复：在 `lib.rs` 增加 `#[cfg(test)] mod test_support` 的 `remove_dir_all_retry`（仅 Windows 对 5/32 错误做退避重试，最多 20 次）；各模块测试的 `fs::remove_dir_all(...).unwrap()` 统一替换。
-- 回归：Windows CI `Frontend and Rust quality gates` 的 `Rust automated tests` 必须全绿；本地 Linux 397 项 Rust 测试通过。
+- 根因（已证实，共两类）：
+  1. 测试结束立即 `fs::remove_dir_all` 清理临时目录，Windows 下 SQLite 连接/文件句柄释放与 Defender 扫描存在延迟，导致权限拒绝或占用错误；Linux 允许立即删除。
+  2. `backup_project_once` 在写完 `manifest.json` / `manifest.sha256` 后，用只读 `File::open(...)` 调用 `sync_all()`；Windows `FlushFileBuffers` 要求写权限句柄，只读句柄返回 `ERROR_ACCESS_DENIED (5)`。
+- 修复：
+  - `lib.rs` 增加 `#[cfg(test)] mod test_support` 的 `remove_dir_all_retry`（仅 Windows 对 5/32 错误做退避重试，最多 20 次），各模块测试清理点统一替换；
+  - `317a630` 新增 `write_file_synced`（`File::create → write_all → sync_all`）替换只读句柄同步，并补中文错误上下文；
+  - `ec014a0` 为 `backup_records_success_in_source_project` 补 `drop(db);` 释放 SQLite `Connection`；
+  - `search_store.rs` 3 处、`deliverable_store.rs` 1 处测试同步补 `drop(db);`。
+- 回归：Windows CI `Frontend and Rust quality gates` 的 `Rust automated tests` 388 项全绿（`develop` push run `51239914140`）。
 - 残余风险：若 Windows 上目录被外部进程长期锁定，重试耗尽会 panic 并暴露失败，不会静默跳过清理。
+- 经验文档：`docs/CI_WINDOWS_TRIAGE_2026-12-23.md`。
+
+### APM-012：前端对 Rust command 接线不完整（S1 补齐）
+- 状态：RESOLVED（本轮前端接线补齐，`npm run build` 通过、`npm test` 20 passed、81 commands / 81 wired / 0 unwired）
+- 位置：`src/App.tsx`、`src/IntegratedWorkbenches.tsx`、`src/workbenches/{types,AnomalyWorkbench,SqlWorkbench,DeliverableWorkbench}.tsx`
+- 现象：PR #117 后端 `generate_handler!` 注册 81 个 command，但异常事项详情/编辑/证据关联/历史/仪表盘、SQL 历史版本恢复与导出、成果草稿详情/来源/状态流转/清单导出、报告包校验、日志详情、报告模板初始化/保存/版本历史等能力仅在 Rust 侧可用，前端未调用。
+- 修复：按工作台拆分 `AnomalyWorkbench` / `SqlWorkbench` / `DeliverableWorkbench` 并补齐全部缺失调用；`App.tsx` 补 `ensure_report_builtin_templates`、`get_audit_log`、`save_report_template`、`list_report_template_versions`。
+- 回归：静态接线审计 81/81；前端构建与 20 项测试通过；Windows CI 门禁与 S1 实机验收清单 `docs/S1_WINDOWS_ACCEPTANCE.md` 复验。
 
 ## 2. 已观察 CI 记录（历史快照）
 
