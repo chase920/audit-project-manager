@@ -6,6 +6,7 @@ on:
       - integration/rebuild-develop-2026-12-22
     paths:
       - win_fix.b64
+      - .github/workflows/apply-win-fix.yml
 
 permissions:
   contents: write
@@ -19,7 +20,7 @@ jobs:
           fetch-depth: 0
       - name: Decode and apply patch
         run: |
-          base64 -d win_fix.b64 > win_fix.patch
+          base64 -d win_fix.b64 | gunzip > win_fix.patch
           git apply --check win_fix.patch
           git apply win_fix.patch
           rm -f win_fix.b64 win_fix.patch
