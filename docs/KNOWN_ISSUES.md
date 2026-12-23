@@ -66,11 +66,11 @@
 - 回归：最新 Windows workflow 的 Clippy、cargo check、cargo test 必须全部完成；不能只看 fmt/前端结果。
 - 状态规则：CI 全部通过前不得标记 RESOLVED。
 
-### APM-009：Windows 10/11 与 UOS 实机验收为零
-- 状态：OPEN（S1 硬门槛）
-- 证据：仓库仅有 CI 与滚动测试包 `test-build-latest`，无干净安装、升级、启动、卸载与真实项目端到端实机记录。
-- 影响：CI 转绿与安装包 artifact 不等于可交付稳定版；Windows 10/11 与 UOS 兼容性风险未关闭。
-- 建议：从 `test-build-latest` 取包，按 PRD v1.2 §8 S1 清单逐项验收并留存签字与样本哈希；通过前冻结新业务功能与 UI P1/P2 重构。
+### APM-009：Windows 10/11 与 UOS 实机验收记录待补
+- 状态：PARTIAL（Windows 可用性已由用户确认「Windows上可以使用」，UI P1/P2 冻结解除；`docs/S1_WINDOWS_ACCEPTANCE.md` 签字表与环境哈希待回填，UOS 适配仍 OPEN）
+- 证据：CI 与滚动测试包 `test-build-latest` 全绿；用户实机反馈 Windows 可用。
+- 影响：Windows 正式签字与 UOS 兼容性风险仍未关闭。
+- 建议：按 `docs/S1_WINDOWS_ACCEPTANCE.md` 回填测试环境、包哈希与签字；UOS 按 PRD v1.2 S3 评估。
 
 ### APM-010：中文全文检索使用字面 LIKE 临时兜底
 - 状态：OPEN（登记为技术债，S2 修复）
@@ -97,10 +97,18 @@
 
 ### APM-012：前端对 Rust command 接线不完整（S1 补齐）
 - 状态：RESOLVED（本轮前端接线补齐，`npm run build` 通过、`npm test` 20 passed、81 commands / 81 wired / 0 unwired）
-- 位置：`src/App.tsx`、`src/IntegratedWorkbenches.tsx`、`src/workbenches/{types,AnomalyWorkbench,SqlWorkbench,DeliverableWorkbench}.tsx`
+- 位置：`src/app/AppContext.tsx`、`src/App.tsx`、`src/views/*.tsx`、`src/workbenches/{types,AnomalyWorkbench,SqlWorkbench,DeliverableWorkbench}.tsx`（UI P1 重构后 `IntegratedWorkbenches.tsx` 已移除，5 tab 归位到 8 模块）
 - 现象：PR #117 后端 `generate_handler!` 注册 81 个 command，但异常事项详情/编辑/证据关联/历史/仪表盘、SQL 历史版本恢复与导出、成果草稿详情/来源/状态流转/清单导出、报告包校验、日志详情、报告模板初始化/保存/版本历史等能力仅在 Rust 侧可用，前端未调用。
 - 修复：按工作台拆分 `AnomalyWorkbench` / `SqlWorkbench` / `DeliverableWorkbench` 并补齐全部缺失调用；`App.tsx` 补 `ensure_report_builtin_templates`、`get_audit_log`、`save_report_template`、`list_report_template_versions`。
 - 回归：静态接线审计 81/81；前端构建与 20 项测试通过；Windows CI 门禁与 S1 实机验收清单 `docs/S1_WINDOWS_ACCEPTANCE.md` 复验。
+
+### APM-013：UI P2 深化与 v9 模型依赖
+- 状态：OPEN（登记为下一阶段任务）
+- 位置：`src/views/SqlView.tsx`、`src/views/LogsView.tsx`、`src/views/MapView.tsx`
+- 现象：本轮 UI P1 已落地 8 模块、三栏工作台、三主题 + 跟随系统、编辑器独立主题、命令面板与详情抽屉；但 CodeMirror 6 语法高亮、Cytoscape.js 力导向图、链接版本绑定 `target_sha256`、矛盾登记卡与四项健康度计算尚未落地。
+- 影响：文件地图为文本化关系视图；版本漂移与未决矛盾质检视图当前仅给出 schema v8 能力边界说明，不伪造数据。
+- 建议：按 PRD v1.2 S2 完成 v9 迁移后接入真实版本绑定与矛盾实体，再按 UI 规范 §7 P2 引入编辑器与图谱依赖。
+- 记录：`docs/UI_P1_REFACTOR.md`。
 
 ## 2. 已观察 CI 记录（历史快照）
 
