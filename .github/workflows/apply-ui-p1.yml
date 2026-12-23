@@ -1,7 +1,11 @@
 name: Apply UI P1 Patch (One-Shot)
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - integration/ui-p1-refactor-2026-12-23
+    paths:
+      - .github/workflows/apply-ui-p1.yml
 
 permissions:
   contents: write
