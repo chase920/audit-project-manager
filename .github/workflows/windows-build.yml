@@ -76,13 +76,12 @@ jobs:
           $log = @(cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast 2>&1)
           $code = $LASTEXITCODE
           $log | ForEach-Object { Write-Host "$_" }
-          $failures = @($log | Where-Object { "$_" -match '^(test .* FAILED|failures:|    [^ ]|---- .* stdout ----|panicked at|assertion|  left:| right:|thread )' })
-          if ($failures.Count -gt 0) {
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Rust test failures"
+          if ($code -ne 0) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Rust test output (exit $code)"
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
-            $failures | ForEach-Object { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "$_" }
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($log | Out-String)
             Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
-            $failures | Select-Object -First 80 | ForEach-Object { Write-Host "::error::$_" }
+            $log | Where-Object { "$_" -match '^test .* FAILED' } | Select-Object -First 80 | ForEach-Object { Write-Host "::error::$_" }
           }
           exit $code
 
