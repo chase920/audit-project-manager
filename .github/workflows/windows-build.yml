@@ -94,10 +94,11 @@ jobs:
               $idx = $text.IndexOf('failures:')
               if ($idx -ge 0) { $text = $text.Substring($idx) }
               if ($text.Length -gt 40000) { $text = $text.Substring($text.Length - 40000) }
-              $body = "### Windows Rust test diagnostics`n`n```text`n$text`n```"
+              $body = '### Windows Rust test diagnostics' + "`n`n" + '```text' + "`n" + $text + "`n" + '```'
               $diagPath = Join-Path $env:RUNNER_TEMP 'rust-test-diagnostics.md'
               Set-Content -Path $diagPath -Value $body -Encoding utf8
               gh pr comment $env:PR_NUMBER --body-file $diagPath
+              if ($LASTEXITCODE -ne 0) { Write-Host "::warning::Failed to post Windows Rust test diagnostics to PR." }
             }
           }
           exit $code
