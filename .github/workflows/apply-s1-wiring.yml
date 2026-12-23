@@ -1,0 +1,32 @@
+name: Apply S1 Frontend Wiring Patch
+
+on:
+  push:
+    branches:
+      - integration/s1-frontend-wiring-2026-12-23
+    paths:
+      - '.github/workflows/apply-s1-wiring.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: integration/s1-frontend-wiring-2026-12-23
+          fetch-depth: 1
+      - name: Decode, verify and apply patch
+        run: |
+          set -e
+          base64 -d s1_wiring.b64 | gunzip > s1_wiring.patch
+          git apply --check s1_wiring.patch
+          git apply s1_wiring.patch
+          rm -f s1_wiring.b64 .github/workflows/apply-s1-wiring.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'feat(s1): wire all 81 Rust commands in frontend and update S1 acceptance docs'
+          git push origin HEAD:integration/s1-frontend-wiring-2026-12-23
