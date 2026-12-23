@@ -99,7 +99,11 @@ fn retry_windows_lock<T>(mut operation: impl FnMut() -> Result<T, String>) -> Re
 fn sqlite_database_path(path: &Path) -> String {
     let text = path.to_string_lossy();
     #[cfg(windows)]
-    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+    {
+        if let Some(stripped) = text.strip_prefix(r"\\?\") {
+            return stripped.to_owned();
+        }
+    }
     text.into_owned()
 }
 
