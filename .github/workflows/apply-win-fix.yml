@@ -1,0 +1,38 @@
+name: Apply Windows test cleanup fix
+
+on:
+  push:
+    branches:
+      - integration/rebuild-develop-2026-12-22
+    paths:
+      - win_fix.b64
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decode and apply patch
+        run: |
+          base64 -d win_fix.b64 > win_fix.patch
+          git apply --check win_fix.patch
+          git apply win_fix.patch
+          rm -f win_fix.b64 win_fix.patch
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(windows): add shared test cleanup retry helper for os error 5/32"
+          git push
+      - name: Self-clean workflow file
+        run: |
+          git pull --rebase
+          git rm -f .github/workflows/apply-win-fix.yml
+          git commit -m "chore: remove one-shot Windows fix apply workflow"
+          git push
