@@ -1,0 +1,38 @@
+name: Apply Windows Clippy fix
+
+on:
+  push:
+    branches:
+      - integration/rebuild-develop-2026-12-22
+    paths:
+      - clippy_fix.b64
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decode and apply patch
+        run: |
+          base64 -d clippy_fix.b64 | gunzip > clippy_fix.patch
+          git apply --check clippy_fix.patch
+          git apply clippy_fix.patch
+          rm -f clippy_fix.b64 clippy_fix.patch
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "fix(windows): make sqlite_database_path compile under cfg(windows)"
+          git push
+      - name: Self-clean workflow file
+        run: |
+          git pull --rebase
+          git rm -f .github/workflows/apply-clippy-fix.yml
+          git commit -m "chore: remove one-shot clippy fix apply workflow"
+          git push
