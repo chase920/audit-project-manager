@@ -1,6 +1,6 @@
 # 代码地图与函数索引（CODE MAP）
 
-> 核对日期：2026-12-17；基线：develop / 5562d7c（本文件创建前）。
+> 核对日期：2026-12-23；基线：`integration/rebuild-develop-2026-12-22 @ e71f774`（schema v8 / 83 个 Tauri command / 17 个 Rust 模块）。
 > 本文只登记当前仓库可定位的文件、组件、函数和配置。规划中的模块另列，不冒充已实现。
 
 ## 1. 当前真实代码结构
@@ -9,29 +9,35 @@
 .
 ├── index.html
 ├── package.json
+├── package-lock.json
 ├── vite.config.ts
 ├── tsconfig*.json
 ├── src/
 │   ├── main.tsx
-│   ├── App.tsx
-│   └── styles.css
+│   ├── App.tsx                    # 主工作台、驾驶舱、主题与设置
+│   ├── IntegratedWorkbenches.tsx  # 跨模块业务工作台（5 个 tab，UI P0 已令牌化）
+│   ├── OfficePreviewModal.tsx     # Office 只读预览弹窗（UI P0 已令牌化）
+│   ├── styles.css                 # 三套主题语义令牌 + 组件类
+│   └── lib/*.{js,d.ts,test.js}    # 项目注册表、持久化、Word 导出、驾驶舱、字体
 ├── src-tauri/
 │   ├── Cargo.toml
 │   ├── build.rs
 │   ├── tauri.conf.json
 │   └── src/
 │       ├── main.rs
-│       └── lib.rs
+│       ├── lib.rs                 # 83 个 #[tauri::command] 注册中心
+│       ├── project_store.rs       # schema v1–v8 迁移链
+│       ├── asset_store.rs / sql_store.rs / audit_log_store.rs
+│       ├── anomaly_store.rs / deliverable_store.rs / search_store.rs
+│       ├── backup_store.rs / office_preview.rs / app_registry.rs
+│       └── integration_tests.rs / *_regression.rs
 ├── .github/workflows/
 │   └── windows-build.yml
+├── 00_知识库/decisions/           # 决策记录（ADR）
 └── docs/
-    ├── ARCHITECTURE.md
-    ├── DEVELOPMENT_PROCESS.md
-    ├── DEVELOPMENT_EXPERIENCE.md
-    ├── QUALITY_MANAGEMENT.md
-    ├── SQL_WORKFLOW.md
-    ├── PRODUCT_SPEC.md
-    └── ROADMAP.md
+    ├── ROADMAP.md / KNOWN_ISSUES.md / DATA_MODEL.md / CODE_MAP.md
+    ├── OFFICE_PREVIEW_MATRIX.md   # Office/WPS 预览格式矩阵
+    └── ...
 ```
 
 实际文件结构可能随迭代变化；以 GitHub 当前分支文件树为准。

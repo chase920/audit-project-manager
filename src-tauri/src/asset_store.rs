@@ -64,21 +64,40 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         .and_then(|v| v.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
+    let is_zip = prefix.starts_with(b"PK\x03\x04");
+    let is_ole = prefix.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     let media = match extension.as_str() {
         "pdf" if prefix.starts_with(b"%PDF-") => "application/pdf",
         "png" if prefix.starts_with(b"\x89PNG\r\n\x1a\n") => "image/png",
         "jpg" | "jpeg" if prefix.starts_with(&[0xff, 0xd8, 0xff]) => "image/jpeg",
         "gif" if prefix.starts_with(b"GIF87a") || prefix.starts_with(b"GIF89a") => "image/gif",
-        "docx" | "xlsx" | "pptx" | "zip" if prefix.starts_with(b"PK\x03\x04") => {
-            match extension.as_str() {
-                "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                "pptx" => {
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                }
-                _ => "application/zip",
-            }
+        "docx" | "dotx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         }
+        "docm" | "dotm" if is_zip => "application/vnd.ms-word.document.macroEnabled.12",
+        "xlsx" | "xltx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        "xlsm" | "xltm" if is_zip => "application/vnd.ms-excel.sheet.macroEnabled.12",
+        "pptx" | "ppsx" | "potx" if is_zip => {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        }
+        "pptm" | "ppsm" | "potm" if is_zip => {
+            "application/vnd.ms-powerpoint.presentation.macroEnabled.12"
+        }
+        "xlsb" if is_zip => "application/vnd.ms-excel.sheet.binary.macroEnabled.12",
+        "doc" if is_ole => "application/msword",
+        "xls" if is_ole => "application/vnd.ms-excel",
+        "ppt" | "pps" if is_ole => "application/vnd.ms-powerpoint",
+        "wps" | "wpt" if is_ole || is_zip => "application/vnd.kingsoft.wps",
+        "et" | "ett" if is_ole || is_zip => "application/vnd.kingsoft.et",
+        "dps" | "dpt" if is_ole || is_zip => "application/vnd.kingsoft.dps",
+        "docx" | "dotx" | "docm" | "dotm" | "xlsx" | "xltx" | "xlsm" | "xltm" | "pptx" | "ppsx"
+        | "potx" | "pptm" | "ppsm" | "potm" | "xlsb" | "doc" | "xls" | "ppt" | "pps" | "wps"
+        | "wpt" | "et" | "ett" | "dps" | "dpt" => {
+            return Err("办公文档扩展名与文件签名不匹配，文件可能已损坏或被伪装。".into());
+        }
+        "zip" if is_zip => "application/zip",
         "txt" | "csv" | "sql" | "md" | "json" => {
             if prefix.contains(&0) || std::str::from_utf8(prefix).is_err() {
                 return Err("文本文件内容不是有效 UTF-8，或包含二进制空字节。".into());
@@ -1613,7 +1632,7 @@ mod tests {
             fs::read(&source).unwrap()
         );
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1626,7 +1645,7 @@ mod tests {
         assert_eq!(second.status, "duplicate");
         assert_eq!(second.duplicate_asset_id, first.asset_id);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1642,7 +1661,7 @@ mod tests {
         assert_eq!(assets[0].version_count, 1);
         assert_eq!(assets[0].category, "公共资料");
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1651,7 +1670,7 @@ mod tests {
         let assets = list_assets(root.to_str().unwrap()).unwrap();
         assert!(assets.is_empty());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1678,7 +1697,7 @@ mod tests {
         assert_eq!(versions[0].note, "补充凭证");
         assert_eq!(versions[1].version_no, 1);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1711,7 +1730,7 @@ mod tests {
         .unwrap();
         assert_eq!(versions.len(), 3);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1730,7 +1749,7 @@ mod tests {
         .is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(other).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1758,8 +1777,8 @@ mod tests {
         assert_eq!(report.failed, 1);
         assert!(report.items.iter().any(|item| item.error.is_some()));
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(batch).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&batch);
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1774,7 +1793,7 @@ mod tests {
         )
         .is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[cfg(unix)]
@@ -1800,8 +1819,8 @@ mod tests {
             .unwrap()
             .contains("符号链接"));
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(batch).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&batch);
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1828,7 +1847,7 @@ mod tests {
         assert_eq!(references.len(), 1);
         assert_eq!(references[0].sha256, imported.sha256);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1858,7 +1877,7 @@ mod tests {
         .unwrap();
         assert_eq!(references.len(), 1);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1875,7 +1894,7 @@ mod tests {
         )
         .is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1909,7 +1928,7 @@ mod tests {
         .unwrap();
         assert_eq!(loaded, saved);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1942,7 +1961,7 @@ mod tests {
         assert!(raw.contains("legacyField"));
         drop(connection);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1966,7 +1985,7 @@ mod tests {
         )
         .is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1974,7 +1993,7 @@ mod tests {
         let (root, source) = fixture();
         assert!(get_asset_metadata(root.to_str().unwrap(), "missing").is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1985,7 +2004,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), fake.to_str().unwrap(), "公共").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(fake).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2007,7 +2026,7 @@ mod tests {
         .is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(unsupported).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2018,7 +2037,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), empty.to_str().unwrap(), "未分类").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(empty).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[cfg(unix)]
@@ -2031,7 +2050,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), link.to_str().unwrap(), "公共").is_err());
         fs::remove_file(link).unwrap();
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2045,7 +2064,7 @@ mod tests {
         fs::write(&source, b"hello").unwrap();
         assert!(import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2056,7 +2075,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), invalid.to_str().unwrap(), "公共").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(invalid).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn bulk_metadata_updates_category_and_tags_for_multiple_assets() {
@@ -2082,7 +2101,7 @@ mod tests {
         assert_eq!(first.category, "公共资料");
         assert_eq!(first.tags, vec!["重点", "银行"]);
         assert_eq!(first.source, "被审计单位");
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2105,7 +2124,7 @@ mod tests {
             .unwrap(),
             1
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2131,7 +2150,7 @@ mod tests {
                 .category,
             "未分类"
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2140,7 +2159,7 @@ mod tests {
         assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &[], "公共", &[]).is_err());
         let ids = (0..501).map(|n| format!("asset-{n}")).collect::<Vec<_>>();
         assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &ids, "公共", &[]).is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2160,7 +2179,7 @@ mod tests {
             &["t".repeat(41)]
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2173,7 +2192,7 @@ mod tests {
             &[]
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2192,7 +2211,7 @@ mod tests {
             parsed["payload"]["assets"][0]["asset"]["id"],
             imported.asset_id.unwrap()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn compares_text_asset_versions_with_line_diff() {
@@ -2225,7 +2244,7 @@ mod tests {
         assert!(diff.text_comparable);
         assert_eq!(diff.added_lines, 2);
         assert_eq!(diff.removed_lines, 1);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2233,7 +2252,7 @@ mod tests {
         let (root, _) = fixture();
         assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 0, 1).is_err());
         assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 1).is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2267,7 +2286,7 @@ mod tests {
             assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).is_err());
             fs::remove_file(root.join("versions/v1.txt")).unwrap();
             fs::remove_file(outside).unwrap();
-            fs::remove_dir_all(root).unwrap();
+            crate::test_support::remove_dir_all_retry(&root);
         }
     }
 
@@ -2297,7 +2316,7 @@ mod tests {
         let diff = compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).unwrap();
         assert!(!diff.text_comparable);
         assert_eq!(diff.from_size_bytes, 1048577);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     // ── U5：资料全文检索 / 索引重建 / 归档排序键 ─────────────────────────
@@ -2331,7 +2350,7 @@ mod tests {
         )
         .unwrap()
         .is_empty());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2376,7 +2395,7 @@ mod tests {
         assert!(body.contains(&name));
         assert!(body.contains("公共资料"));
         drop(connection);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2407,7 +2426,7 @@ mod tests {
             .unwrap();
         assert_eq!(other, 1);
         drop(connection);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2434,7 +2453,7 @@ mod tests {
             .unwrap();
         assert_eq!(fts_rows, 1);
         drop(connection);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2448,5 +2467,69 @@ mod tests {
         );
         assert_eq!(archive_sort_key("A\\b.txt"), archive_sort_key("a/B.TXT"));
         assert_eq!(archive_sort_key("卷宗02号"), archive_sort_key("卷宗2号"));
+    }
+
+    #[test]
+    fn recognizes_legacy_office_and_wps_compound_documents() {
+        let ole = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+        for (name, expected) in [
+            ("old.doc", "application/msword"),
+            ("old.xls", "application/vnd.ms-excel"),
+            ("old.ppt", "application/vnd.ms-powerpoint"),
+            ("audit.wps", "application/vnd.kingsoft.wps"),
+            ("audit.et", "application/vnd.kingsoft.et"),
+            ("audit.dps", "application/vnd.kingsoft.dps"),
+        ] {
+            assert_eq!(detect_media_type(Path::new(name), &ole).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn recognizes_modern_office_and_wps_zip_containers() {
+        let zip = b"PK\x03\x04";
+        for (name, expected) in [
+            (
+                "new.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            (
+                "new.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            (
+                "new.pptx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            ("new.xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12"),
+            (
+                "new.ppsx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            ("new.wps", "application/vnd.kingsoft.wps"),
+            ("new.et", "application/vnd.kingsoft.et"),
+            ("new.dps", "application/vnd.kingsoft.dps"),
+        ] {
+            assert_eq!(detect_media_type(Path::new(name), zip).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn rejects_office_extension_with_wrong_container_signature() {
+        for name in [
+            "file.doc",
+            "file.docx",
+            "file.xls",
+            "file.xlsx",
+            "file.ppt",
+            "file.pptx",
+            "file.wps",
+            "file.et",
+            "file.dps",
+        ] {
+            assert!(
+                detect_media_type(Path::new(name), b"not an office document").is_err(),
+                "{name}"
+            );
+        }
     }
 }

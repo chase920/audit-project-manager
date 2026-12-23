@@ -1,6 +1,7 @@
 # SQLite 数据模型与迁移约定
 
-> 第一轮研发基线文档。当前仅定义持久化契约与基础 schema；表存在不代表对应业务 UI/服务已完成。
+> 更新基线：2026-12-23 / `integration/rebuild-develop-2026-12-22 @ e71f774`（schema **v8**）。
+> 表存在不代表对应业务 UI 已完整接线；以 `src-tauri/src/project_store.rs` 的 `MIGRATIONS` 为唯一事实来源。
 
 ## 1. 存储原则
 
@@ -14,14 +15,18 @@
 
 ## 2. 当前 schema 版本
 
-当前代码定义 CURRENT_SCHEMA_VERSION = 2。
+当前代码定义 `CURRENT_SCHEMA_VERSION = 8`（`PRAGMA user_version` 为唯一版本来源，每步迁移独立 `BEGIN IMMEDIATE` 事务）。
 
-| 版本 | 内容 | 迁移策略 |
-|---|---|---|
-| v1 | 项目主记录 project | 兼容首个 SQLite 项目元数据版本 |
-| v2 | 阶段任务、资料、资料版本、SQL 脚本/版本/人工运行记录、日志、异常、证据关系、模板、搜索索引元数据、备份记录 | 单个事务创建表、约束和索引 |
+| 版本 | 内容 |
+|---|---|
+| v1 | 项目主记录 `project` |
+| v2 | 阶段任务、资料、资料版本、SQL 脚本/版本/人工运行记录、日志、异常、证据关系、模板、搜索索引元数据、备份记录 |
+| v3–v5 | 资料检索、签名与重复引用、资料版本比较等演进 |
+| v6 | 异常事项字段、状态历史 `anomaly_status_history`、证据快照 |
+| v7 | FTS5 全文索引 `search_documents` / `search_assets_fts` / `search_assets`、检索索引 |
+| v8 | 成果模板与不可变模板版本 `deliverable_templates` / `deliverable_template_versions`、草稿 `deliverable_drafts`、来源快照 `deliverable_sources`、复核与状态历史 `deliverable_status_history`、导出记录 `deliverable_exports` |
 
-### 2.1 表与职责
+### 2.1 表与职责（24 张表/虚拟表）
 
 | 表 | 职责 | 关键约束 |
 |---|---|---|
@@ -29,15 +34,25 @@
 | audit_stage_tasks | 项目阶段清单 | stage_key 唯一；完成状态布尔约束 |
 | assets | 原始资料元数据 | 相对路径唯一；大小非负；SHA-256 长度约束 |
 | asset_versions | 资料版本快照索引 | 外键指向 assets；同一资料版本号唯一 |
+| asset_duplicate_references | 重复资料引用 | 关联哈希与引用路径 |
 | sql_scripts | SQL 脚本身份和当前版本指针 | 脚本独立身份；方言字段 |
 | sql_script_versions | SQL 不可变文本版本 | 外键指向脚本；版本号唯一；文本哈希 |
 | sql_run_records | 人工录入的外部运行记录 | 绑定脚本及精确版本；结果摘要和备注 |
 | audit_logs | 检查日志/工作底稿 | 日期索引；Markdown 正文 |
 | anomalies | 异常事项 | 事项编号唯一；状态和分类 |
-| evidence_links | 审计对象间的类型化关系 | 关系组合唯一；来源/目标索引 |
-| document_templates | 报告/底稿模板 | 模板格式和版本 |
+| anomaly_status_history | 异常状态流转历史 | 外键指向异常；记录操作人、说明与时间 |
+| evidence_links | 审计对象间的类型化关系 | 关系组合唯一；来源/目标索引；**v9 计划增 `target_version_no` / `target_sha256` / `status` 与七类受控语义** |
+| document_templates | 旧版报告/底稿模板 | 模板格式和版本 |
+| deliverable_templates / deliverable_template_versions | 不可变成果模板与版本 | 模板版本哈希不可变 |
+| deliverable_drafts | 成果草稿 | 绑定模板版本与状态 |
+| deliverable_sources | 成果来源快照 | 记录来源类型、版本、SHA-256 与字段路径 |
+| deliverable_status_history | 成果复核与状态历史 | 记录流转前后状态与操作人 |
+| deliverable_exports | 成果导出记录 | 导出路径与哈希 |
 | search_index_meta | 本地全文索引状态 | 单例记录 ID 固定为 1 |
+| search_documents / search_assets / search_assets_fts | FTS5 索引与重建表 | 中文查询当前 `LIKE` 临时兜底，S2 替换为正经分词 |
 | backup_records | 备份历史元数据 | manifest 哈希、状态和 JSON manifest |
+
+> **数据模型下一步（S2 v9）**：`evidence_links` 增加目标版本与哈希绑定、收敛 `relation_type` 为 `contradicts` / `supports` / `supersedes` 等七类受控语义，使「证据链健康度」与「版本漂移」可计算。
 
 ## 3. 核心关系
 

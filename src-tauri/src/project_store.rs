@@ -7,7 +7,11 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 5;
+const CURRENT_SCHEMA_VERSION: i64 = 8;
+
+pub fn current_schema_version() -> i64 {
+    CURRENT_SCHEMA_VERSION
+}
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (
@@ -194,6 +198,110 @@ const MIGRATIONS: &[(i64, &str)] = &[
             VALUES (new.id, new.title, new.body);
         END;",
     ),
+    (
+        6,
+        "ALTER TABLE anomalies ADD COLUMN occurrence_date TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN assigned_to TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN resolution TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN review_note TEXT NOT NULL DEFAULT '';
+        ALTER TABLE anomalies ADD COLUMN closed_at TEXT;
+        CREATE INDEX idx_anomalies_category_date ON anomalies(category, occurrence_date);
+        CREATE TABLE anomaly_status_history (
+            id TEXT PRIMARY KEY NOT NULL,
+            anomaly_id TEXT NOT NULL REFERENCES anomalies(id) ON DELETE RESTRICT,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            actor TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_anomaly_history_anomaly ON anomaly_status_history(anomaly_id, changed_at);
+        ALTER TABLE evidence_links ADD COLUMN source_snapshot_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE evidence_links ADD COLUMN source_sha256 TEXT NOT NULL DEFAULT '';
+        ALTER TABLE evidence_links ADD COLUMN source_version TEXT NOT NULL DEFAULT '';
+        CREATE INDEX idx_evidence_links_anomaly ON evidence_links(source_type, source_id, target_type);",
+    ),    (
+        7,
+        "CREATE VIRTUAL TABLE search_documents USING fts5(
+            id UNINDEXED,
+            entity_type UNINDEXED,
+            title,
+            body,
+            tags,
+            relative_path UNINDEXED,
+            updated_at UNINDEXED,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );",
+    ),
+    (
+        8,
+        "CREATE TABLE deliverable_templates (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            output_format TEXT NOT NULL CHECK(output_format IN ('markdown', 'docx', 'xlsx')),
+            version_no INTEGER NOT NULL DEFAULT 1 CHECK(version_no > 0),
+            template_content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE deliverable_template_versions (
+            id TEXT PRIMARY KEY NOT NULL,
+            template_id TEXT NOT NULL REFERENCES deliverable_templates(id) ON DELETE RESTRICT,
+            version_no INTEGER NOT NULL CHECK(version_no > 0),
+            output_format TEXT NOT NULL,
+            template_content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(template_id, version_no)
+        );
+        CREATE INDEX idx_deliverable_template_versions ON deliverable_template_versions(template_id, version_no);
+        CREATE TABLE deliverable_drafts (
+            id TEXT PRIMARY KEY NOT NULL,
+            template_id TEXT NOT NULL REFERENCES deliverable_templates(id) ON DELETE RESTRICT,
+            template_version INTEGER NOT NULL CHECK(template_version > 0),
+            title TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'reviewed', 'confirmed', 'exported')),
+            body_markdown TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            confirmed_at TEXT
+        );
+        CREATE INDEX idx_deliverable_drafts_status ON deliverable_drafts(status, updated_at);
+        CREATE TABLE deliverable_sources (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            source_type TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            source_version TEXT NOT NULL DEFAULT '',
+            source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
+            field_path TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(draft_id, source_type, source_id, field_path)
+        );
+        CREATE INDEX idx_deliverable_sources_draft ON deliverable_sources(draft_id);
+        CREATE TABLE deliverable_status_history (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            from_status TEXT NOT NULL,
+            to_status TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            changed_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_deliverable_history_draft ON deliverable_status_history(draft_id, changed_at);
+        CREATE TABLE deliverable_exports (
+            id TEXT PRIMARY KEY NOT NULL,
+            draft_id TEXT NOT NULL REFERENCES deliverable_drafts(id) ON DELETE RESTRICT,
+            output_format TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+            sha256 TEXT NOT NULL CHECK(length(sha256) = 64),
+            exported_at TEXT NOT NULL,
+            status TEXT NOT NULL
+        );",
+    ),
+
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -501,7 +609,7 @@ mod tests {
         assert_eq!(table_count, 11);
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -528,7 +636,7 @@ mod tests {
         .is_err());
         assert_eq!(open_project(&path.to_string_lossy()).unwrap().id, "p-1");
 
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -540,7 +648,7 @@ mod tests {
         assert!(open_project(&path.to_string_lossy())
             .unwrap_err()
             .contains("尚未初始化"));
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -556,7 +664,7 @@ mod tests {
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -569,7 +677,7 @@ mod tests {
         assert!(error.contains("高于当前应用支持版本"));
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -588,7 +696,7 @@ mod tests {
         assert_eq!(version, 0);
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -609,7 +717,7 @@ mod tests {
         assert!(error.is_err());
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -625,7 +733,7 @@ mod tests {
             assert!(root(&alias.to_string_lossy()).is_err());
 
             fs::remove_file(alias).unwrap();
-            fs::remove_dir_all(actual).unwrap();
+            crate::test_support::remove_dir_all_retry(&actual);
         }
     }
     fn assert_rejected(connection: &Connection, sql: &str) {
@@ -675,7 +783,7 @@ mod tests {
             assert!(result.is_err(), "identifier should be rejected: {id}");
         }
 
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -706,7 +814,7 @@ mod tests {
         }
 
         assert!(!path.join(".audit").exists());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -872,7 +980,7 @@ mod tests {
         );
 
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 
     #[test]
@@ -912,7 +1020,7 @@ mod tests {
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
 
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 
     #[test]
@@ -921,41 +1029,14 @@ mod tests {
         fs::create_dir(directory.join(".audit")).unwrap();
         let database_path = directory.join(".audit").join("project.db");
         let connection = Connection::open(&database_path).unwrap();
+        connection.execute_batch(MIGRATIONS[0].1).unwrap();
+        connection.execute_batch(MIGRATIONS[1].1).unwrap();
         connection
             .execute_batch(
-                "CREATE TABLE project (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    name TEXT NOT NULL,
-                    audit_period TEXT,
-                    dialect TEXT NOT NULL,
-                    tags_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-                INSERT INTO project VALUES
+                "INSERT INTO project VALUES
                     ('legacy-2', '现有项目', NULL, 'MySQL', '[]', 'created', 'updated');
-                CREATE TABLE audit_logs (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    log_date TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    body_markdown TEXT NOT NULL DEFAULT '',
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
                 INSERT INTO audit_logs (id, log_date, title, body_markdown, created_at, updated_at)
                     VALUES ('log-1', '2026-12-20', '历史日志', '保留内容', 'created', 'updated');
-                CREATE TABLE assets (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    relative_path TEXT NOT NULL UNIQUE,
-                    original_name TEXT NOT NULL,
-                    media_type TEXT,
-                    size_bytes INTEGER NOT NULL,
-                    sha256 TEXT NOT NULL,
-                    category TEXT NOT NULL DEFAULT '未分类',
-                    metadata_json TEXT NOT NULL DEFAULT '{}',
-                    imported_at TEXT NOT NULL,
-                    deleted_at TEXT
-                );
                 INSERT INTO assets
                     (id, relative_path, original_name, size_bytes, sha256, imported_at)
                     VALUES ('asset-1', '.audit/assets/hash', 'evidence.csv', 10,
@@ -998,7 +1079,7 @@ mod tests {
         assert_eq!(table_count, 1);
 
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 
     #[test]
@@ -1034,6 +1115,6 @@ mod tests {
             .unwrap();
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 }
