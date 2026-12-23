@@ -1,0 +1,23 @@
+# Windows CI 排障记录（2026-12-23）
+
+基线：`integration/rebuild-develop-2026-12-22`
+
+## 1. Rust 测试：清理测试目录 os error 5/32（已修复）
+
+- 现象：Windows CI `Rust automated tests` 21 项失败，均集中在 `backup_store::tests` 等测试清理环节，报 `Access is denied (os error 5)` 或 `os error 32`（文件被占用）。
+- 根因：测试结束立即 `fs::remove_dir_all` 清理临时目录；Windows 下 SQLite 连接/句柄释放和 Defender 扫描存在延迟。Linux 无此限制。
+- 修复：`25c2d27` 在 `lib.rs` 增加 `#[cfg(test)] mod test_support::remove_dir_all_retry`，仅 Windows 对 5/32 做退避重试（最多 20 次）；各测试模块的 `fs::remove_dir_all(...).unwrap()` 统一替换。
+- 验证：本地 397 项 Rust 测试通过；Windows CI 待验证。
+
+## 2. Rust Clippy：`sqlite_database_path` 在 `cfg(windows)` 下编译失败（已修复）
+
+- 现象：Windows CI `Rust Clippy` 失败；PR 评论诊断（run `51230994772`）：
+  `error[E0599]: no method named 'into_owned' found for reference '&str'` at `src-tauri/src/backup_store.rs:103`
+- 根因：`#[cfg(windows)] let text = text.strip_prefix(r"\\?\").unwrap_or(&text);` 把 `Cow<str>` 遮蔽为 `&str`，随后 `text.into_owned()` 在 Windows 目标上不存在。Linux 下该行不参与编译，本地门禁全绿，无法暴露。
+- 修复：`14eef96` 在 Windows 分支内 `if let Some(stripped) = text.strip_prefix(...) { return stripped.to_owned(); }`，其余平台保持 `text.into_owned()`。
+- 验证：本地 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings` 通过；等价分支 `rustc` 验证 `\\?\C:\audit\project.db` 返回 `C:\audit\project.db`。
+
+## 3. 经验
+
+- Windows-only 分支（`#[cfg(windows)]`）必须经 Windows CI 才能发现编译/类型错误；本地 Linux 门禁不能覆盖。
+- CI 失败时优先让 workflow 输出诊断到 PR 评论，避免匿名 API 限流拿不到日志。
