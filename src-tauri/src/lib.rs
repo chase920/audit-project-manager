@@ -539,31 +539,6 @@ fn export_sql_script_bundle(project_path: String, script_id: String) -> Result<S
 }
 
 #[tauri::command]
-fn compare_asset_versions(
-    project_path: String,
-    asset_id: String,
-    from_version_no: u32,
-    to_version_no: u32,
-) -> Result<asset_store::AssetVersionComparison, String> {
-    asset_store::compare_asset_versions(&project_path, &asset_id, from_version_no, to_version_no)
-}
-
-#[tauri::command]
-fn bulk_update_asset_metadata(
-    project_path: String,
-    asset_ids: Vec<String>,
-    category: String,
-    tags: Vec<String>,
-) -> Result<usize, String> {
-    asset_store::bulk_update_asset_metadata(&project_path, &asset_ids, &category, &tags)
-}
-
-#[tauri::command]
-fn export_asset_manifest(project_path: String) -> Result<String, String> {
-    asset_store::export_asset_manifest(&project_path)
-}
-
-#[tauri::command]
 fn create_anomaly(
     project_path: String,
     input: anomaly_store::AnomalyInput,

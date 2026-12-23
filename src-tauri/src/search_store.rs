@@ -313,6 +313,61 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     Ok(indexed)
 }
 
+fn contains_cjk(text: &str) -> bool {
+    text.chars().any(|character| {
+        ('\u{3400}'..='\u{9FFF}').contains(&character)
+            || ('\u{F900}'..='\u{FAFF}').contains(&character)
+    })
+}
+
+fn cjk_snippet(title: &str, body: &str, tags: &str, query: &str) -> String {
+    let needle = query.to_lowercase();
+    for source in [body, title, tags] {
+        let lower = source.to_lowercase();
+        let Some(start) = lower.find(&needle) else {
+            continue;
+        };
+        let end = start + needle.len();
+        let mut context_start = start;
+        let mut chars_before = 0usize;
+        for (index, _) in source.char_indices().rev() {
+            if index >= start {
+                continue;
+            }
+            chars_before += 1;
+            context_start = index;
+            if chars_before >= 24 {
+                break;
+            }
+        }
+        let mut context_end = end;
+        let mut chars_after = 0usize;
+        for (index, character) in source.char_indices() {
+            if index < end {
+                continue;
+            }
+            chars_after += 1;
+            context_end = index + character.len_utf8();
+            if chars_after >= 24 {
+                break;
+            }
+        }
+        let prefix = if context_start > 0 { "…" } else { "" };
+        let suffix = if context_end < source.len() {
+            "…"
+        } else {
+            ""
+        };
+        return format!(
+            "{prefix}{}⟦{}⟧{}{suffix}",
+            &source[context_start..start],
+            &source[start..end],
+            &source[end..context_end]
+        );
+    }
+    String::new()
+}
+
 pub fn search_project(
     project_path: &str,
     query: &str,
@@ -331,6 +386,44 @@ pub fn search_project(
         limit.min(MAX_LIMIT)
     };
     let (_root, connection) = project_database(project_path)?;
+    // FTS5 unicode61 不切分连续汉字，中文子串检索改用字面 LIKE 匹配并生成高亮片段。
+    if contains_cjk(query) {
+        let escaped = query
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        let mut statement = connection
+            .prepare(
+                "SELECT id, entity_type, title, body, tags, relative_path, updated_at
+                 FROM search_documents
+                 WHERE title LIKE ?1 ESCAPE '\\'
+                    OR body LIKE ?1 ESCAPE '\\'
+                    OR tags LIKE ?1 ESCAPE '\\'
+                 ORDER BY updated_at DESC, id
+                 LIMIT ?2",
+            )
+            .map_err(|error| format!("准备中文全文检索失败：{error}"))?;
+        let rows = statement
+            .query_map(params![pattern, limit as i64], |row| {
+                let title: String = row.get(2)?;
+                let body: String = row.get(3)?;
+                let tags: String = row.get(4)?;
+                let snippet = cjk_snippet(&title, &body, &tags, query);
+                Ok(SearchHit {
+                    id: row.get(0)?,
+                    entity_type: row.get(1)?,
+                    title,
+                    snippet,
+                    relative_path: row.get(5)?,
+                    updated_at: row.get(6)?,
+                })
+            })
+            .map_err(|error| format!("执行中文全文检索失败：{error}"))?;
+        return rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("读取中文全文检索结果失败：{error}"));
+    }
     let phrase = format!("\"{}\"", query.replace('"', "\"\""));
     let mut statement = connection
         .prepare(

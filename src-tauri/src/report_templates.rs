@@ -827,7 +827,11 @@ mod tests {
         let version: i64 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 5, "v6 表独立于 v5 迁移链，user_version 保持 5");
+        assert_eq!(
+            version,
+            crate::project_store::current_schema_version(),
+            "成果模板表并入统一迁移链后，user_version 与项目 schema 保持一致"
+        );
         // 重新打开项目仍可走完整的 v1→v5 迁移路径。
         let (_temp2, root2) = new_project("schema-version-reopen");
         ensure_schema(&root2).unwrap();

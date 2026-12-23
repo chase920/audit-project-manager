@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-const CURRENT_SCHEMA_VERSION: i64 = 5;
+const CURRENT_SCHEMA_VERSION: i64 = 8;
 
 fn temp_root(tag: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!(
@@ -110,7 +110,27 @@ fn u4_03_schema_v5_upgrade_preserves_existing_data() {
     {
         let db = Connection::open(root.join(".audit/project.db")).unwrap();
         db.execute_batch(
-            "DROP TABLE search_assets_fts; DROP TABLE search_assets; PRAGMA user_version = 4;",
+            "DROP TABLE deliverable_exports;
+             DROP TABLE deliverable_status_history;
+             DROP TABLE deliverable_sources;
+             DROP TABLE deliverable_drafts;
+             DROP TABLE deliverable_template_versions;
+             DROP TABLE deliverable_templates;
+             DROP TABLE search_documents;
+             DROP TABLE anomaly_status_history;
+             DROP INDEX idx_anomalies_category_date;
+             ALTER TABLE anomalies DROP COLUMN occurrence_date;
+             ALTER TABLE anomalies DROP COLUMN assigned_to;
+             ALTER TABLE anomalies DROP COLUMN resolution;
+             ALTER TABLE anomalies DROP COLUMN review_note;
+             ALTER TABLE anomalies DROP COLUMN closed_at;
+             ALTER TABLE evidence_links DROP COLUMN source_snapshot_json;
+             ALTER TABLE evidence_links DROP COLUMN source_sha256;
+             ALTER TABLE evidence_links DROP COLUMN source_version;
+             DROP INDEX idx_evidence_links_anomaly;
+             DROP TABLE search_assets_fts;
+             DROP TABLE search_assets;
+             PRAGMA user_version = 4;",
         )
         .unwrap();
     }

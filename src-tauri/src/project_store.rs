@@ -1029,41 +1029,14 @@ mod tests {
         fs::create_dir(directory.join(".audit")).unwrap();
         let database_path = directory.join(".audit").join("project.db");
         let connection = Connection::open(&database_path).unwrap();
+        connection.execute_batch(MIGRATIONS[0].1).unwrap();
+        connection.execute_batch(MIGRATIONS[1].1).unwrap();
         connection
             .execute_batch(
-                "CREATE TABLE project (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    name TEXT NOT NULL,
-                    audit_period TEXT,
-                    dialect TEXT NOT NULL,
-                    tags_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-                INSERT INTO project VALUES
+                "INSERT INTO project VALUES
                     ('legacy-2', '现有项目', NULL, 'MySQL', '[]', 'created', 'updated');
-                CREATE TABLE audit_logs (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    log_date TEXT NOT NULL,
-                    title TEXT NOT NULL,
-                    body_markdown TEXT NOT NULL DEFAULT '',
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
                 INSERT INTO audit_logs (id, log_date, title, body_markdown, created_at, updated_at)
                     VALUES ('log-1', '2026-12-20', '历史日志', '保留内容', 'created', 'updated');
-                CREATE TABLE assets (
-                    id TEXT PRIMARY KEY NOT NULL,
-                    relative_path TEXT NOT NULL UNIQUE,
-                    original_name TEXT NOT NULL,
-                    media_type TEXT,
-                    size_bytes INTEGER NOT NULL,
-                    sha256 TEXT NOT NULL,
-                    category TEXT NOT NULL DEFAULT '未分类',
-                    metadata_json TEXT NOT NULL DEFAULT '{}',
-                    imported_at TEXT NOT NULL,
-                    deleted_at TEXT
-                );
                 INSERT INTO assets
                     (id, relative_path, original_name, size_bytes, sha256, imported_at)
                     VALUES ('asset-1', '.audit/assets/hash', 'evidence.csv', 10,

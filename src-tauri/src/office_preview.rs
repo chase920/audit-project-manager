@@ -76,7 +76,9 @@ fn resolve_office_path(
     ]
     .contains(&extension.to_ascii_lowercase().as_str())
     {
-        return Err("当前文件格式不在本地 Office 预览支持范围内".into());
+        return Err(
+            "当前仅支持本地 Office 预览格式（DOCX/XLSX/PPTX 及兼容的 WPS OOXML 容器）".into(),
+        );
     }
 
     let mut current = root.clone();
@@ -468,7 +470,7 @@ fn pptx_preview(archive: &mut ZipArchive<File>) -> Result<OfficePreview, String>
     let mut truncated = false;
     for (index, name) in slide_names.iter().take(100).enumerate() {
         let xml = read_zip_entry(archive, name)?;
-        let texts = text_nodes(&xml, "t");
+        let texts = text_nodes(&xml, "a:t");
         let text = texts.join(" ").trim().to_string();
         if !text.is_empty() {
             let remaining = MAX_DOCX_TEXT_CHARS.saturating_sub(total_chars);
@@ -511,18 +513,20 @@ pub fn read_office_preview(
         if ["doc", "dot", "xls", "ppt", "pps", "wps", "wpt", "et", "ett", "dps", "dpt"].contains(&extension.as_str()) {
             format!("此文件属于旧版二进制 Office/WPS 容器，当前安全预览器不会执行外部转换器。请在 Microsoft Office 或 WPS 中另存为 DOCX/XLSX/PPTX 后预览。({error})")
         } else {
-            format!("Office 文件不是有效的 ZIP/OOXML 容器：{error}")
+            format!("Office 文件不是有效的 ZIP 容器或 OOXML 结构：{error}")
         }
     })?;
     if archive.len() > MAX_ARCHIVE_ENTRIES {
         return Err("Office 文件包含过多压缩条目".into());
     }
     match extension.as_str() {
-        "docx" | "dotx" | "docm" | "dotm" | "wps" | "wpt" if archive.file_names().any(|name| name == "word/document.xml") => docx_preview(&mut archive),
-        "xlsx" | "xltx" | "xlsm" | "xltm" | "xlsb" | "et" | "ett" if archive.file_names().any(|name| name == "xl/workbook.xml") => xlsx_preview(&mut archive),
+        "docx" | "dotx" | "docm" | "dotm" => docx_preview(&mut archive),
+        "wps" | "wpt" if archive.file_names().any(|name| name == "word/document.xml") => docx_preview(&mut archive),
+        "xlsx" | "xltx" | "xlsm" | "xltm" | "xlsb" => xlsx_preview(&mut archive),
+        "et" | "ett" if archive.file_names().any(|name| name == "xl/workbook.xml") => xlsx_preview(&mut archive),
         "pptx" | "ppsx" | "potx" | "pptm" | "ppsm" | "potm" | "dps" | "dpt" => pptx_preview(&mut archive),
-        "wps" | "wpt" | "et" | "ett" | "dps" | "dpt" => Err("此 WPS 文件使用旧版二进制容器或非 OOXML ZIP 结构；当前安全预览不执行外部转换器，请先在 WPS 中另存为 DOCX/XLSX/PPTX。".into()),
-        _ => Err("当前 Office 预览支持 DOCX/XLSX/PPTX 及兼容的 OOXML/WPS ZIP 容器；旧版 OLE 文件需先转换。".into()),
+        "wps" | "wpt" | "et" | "ett" => Err("此 WPS 文件使用旧版二进制容器或非 OOXML ZIP 结构；当前安全预览不执行外部转换器，请先在 WPS 中另存为 DOCX/XLSX/PPTX。".into()),
+        _ => Err("当前仅支持 DOCX/XLSX/PPTX 及兼容的 OOXML/WPS ZIP 容器；旧版 OLE 文件需先转换。".into()),
     }
 }
 
@@ -570,7 +574,16 @@ mod tests {
     fn project_with_file(name: &str, bytes: &[u8]) -> (TempDir, PathBuf) {
         let temp = TempDir::new();
         let root = temp.path().join("project");
-        project_store::create_project(&root, "Office 预览").unwrap();
+        fs::create_dir_all(&root).unwrap();
+        project_store::initialize_project(
+            &root.to_string_lossy(),
+            "office-preview",
+            "Office 预览",
+            None,
+            "标准 SQL",
+            &[],
+        )
+        .unwrap();
         fs::write(root.join(name), bytes).unwrap();
         (temp, root)
     }
