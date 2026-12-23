@@ -803,6 +803,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 1);
+        drop(db);
         crate::test_support::remove_dir_all_retry(&p);
         crate::test_support::remove_dir_all_retry(&root);
     }
