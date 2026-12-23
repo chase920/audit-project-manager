@@ -1,6 +1,40 @@
 {
-  "name": "audit-project-manager", "private": true, "version": "0.2.0-2", "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc -b && vite build", "test": "node --test", "preview": "vite preview", "tauri": "tauri" },
-  "dependencies": { "@vitejs/plugin-react": "^4.3.4", "vite": "^6.0.7", "typescript": "~5.7.2", "react": "^18.3.1", "react-dom": "^18.3.1", "lucide-react": "^0.468.0", "@tauri-apps/api": "^2.2.0", "@tauri-apps/cli": "^2.2.5", "@tauri-apps/plugin-dialog": "^2.2.0", "docx": "^9.5.1" },
-  "devDependencies": { "@types/react": "^18.3.18", "@types/react-dom": "^18.3.5" }
+  "name": "audit-project-manager",
+  "private": true,
+  "version": "0.2.0-2",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "test": "node --test",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.4",
+    "@lezer/highlight": "^1.2.5",
+    "@tauri-apps/api": "^2.2.0",
+    "@tauri-apps/cli": "^2.2.5",
+    "@tauri-apps/plugin-dialog": "^2.2.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "cytoscape": "^3.35.1",
+    "docx": "^9.5.1",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.7"
+  },
+  "devDependencies": {
+    "@types/cytoscape": "^3.21.9",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5"
+  }
 }

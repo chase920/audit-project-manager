@@ -6,5 +6,15 @@ export default defineConfig({
   clearScreen: false,
   server: { strictPort: true, host: "127.0.0.1", port: 1420 },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
-  build: { target: "chrome105" },
+  build: {
+    target: "chrome105",
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/cytoscape")) return "graph";
+          if (id.includes("node_modules/@codemirror") || id.includes("node_modules/@lezer")) return "editor";
+        },
+      },
+    },
+  },
 });

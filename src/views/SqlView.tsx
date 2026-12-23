@@ -1,12 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Code2, ShieldAlert } from "lucide-react";
-import { useApp } from "../app/AppContext";
+import { SQL_DIALECTS, useApp } from "../app/AppContext";
+import CodeEditor from "../components/CodeEditor";
+import { resolveSqlDialect } from "../lib/sqlDialectMap";
 import SqlWorkbench from "../workbenches/SqlWorkbench";
 
 export default function SqlView() {
   const app = useApp();
   const [busy, setBusy] = useState(false);
   const [category, setCategory] = useState("全部");
+  const [dialect, setDialect] = useState(app.dialect || "标准 SQL");
   const notify = useCallback((message: string) => app.setNotice(message), [app.setNotice]);
   const run = useCallback(async (task: () => Promise<void>) => {
     setBusy(true);
@@ -17,6 +20,10 @@ export default function SqlView() {
   const categories = ["全部", ...Array.from(new Set(app.sqlScripts.map(s => s.category).filter(Boolean)))];
   const scripts = app.sqlScripts.filter(s => category === "全部" || s.category === category);
   const selected = app.sqlScripts.find(s => s.id === app.selectedSqlScriptId);
+
+  useEffect(() => {
+    setDialect(selected?.dialect || app.dialect || "标准 SQL");
+  }, [selected?.id, selected?.dialect, app.dialect]);
 
   return <>
     <section className="list-pane" aria-label="SQL 脚本列表">
@@ -53,12 +60,17 @@ export default function SqlView() {
           <div className="form-grid">
             <label>脚本名称<input value={app.sqlTitle} onChange={e => app.setSqlTitle(e.target.value)} placeholder="例如：收入完整性核查" maxLength={120} /></label>
             <label>脚本分类<input value={app.sqlCategory} onChange={e => app.setSqlCategory(e.target.value)} placeholder="例如：收入、往来、资金" maxLength={40} /></label>
+            <label>SQL 方言<select value={dialect} onChange={e => setDialect(e.target.value)}>
+              {SQL_DIALECTS.map(d => <option key={d} value={d}>{d}</option>)}
+            </select></label>
           </div>
-          <label className="field-label">脚本正文</label>
-          <textarea className="sql-content-editor" value={app.sqlContent} onChange={e => app.setSqlContent(e.target.value)} placeholder="在此粘贴或编写 SQL 脚本。保存只会存储文本，不会执行。" rows={10} />
+          <label className="field-label">脚本正文 <span className="caption">CodeMirror 6 · 语法高亮 · 括号匹配 · 折叠 · 搜索</span></label>
+          <CodeEditor language="sql" dialect={resolveSqlDialect(dialect)} value={app.sqlContent} onChange={app.setSqlContent}
+            editorTheme={app.editorThemeResolved} placeholder="在此粘贴或编写 SQL 脚本。保存只会存储文本，不会执行。"
+            ariaLabel="SQL 脚本正文" minHeight={200} maxHeight={560} />
           <div className="editor-toolbar">
             <button type="button" className="btn btn-secondary" onClick={() => void app.validateSqlDraft()} disabled={app.validatingSql || !app.sqlContent.trim()}>{app.validatingSql ? "正在检查…" : "离线静态检查"}</button>
-            <button type="button" className="btn btn-primary" onClick={() => void app.createSqlScript()} disabled={app.sqlBusy || !app.active?.folderPath || !app.sqlTitle.trim() || !app.sqlContent.trim()}>保存为新脚本</button>
+            <button type="button" className="btn btn-primary" onClick={() => void app.createSqlScript(dialect)} disabled={app.sqlBusy || !app.active?.folderPath || !app.sqlTitle.trim() || !app.sqlContent.trim()}>保存为新脚本</button>
             <button type="button" className="btn btn-secondary" onClick={() => void app.saveSqlVersion()} disabled={app.sqlBusy || !app.selectedSqlScriptId || !app.sqlContent.trim()}>保存新版本</button>
             <input value={app.sqlChangeNote} onChange={e => app.setSqlChangeNote(e.target.value)} placeholder="版本说明" maxLength={500} />
           </div>

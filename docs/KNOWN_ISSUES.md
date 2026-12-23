@@ -103,12 +103,12 @@
 - 回归：静态接线审计 81/81；前端构建与 20 项测试通过；Windows CI 门禁与 S1 实机验收清单 `docs/S1_WINDOWS_ACCEPTANCE.md` 复验。
 
 ### APM-013：UI P2 深化与 v9 模型依赖
-- 状态：OPEN（登记为下一阶段任务）
-- 位置：`src/views/SqlView.tsx`、`src/views/LogsView.tsx`、`src/views/MapView.tsx`
-- 现象：本轮 UI P1 已落地 8 模块、三栏工作台、三主题 + 跟随系统、编辑器独立主题、命令面板与详情抽屉；但 CodeMirror 6 语法高亮、Cytoscape.js 力导向图、链接版本绑定 `target_sha256`、矛盾登记卡与四项健康度计算尚未落地。
-- 影响：文件地图为文本化关系视图；版本漂移与未决矛盾质检视图当前仅给出 schema v8 能力边界说明，不伪造数据。
-- 建议：按 PRD v1.2 S2 完成 v9 迁移后接入真实版本绑定与矛盾实体，再按 UI 规范 §7 P2 引入编辑器与图谱依赖。
-- 记录：`docs/UI_P1_REFACTOR.md`。
+- 状态：PARTIAL（P2 编辑器与图谱已落地；v9 依赖能力仍 OPEN）
+- 位置：`src/components/CodeEditor.tsx`、`src/components/RelationGraph.tsx`、`src/lib/sqlDialectMap.ts`、`src/views/{SqlView,LogsView,MapView}.tsx`、`vite.config.ts`
+- 现象：P2 已落地 CodeMirror 6（SQL 14 种方言高亮、Markdown `[[` 五类对象补全、4 套语法高亮主题、编辑器主题/字号/行高联动）与 Cytoscape.js（六类对象色标、七类链接线型、三种布局、节点筛选、主题联动），以及全项目三类链接加载和四种质检视图；但链接版本绑定 `target_version_no` / `target_sha256`、矛盾登记卡与四项健康度真实计算依赖 S2 v9 模型，尚未落地。
+- 影响：版本漂移与未决矛盾质检视图在 schema v8 下明确标注能力边界，不伪造数据；SQL 仍不建立数据库连接、不执行语句。
+- 建议：按 PRD v1.2 S2 完成 v9 迁移后接入真实版本绑定与矛盾实体，并复测 Windows 安装包体积与大规模图谱性能。
+- 记录：`docs/UI_P1_REFACTOR.md`、`docs/UI_P2_REFACTOR.md`。
 
 ## 2. 已观察 CI 记录（历史快照）
 
