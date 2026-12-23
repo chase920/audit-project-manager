@@ -7,7 +7,7 @@
 - 现象：Windows CI `Rust automated tests` 21 项失败，均集中在 `backup_store::tests` 等测试清理环节，报 `Access is denied (os error 5)` 或 `os error 32`（文件被占用）。
 - 根因（清理环节）：测试结束立即 `fs::remove_dir_all` 清理临时目录；Windows 下 SQLite 连接/句柄释放和 Defender 扫描存在延迟。Linux 无此限制。
 - 修复：`25c2d27` 在 `lib.rs` 增加 `#[cfg(test)] mod test_support::remove_dir_all_retry`，仅 Windows 对 5/32 做退避重试（最多 20 次）；各测试模块的 `fs::remove_dir_all(...).unwrap()` 统一替换。
-- 补充（`317a630`）：`search_store` 3 个测试、`deliverable_store` 1 个测试在 `Connection` 仍存活时清理目录，重试 20 次仍报 32；已补 `drop(db);`。
+- 补充（`317a630`、`ec014a0`）：`search_store` 3 个测试、`deliverable_store` 1 个测试在 `Connection` 仍存活时清理目录（重试 20 次仍报 32）；`backup_store::tests::backup_records_success_in_source_project` 同样在 `db` 连接未释放时清理，导致 387/388 通过时仅剩 1 项失败。5 处均已补 `drop(...)`。
 
 ## 2. Rust 测试：`backup_project` 全部失败，返回 `Access is denied (os error 5)`（已修复）
 
