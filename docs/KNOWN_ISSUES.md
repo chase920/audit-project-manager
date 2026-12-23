@@ -1,6 +1,6 @@
 # 已知问题、技术债与回归案例库（KNOWN ISSUES）
 
-> 基线核对：2026-12-23 / `integration/rebuild-develop-2026-12-22 @ e71f774`（schema v8 / 83 command）。
+> 基线核对：2026-12-23 / `integration/rebuild-develop-2026-12-22 @ 6b8cdc9`（schema v8 / 83 command）。
 > 状态含义：OPEN=已确认未解决；IN PROGRESS=处理中；RESOLVED=已修复并验证；VERIFY=修复已提交但证据不足；PLANNED=规划项，并非当前缺陷。
 > 仅将有源码、日志、CI 或明确历史记录支持的问题登记为“已确认”。
 
@@ -10,7 +10,6 @@
 - 状态：IN PROGRESS（项目主记录与目录已迁移至 SQLite；列表缓存、驾驶舱、个人资料与偏好仍部分使用 localStorage）
 - 位置：`src/App.tsx`、`src/lib/projectRegistry.js`、`src-tauri/src/project_store.rs`
 - 现象：项目创建/打开已通过 Rust IPC 初始化 `.audit/project.db`（schema v8）并建立标准目录；跨模块业务数据已入库。项目列表缓存与部分界面偏好仍留在 localStorage。
-- 影响：重启与跨设备接手时，项目索引与业务数据可能不同步；不能宣称完全本地数据库化。
 - 建议：将项目列表、驾驶舱任务、个人资料与显示偏好统一迁移至 SQLite，localStorage 仅保留 UI 偏好缓存。
 - 回归：新建、重启恢复、重名、非法路径、非空目录、权限拒绝、创建中断、项目重开/切换。
 - 验收：关闭应用后可从真实项目目录重新打开，数据库与目录结构一致；不得仅凭 localStorage 显示成功。
@@ -41,7 +40,7 @@
 - 状态：PLANNED
 - 证据：当前 package.json scripts 只有 dev/build/preview/tauri。
 - 影响：目前前端主要依靠 TypeScript 与 Vite 构建门禁，缺少专门 lint 和组件行为测试。
-- 建议：先定义 ESLint 规则和关键用户行为测试范围，再选择 Vitest/Testing Library；避免只为增加工具数量而引入依赖。
+- 建议：先定义 ESLint 规则和关键行为测试范围，再选择 Vitest/Testing Library；避免只为增加工具数量而引入依赖。
 - 验收：新建项目、名称校验、项目切换、搜索过滤、主题持久化等关键行为有稳定断言。
 
 ### APM-006：localStorage 读入缺少健壮性恢复
@@ -79,6 +78,15 @@
 - 现象：FTS5 `unicode61` 分词器不切分连续汉字，中文子串查询恒为空；PR #117 修复补丁对含中文查询增加字面 `LIKE` 匹配与高亮片段生成，非中文查询仍走 FTS5 bm25。
 - 影响：中文检索可用但缺少分词排序与结构化字段索引，大数据量下性能与相关性不足。
 - 正式修复：S2 采用 FTS5 `trigram` 或预分词方案替换 `LIKE` 兜底，并纳入自动化回归测试。
+
+### APM-011：Windows 上 Rust 测试清理临时目录遭遇 os error 5/32
+- 状态：VERIFY（修复提交 `25c2d27` 已进入集成分支；待 Windows CI 回归确认）
+- 位置：`src-tauri/src/lib.rs`（`test_support`）、`backup_store.rs`、`project_store.rs` 等测试清理点
+- 证据：Windows CI run `51224082557` / `51218484886` 的 `Rust automated tests` 失败 10 项，均集中在 `backup_store::tests`；报错为删除测试临时目录时 `Access is denied (os error 5)` / `os error 32`（文件被占用）。同一批测试在 Linux 上全绿。
+- 根因：测试结束立即 `fs::remove_dir_all` 清理临时目录，Windows 下 SQLite 连接/文件句柄释放与 Defender 扫描存在延迟，导致权限拒绝或占用错误；Linux 允许立即删除。
+- 修复：在 `lib.rs` 增加 `#[cfg(test)] mod test_support` 的 `remove_dir_all_retry`（仅 Windows 对 5/32 错误做退避重试，最多 20 次）；各模块测试的 `fs::remove_dir_all(...).unwrap()` 统一替换。
+- 回归：Windows CI `Frontend and Rust quality gates` 的 `Rust automated tests` 必须全绿；本地 Linux 397 项 Rust 测试通过。
+- 残余风险：若 Windows 上目录被外部进程长期锁定，重试耗尽会 panic 并暴露失败，不会静默跳过清理。
 
 ## 2. 已观察 CI 记录（历史快照）
 
