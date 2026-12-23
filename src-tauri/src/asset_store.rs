@@ -1632,7 +1632,7 @@ mod tests {
             fs::read(&source).unwrap()
         );
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1645,7 +1645,7 @@ mod tests {
         assert_eq!(second.status, "duplicate");
         assert_eq!(second.duplicate_asset_id, first.asset_id);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1661,7 +1661,7 @@ mod tests {
         assert_eq!(assets[0].version_count, 1);
         assert_eq!(assets[0].category, "公共资料");
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1670,7 +1670,7 @@ mod tests {
         let assets = list_assets(root.to_str().unwrap()).unwrap();
         assert!(assets.is_empty());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1697,7 +1697,7 @@ mod tests {
         assert_eq!(versions[0].note, "补充凭证");
         assert_eq!(versions[1].version_no, 1);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1730,7 +1730,7 @@ mod tests {
         .unwrap();
         assert_eq!(versions.len(), 3);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1749,7 +1749,7 @@ mod tests {
         .is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(other).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1777,8 +1777,8 @@ mod tests {
         assert_eq!(report.failed, 1);
         assert!(report.items.iter().any(|item| item.error.is_some()));
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(batch).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&batch);
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1793,7 +1793,7 @@ mod tests {
         )
         .is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[cfg(unix)]
@@ -1819,8 +1819,8 @@ mod tests {
             .unwrap()
             .contains("符号链接"));
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(batch).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&batch);
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1847,7 +1847,7 @@ mod tests {
         assert_eq!(references.len(), 1);
         assert_eq!(references[0].sha256, imported.sha256);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1877,7 +1877,7 @@ mod tests {
         .unwrap();
         assert_eq!(references.len(), 1);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1894,7 +1894,7 @@ mod tests {
         )
         .is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1928,7 +1928,7 @@ mod tests {
         .unwrap();
         assert_eq!(loaded, saved);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1961,7 +1961,7 @@ mod tests {
         assert!(raw.contains("legacyField"));
         drop(connection);
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1985,7 +1985,7 @@ mod tests {
         )
         .is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1993,7 +1993,7 @@ mod tests {
         let (root, source) = fixture();
         assert!(get_asset_metadata(root.to_str().unwrap(), "missing").is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2004,7 +2004,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), fake.to_str().unwrap(), "公共").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(fake).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2026,7 +2026,7 @@ mod tests {
         .is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(unsupported).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2037,7 +2037,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), empty.to_str().unwrap(), "未分类").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(empty).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[cfg(unix)]
@@ -2050,7 +2050,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), link.to_str().unwrap(), "公共").is_err());
         fs::remove_file(link).unwrap();
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2064,7 +2064,7 @@ mod tests {
         fs::write(&source, b"hello").unwrap();
         assert!(import_asset(root.to_str().unwrap(), source.to_str().unwrap(), "公共").is_err());
         fs::remove_file(source).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2075,7 +2075,7 @@ mod tests {
         assert!(import_asset(root.to_str().unwrap(), invalid.to_str().unwrap(), "公共").is_err());
         fs::remove_file(source).unwrap();
         fs::remove_file(invalid).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn bulk_metadata_updates_category_and_tags_for_multiple_assets() {
@@ -2101,7 +2101,7 @@ mod tests {
         assert_eq!(first.category, "公共资料");
         assert_eq!(first.tags, vec!["重点", "银行"]);
         assert_eq!(first.source, "被审计单位");
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2124,7 +2124,7 @@ mod tests {
             .unwrap(),
             1
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2150,7 +2150,7 @@ mod tests {
                 .category,
             "未分类"
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2159,7 +2159,7 @@ mod tests {
         assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &[], "公共", &[]).is_err());
         let ids = (0..501).map(|n| format!("asset-{n}")).collect::<Vec<_>>();
         assert!(bulk_update_asset_metadata(root.to_str().unwrap(), &ids, "公共", &[]).is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2179,7 +2179,7 @@ mod tests {
             &["t".repeat(41)]
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2192,7 +2192,7 @@ mod tests {
             &[]
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2211,7 +2211,7 @@ mod tests {
             parsed["payload"]["assets"][0]["asset"]["id"],
             imported.asset_id.unwrap()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn compares_text_asset_versions_with_line_diff() {
@@ -2244,7 +2244,7 @@ mod tests {
         assert!(diff.text_comparable);
         assert_eq!(diff.added_lines, 2);
         assert_eq!(diff.removed_lines, 1);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2252,7 +2252,7 @@ mod tests {
         let (root, _) = fixture();
         assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 0, 1).is_err());
         assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 1).is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2286,7 +2286,7 @@ mod tests {
             assert!(compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).is_err());
             fs::remove_file(root.join("versions/v1.txt")).unwrap();
             fs::remove_file(outside).unwrap();
-            fs::remove_dir_all(root).unwrap();
+            crate::test_support::remove_dir_all_retry(&root);
         }
     }
 
@@ -2316,7 +2316,7 @@ mod tests {
         let diff = compare_asset_versions(root.to_str().unwrap(), "asset-1", 1, 2).unwrap();
         assert!(!diff.text_comparable);
         assert_eq!(diff.from_size_bytes, 1048577);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     // ── U5：资料全文检索 / 索引重建 / 归档排序键 ─────────────────────────
@@ -2350,7 +2350,7 @@ mod tests {
         )
         .unwrap()
         .is_empty());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2395,7 +2395,7 @@ mod tests {
         assert!(body.contains(&name));
         assert!(body.contains("公共资料"));
         drop(connection);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2426,7 +2426,7 @@ mod tests {
             .unwrap();
         assert_eq!(other, 1);
         drop(connection);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -2453,7 +2453,7 @@ mod tests {
             .unwrap();
         assert_eq!(fts_rows, 1);
         drop(connection);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]

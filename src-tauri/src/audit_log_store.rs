@@ -600,7 +600,7 @@ mod tests {
             get_audit_log(path.to_str().unwrap(), &record.id).unwrap(),
             record
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -612,7 +612,7 @@ mod tests {
         assert_eq!(updated.id, created.id);
         assert_ne!(updated.updated_at, "");
         assert_eq!(updated.body_markdown, "复核后内容");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -634,7 +634,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -648,7 +648,7 @@ mod tests {
         oversized = input("body");
         oversized.tags = (0..=MAX_TAGS).map(|n| format!("tag-{n}")).collect();
         assert!(create_audit_log(path.to_str().unwrap(), &oversized).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -658,7 +658,7 @@ mod tests {
         assert!(create_audit_log(path.to_str().unwrap(), &input("[[asset:missing-id]]")).is_err());
         assert!(create_audit_log(path.to_str().unwrap(), &input("[[unsupported:id]]")).is_err());
         assert!(create_audit_log(path.to_str().unwrap(), &input("[[asset:unterminated")).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -688,7 +688,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -701,7 +701,7 @@ mod tests {
             &input(&format!("[[log:{}]]", record.id))
         )
         .is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
     #[test]
     fn parses_asset_sql_and_log_link_types() {
@@ -829,7 +829,7 @@ mod tests {
     fn rejects_nonexistent_log_during_update() {
         let path = project();
         assert!(update_audit_log(path.to_str().unwrap(), "missing-log", &input("body")).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -863,7 +863,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -896,7 +896,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -919,7 +919,7 @@ mod tests {
             list_log_links(path.to_str().unwrap(), &record.id).unwrap()[0].target_type,
             "sql"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -934,14 +934,14 @@ mod tests {
         let backlinks = list_log_backlinks(path.to_str().unwrap(), "log", &first.id).unwrap();
         assert_eq!(backlinks.len(), 1);
         assert_eq!(backlinks[0].source_id, second.id);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
     fn rejects_invalid_backlink_target_type() {
         let path = project();
         assert!(list_log_backlinks(path.to_str().unwrap(), "unknown", "id").is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -965,7 +965,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -976,7 +976,7 @@ mod tests {
         let saved = create_audit_log(path.to_str().unwrap(), &value).unwrap();
         assert!(saved.body_markdown.is_empty());
         assert!(saved.tags.is_empty());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -984,7 +984,7 @@ mod tests {
         let path = project();
         let value = input(&"界".repeat(MAX_LOG_BYTES / 2 + 1));
         assert!(create_audit_log(path.to_str().unwrap(), &value).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
     #[test]
     fn seeds_default_log_templates_idempotently() {
@@ -996,7 +996,7 @@ mod tests {
         assert!(first
             .iter()
             .any(|template| template.id == "builtin-log-funds"));
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1023,7 +1023,7 @@ mod tests {
         .unwrap();
         assert_eq!(updated.version_no, 2);
         assert_eq!(updated.template_content, "## 新检查目标");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1039,7 +1039,7 @@ mod tests {
             },
         )
         .is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1072,7 +1072,7 @@ mod tests {
             },
         )
         .is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1091,7 +1091,7 @@ mod tests {
             render_audit_log_template(path.to_str().unwrap(), &template.id, "2026-12-20").unwrap();
         assert!(rendered.contains("日志测试项目"));
         assert!(rendered.contains("2026-12-20"));
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1101,6 +1101,6 @@ mod tests {
         assert!(
             render_audit_log_template(path.to_str().unwrap(), "missing", &"d".repeat(41)).is_err()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 }

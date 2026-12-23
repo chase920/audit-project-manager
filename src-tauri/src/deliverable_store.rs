@@ -546,7 +546,7 @@ mod tests {
         let p = project();
         let t = template(&p);
         assert_eq!(t.version_no, 1);
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn template_update_increments_version() {
@@ -563,7 +563,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(u.version_no, 2);
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_unknown_output_format() {
@@ -575,7 +575,7 @@ mod tests {
             template_content: "x".into(),
         };
         assert!(save_template(p.to_str().unwrap(), &bad).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_empty_template_name() {
@@ -587,7 +587,7 @@ mod tests {
             template_content: "x".into(),
         };
         assert!(save_template(p.to_str().unwrap(), &bad).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_oversized_template() {
@@ -599,7 +599,7 @@ mod tests {
             template_content: "x".repeat(MAX_TEMPLATE_BYTES + 1),
         };
         assert!(save_template(p.to_str().unwrap(), &bad).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn creates_draft_with_template_version() {
@@ -617,7 +617,7 @@ mod tests {
         .unwrap();
         assert_eq!(d.template_version, 1);
         assert_eq!(d.status, "draft");
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_draft_without_template() {
@@ -632,7 +632,7 @@ mod tests {
             }
         )
         .is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_empty_draft_title() {
@@ -648,7 +648,7 @@ mod tests {
             }
         )
         .is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_oversized_draft() {
@@ -664,7 +664,7 @@ mod tests {
             }
         )
         .is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_missing_source_and_rolls_back_draft() {
@@ -682,7 +682,7 @@ mod tests {
         };
         assert!(create_draft(p.to_str().unwrap(), &input).is_err());
         assert!(list_drafts(p.to_str().unwrap()).unwrap().is_empty());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn rejects_unknown_source_type() {
@@ -699,7 +699,7 @@ mod tests {
             }],
         };
         assert!(create_draft(p.to_str().unwrap(), &input).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn status_requires_review_before_confirmation() {
@@ -718,7 +718,7 @@ mod tests {
         assert!(
             transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "ok").is_err()
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn editing_reviewed_draft_resets_review_state() {
@@ -737,7 +737,7 @@ mod tests {
         transition_draft(p.to_str().unwrap(), &d.id, "reviewed", "reviewer", "check").unwrap();
         let changed = update_draft(p.to_str().unwrap(), &d.id, "修订报告", "new").unwrap();
         assert_eq!(changed.status, "draft");
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn export_manifest_contains_hash_and_sources() {
@@ -758,7 +758,7 @@ mod tests {
                 .unwrap();
         assert_eq!(json["payload"]["draft"]["id"], d.id);
         assert_eq!(json["payloadSha256"].as_str().unwrap().len(), 64);
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -766,7 +766,7 @@ mod tests {
         let p = project();
         assert!(list_templates(p.to_str().unwrap()).unwrap().is_empty());
         assert!(list_drafts(p.to_str().unwrap()).unwrap().is_empty());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -784,14 +784,14 @@ mod tests {
         )
         .unwrap();
         assert!(list_sources(p.to_str().unwrap(), &d.id).unwrap().is_empty());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
     fn get_missing_draft_returns_error() {
         let p = project();
         assert!(get_draft(p.to_str().unwrap(), "missing").is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -804,7 +804,7 @@ mod tests {
             template_content: String::new(),
         };
         assert!(save_template(p.to_str().unwrap(), &input).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -817,7 +817,7 @@ mod tests {
             template_content: "x".into(),
         };
         assert!(save_template(p.to_str().unwrap(), &input).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -835,7 +835,7 @@ mod tests {
                 .output_format,
             "docx"
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -853,7 +853,7 @@ mod tests {
                 .output_format,
             "xlsx"
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -873,7 +873,7 @@ mod tests {
         };
         assert!(create_draft(p.to_str().unwrap(), &input).is_err());
         assert!(list_drafts(p.to_str().unwrap()).unwrap().is_empty());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -897,7 +897,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(list_sources(p.to_str().unwrap(), &d.id).unwrap().len(), 1);
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -910,7 +910,7 @@ mod tests {
         assert_eq!(sources[0].source_version, "v0");
         assert_eq!(sources[0].source_sha256.len(), 64);
         assert!(sources[0].snapshot_json.contains("来源资料.xlsx"));
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -929,7 +929,7 @@ mod tests {
         let after = list_sources(p.to_str().unwrap(), &d.id).unwrap().remove(0);
         assert_eq!(before.source_sha256, after.source_sha256);
         assert!(after.snapshot_json.contains("来源资料.xlsx"));
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -950,7 +950,7 @@ mod tests {
         assert!(
             transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "确认").is_err()
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -970,7 +970,7 @@ mod tests {
             transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "owner", "确认").unwrap();
         assert_eq!(confirmed.status, "confirmed");
         assert!(confirmed.confirmed_at.is_some());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -981,7 +981,7 @@ mod tests {
         assert!(
             transition_draft(p.to_str().unwrap(), &d.id, "confirmed", "reviewer", "跳过").is_err()
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1001,7 +1001,7 @@ mod tests {
         assert!(
             transition_draft(p.to_str().unwrap(), &d.id, "exported", "reviewer", "无效").is_err()
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1019,7 +1019,7 @@ mod tests {
         )
         .unwrap();
         assert!(transition_draft(p.to_str().unwrap(), &d.id, "reviewed", " ", "复核").is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1037,7 +1037,7 @@ mod tests {
                 .len(),
             64
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1050,7 +1050,7 @@ mod tests {
         let edited = update_draft(p.to_str().unwrap(), &d.id, "修订后的报告", "修订正文").unwrap();
         assert_eq!(edited.status, "draft");
         assert!(edited.confirmed_at.is_none());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1071,7 +1071,7 @@ mod tests {
             sources,
         };
         assert!(create_draft(p.to_str().unwrap(), &input).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1097,7 +1097,7 @@ mod tests {
             .unwrap();
         assert_eq!(actor, "auditor");
         assert_eq!(note, "复核记录");
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1118,7 +1118,7 @@ mod tests {
             d.body_markdown,
             "# {{标题}}\n\n## 事项概述\n\n## 核查过程\n\n## 证据与来源\n\n## 人工结论\n"
         );
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 
     #[test]
@@ -1153,6 +1153,6 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("事项概述"));
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
 }

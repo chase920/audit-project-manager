@@ -838,3 +838,24 @@ fn read_project_office_preview(
 ) -> Result<office_preview::OfficePreview, String> {
     office_preview::read_office_preview(std::path::Path::new(&project_path), &relative_path)
 }
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::{fs, path::Path, thread, time::Duration};
+
+    pub(crate) fn remove_dir_all_retry(path: &Path) {
+        for attempt in 0..20 {
+            match fs::remove_dir_all(path) {
+                Ok(()) => return,
+                Err(error) => {
+                    let transient =
+                        cfg!(windows) && matches!(error.raw_os_error(), Some(5) | Some(32));
+                    if !transient || attempt == 19 {
+                        panic!("清理测试目录失败 {}：{error}", path.display());
+                    }
+                    thread::sleep(Duration::from_millis(30 * (attempt + 1)));
+                }
+            }
+        }
+    }
+}

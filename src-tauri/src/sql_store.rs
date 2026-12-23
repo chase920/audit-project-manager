@@ -754,7 +754,7 @@ mod tests {
             versions[0].content_sha256,
             format!("{:x}", Sha256::digest(versions[0].content.as_bytes()))
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -784,7 +784,7 @@ mod tests {
             list_sql_scripts(root.to_str().unwrap()).unwrap()[0].current_version_no,
             2
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -822,7 +822,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -853,7 +853,7 @@ mod tests {
             &run_input("2026-12-20", "", "", "manual-success", "", ""),
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -871,7 +871,7 @@ mod tests {
             &run_input("today", "", "", "execute", "", "")
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -921,7 +921,7 @@ mod tests {
     fn rejects_empty_sql_content() {
         let root = project();
         assert!(create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", "  ").is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -929,14 +929,14 @@ mod tests {
         let root = project();
         let content = "x".repeat(MAX_SCRIPT_BYTES + 1);
         assert!(create_sql_script(root.to_str().unwrap(), "脚本", "MySQL", "", &content).is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
     fn rejects_empty_script_title() {
         let root = project();
         assert!(create_sql_script(root.to_str().unwrap(), " ", "MySQL", "", "SELECT 1;").is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -946,14 +946,14 @@ mod tests {
         assert!(
             create_sql_script(root.to_str().unwrap(), &title, "MySQL", "", "SELECT 1;").is_err()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
     fn rejects_empty_sql_dialect() {
         let root = project();
         assert!(create_sql_script(root.to_str().unwrap(), "脚本", " ", "", "SELECT 1;").is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -963,7 +963,7 @@ mod tests {
         assert!(
             create_sql_script(root.to_str().unwrap(), "脚本", &dialect, "", "SELECT 1;").is_err()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -978,7 +978,7 @@ mod tests {
             "SELECT 1;"
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -989,7 +989,7 @@ mod tests {
         assert!(
             create_sql_script_version(root.to_str().unwrap(), &script.id, " ", "空版本").is_err()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1002,7 +1002,7 @@ mod tests {
             create_sql_script_version(root.to_str().unwrap(), &script.id, &content, "超限")
                 .is_err()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1015,7 +1015,7 @@ mod tests {
             create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", &note)
                 .is_err()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1032,7 +1032,7 @@ mod tests {
             &run_input(" ", "", "", "manual-success", "", "")
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1050,7 +1050,7 @@ mod tests {
             &run_input("today", &executor, "", "manual-success", "", "")
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1063,14 +1063,14 @@ mod tests {
             &run_input("today", "", "", "manual-success", "", "")
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
     fn lists_empty_script_catalog() {
         let root = project();
         assert!(list_sql_scripts(root.to_str().unwrap()).unwrap().is_empty());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1081,7 +1081,7 @@ mod tests {
         let versions = list_sql_script_versions(root.to_str().unwrap(), &script.id).unwrap();
         assert_eq!(versions.len(), 1);
         assert_eq!(versions[0].version_no, 1);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1092,7 +1092,7 @@ mod tests {
         assert!(list_manual_sql_runs(root.to_str().unwrap(), &script.id)
             .unwrap()
             .is_empty());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1121,7 +1121,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1143,7 +1143,7 @@ mod tests {
         let history = list_manual_sql_runs(root.to_str().unwrap(), &script.id).unwrap();
         assert_eq!(history[0].id, run.id);
         assert_eq!(history[0].script_version_id, first.id);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1157,7 +1157,7 @@ mod tests {
             create_sql_script_version(root.to_str().unwrap(), &script.id, "SELECT 2;", "变化")
                 .unwrap();
         assert_ne!(first.content_sha256, second.content_sha256);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1206,7 +1206,7 @@ mod tests {
         ));
         fs::create_dir_all(&root).unwrap();
         assert!(list_sql_scripts(root.to_str().unwrap()).is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1236,7 +1236,7 @@ mod tests {
         assert_eq!(diff.removed_lines, 1);
         assert!(diff.preview.iter().any(|line| line == "- SELECT 1;"));
         assert!(diff.preview.iter().any(|line| line == "+ SELECT 2;"));
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1254,7 +1254,7 @@ mod tests {
                 .unwrap();
         assert!(diff.identical);
         assert_eq!(diff.added_lines + diff.removed_lines, 0);
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1273,7 +1273,7 @@ mod tests {
             &version.id
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1288,7 +1288,7 @@ mod tests {
             "missing"
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1318,7 +1318,7 @@ mod tests {
             &second.id
         )
         .is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1337,7 +1337,7 @@ mod tests {
         assert_eq!(restored.version_no, 3);
         assert_eq!(restored.content, "SELECT 1;");
         assert_eq!(versions[2].content, "SELECT 1;");
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1354,7 +1354,7 @@ mod tests {
             restore_sql_script_version(root.to_str().unwrap(), &script.id, "missing", "恢复")
                 .is_err()
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -1386,13 +1386,13 @@ mod tests {
             parsed["manifest"]["payloadSha256"].as_str().unwrap().len(),
             64
         );
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
     fn rejects_export_for_missing_script() {
         let root = project();
         assert!(export_sql_script_bundle(root.to_str().unwrap(), "missing").is_err());
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&root);
     }
 }

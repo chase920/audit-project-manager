@@ -71,6 +71,38 @@ pub struct RestoreReport {
     pub resulting_schema_version: i64,
 }
 
+fn is_windows_lock_error(error: &str) -> bool {
+    cfg!(windows)
+        && (error.contains("os error 5")
+            || error.contains("os error 32")
+            || error.contains("Access is denied")
+            || error.contains("being used by another process"))
+}
+
+fn retry_windows_lock<T>(mut operation: impl FnMut() -> Result<T, String>) -> Result<T, String> {
+    let mut last_error = String::new();
+    for attempt in 0..10 {
+        match operation() {
+            Ok(value) => return Ok(value),
+            Err(error) => {
+                if !is_windows_lock_error(&error) || attempt == 9 {
+                    return Err(error);
+                }
+                last_error = error;
+                std::thread::sleep(Duration::from_millis(40 * (attempt + 1)));
+            }
+        }
+    }
+    Err(last_error)
+}
+
+fn sqlite_database_path(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    #[cfg(windows)]
+    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+    text.into_owned()
+}
+
 fn hash_file(path: &Path) -> Result<(u64, String), String> {
     let mut file = File::open(path).map_err(|e| format!("打开文件用于校验失败：{e}"))?;
     let mut hasher = Sha256::new();
@@ -203,6 +235,10 @@ fn validate_destination(path: &Path) -> Result<(PathBuf, String), String> {
 }
 
 pub fn backup_project(project_path: &str, destination_path: &str) -> Result<BackupResult, String> {
+    retry_windows_lock(|| backup_project_once(project_path, destination_path))
+}
+
+fn backup_project_once(project_path: &str, destination_path: &str) -> Result<BackupResult, String> {
     crate::project_store::open_project(project_path)?;
     let root = project_root(project_path)?;
     let (destination, name) = validate_destination(Path::new(destination_path))?;
@@ -232,11 +268,9 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         source_db
             .busy_timeout(Duration::from_secs(10))
             .map_err(|e| e.to_string())?;
+        let vacuum_target = sqlite_database_path(&target_database);
         source_db
-            .execute(
-                "VACUUM INTO ?1",
-                [target_database.to_string_lossy().as_ref()],
-            )
+            .execute("VACUUM INTO ?1", [vacuum_target.as_str()])
             .map_err(|e| format!("创建一致性 SQLite 快照失败：{e}"))?;
         drop(source_db);
 
@@ -289,6 +323,7 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         let schema_version: i64 = source_connection
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(|e| e.to_string())?;
+        drop(source_connection);
         let manifest = BackupManifest {
             schema_version: 1,
             app_version: env!("CARGO_PKG_VERSION").into(),
@@ -310,6 +345,7 @@ pub fn backup_project(project_path: &str, destination_path: &str) -> Result<Back
         connection.execute("INSERT INTO backup_records (id,backup_path,manifest_sha256,created_at,status,manifest_json) VALUES (?1,?2,?3,?4,'completed',?5)",
             params![manifest.backup_id,destination.to_string_lossy(),manifest_hash,manifest.created_at,String::from_utf8_lossy(&manifest_bytes).to_string()])
             .map_err(|e| format!("备份已创建于 {}，但写入项目备份历史失败：{e}",destination.display()))?;
+        drop(connection);
         Ok(BackupResult {
             backup_id: manifest.backup_id,
             backup_path: destination.to_string_lossy().to_string(),
@@ -452,6 +488,13 @@ pub fn verify_backup(backup_path: &str) -> Result<BackupResult, String> {
 }
 
 pub fn restore_project(backup_path: &str, destination_path: &str) -> Result<RestoreReport, String> {
+    retry_windows_lock(|| restore_project_once(backup_path, destination_path))
+}
+
+fn restore_project_once(
+    backup_path: &str,
+    destination_path: &str,
+) -> Result<RestoreReport, String> {
     let (manifest, _manifest_hash, total) = load_and_verify_manifest(Path::new(backup_path))?;
     let backup_root = Path::new(backup_path)
         .canonicalize()
@@ -561,8 +604,8 @@ mod tests {
         assert_eq!(r.file_count, 2);
         assert_eq!(r.manifest_sha256.len(), 64);
         assert!(out.join("manifest.json").is_file());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(out.parent().unwrap()).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(out.parent().unwrap());
     }
     #[test]
     fn verify_backup_accepts_intact_package() {
@@ -570,8 +613,8 @@ mod tests {
         let out = temp("verify").join("backup");
         backup_project(p.to_str().unwrap(), out.to_str().unwrap()).unwrap();
         assert!(verify_backup(out.to_str().unwrap()).is_ok());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(out.parent().unwrap()).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(out.parent().unwrap());
     }
     #[test]
     fn restore_recreates_project_and_files() {
@@ -587,16 +630,16 @@ mod tests {
             "bank evidence"
         );
         assert!(target.join(".audit/project.db").is_file());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn refuses_existing_backup_destination() {
         let p = project();
         let out = temp("existing");
         assert!(backup_project(p.to_str().unwrap(), out.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(out).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&out);
     }
     #[test]
     fn refuses_existing_restore_destination() {
@@ -607,8 +650,8 @@ mod tests {
         let target = root.join("target");
         fs::create_dir(&target).unwrap();
         assert!(restore_project(backup.to_str().unwrap(), target.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn detects_tampered_backup_file() {
@@ -618,8 +661,8 @@ mod tests {
         backup_project(p.to_str().unwrap(), backup.to_str().unwrap()).unwrap();
         fs::write(backup.join("01_资料/银行.txt"), "tampered").unwrap();
         assert!(verify_backup(backup.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn detects_manifest_tampering() {
@@ -629,8 +672,8 @@ mod tests {
         backup_project(p.to_str().unwrap(), backup.to_str().unwrap()).unwrap();
         fs::write(backup.join("manifest.json"), "{}").unwrap();
         assert!(verify_backup(backup.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn rejects_unsafe_manifest_path() {
@@ -669,8 +712,8 @@ mod tests {
         fs::write(&path, bytes).unwrap();
         fs::write(backup.join("manifest.sha256"), hash).unwrap();
         assert!(verify_backup(backup.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn refuses_project_with_symlink() {
@@ -685,15 +728,15 @@ mod tests {
             assert!(backup_project(p.to_str().unwrap(), out.to_str().unwrap()).is_err());
             fs::remove_file(p.join("external-link")).unwrap();
             fs::remove_file(outside).unwrap();
-            fs::remove_dir_all(p).unwrap();
-            fs::remove_dir_all(out.parent().unwrap()).unwrap();
+            crate::test_support::remove_dir_all_retry(&p);
+            crate::test_support::remove_dir_all_retry(out.parent().unwrap());
         }
     }
     #[test]
     fn backup_rejects_destination_inside_project() {
         let p = project();
         assert!(backup_project(p.to_str().unwrap(), p.join("backup").to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
     }
     #[test]
     fn restore_rejects_future_schema() {
@@ -709,8 +752,8 @@ mod tests {
         fs::write(&path, bytes).unwrap();
         fs::write(backup.join("manifest.sha256"), hash).unwrap();
         assert!(verify_backup(backup.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
 
     #[test]
@@ -744,8 +787,8 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 1);
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn rejects_unregistered_extra_backup_file() {
@@ -755,8 +798,8 @@ mod tests {
         backup_project(p.to_str().unwrap(), out.to_str().unwrap()).unwrap();
         fs::write(out.join("extra.txt"), "not in manifest").unwrap();
         assert!(verify_backup(out.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn rejects_missing_manifest_entry_file() {
@@ -766,8 +809,8 @@ mod tests {
         backup_project(p.to_str().unwrap(), out.to_str().unwrap()).unwrap();
         fs::remove_file(out.join("01_资料/银行.txt")).unwrap();
         assert!(verify_backup(out.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn restore_rejects_manifest_project_id_mismatch() {
@@ -788,8 +831,8 @@ mod tests {
         )
         .is_err());
         assert!(!root.join("restored").exists());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn restore_rejects_target_inside_backup_package() {
@@ -802,16 +845,16 @@ mod tests {
             out.join("restored").to_str().unwrap()
         )
         .is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn refuses_backup_from_uninitialized_folder() {
         let p = temp("not-project");
         let out = temp("not-project-out").join("backup");
         assert!(backup_project(p.to_str().unwrap(), out.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(out.parent().unwrap()).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(out.parent().unwrap());
     }
     #[test]
     fn rejects_symlink_inside_backup_package() {
@@ -827,8 +870,8 @@ mod tests {
             symlink(&outside, out.join("link")).unwrap();
             assert!(verify_backup(out.to_str().unwrap()).is_err());
             fs::remove_file(out.join("link")).unwrap();
-            fs::remove_dir_all(p).unwrap();
-            fs::remove_dir_all(root).unwrap();
+            crate::test_support::remove_dir_all_retry(&p);
+            crate::test_support::remove_dir_all_retry(&root);
         }
     }
 
@@ -846,8 +889,8 @@ mod tests {
         fs::write(&path, bytes).unwrap();
         fs::write(out.join("manifest.sha256"), hash).unwrap();
         assert!(verify_backup(out.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn rejects_duplicate_paths_after_separator_normalization() {
@@ -865,8 +908,8 @@ mod tests {
         fs::write(&path, bytes).unwrap();
         fs::write(out.join("manifest.sha256"), hash).unwrap();
         assert!(verify_backup(out.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn rejects_symlink_backup_root() {
@@ -881,8 +924,8 @@ mod tests {
             symlink(&out, &link).unwrap();
             assert!(verify_backup(link.to_str().unwrap()).is_err());
             fs::remove_file(link).unwrap();
-            fs::remove_dir_all(p).unwrap();
-            fs::remove_dir_all(root).unwrap();
+            crate::test_support::remove_dir_all_retry(&p);
+            crate::test_support::remove_dir_all_retry(&root);
         }
     }
     #[test]
@@ -896,8 +939,8 @@ mod tests {
             symlink(&outside, &link).unwrap();
             assert!(validate_destination(&link.join("restored")).is_err());
             fs::remove_file(link).unwrap();
-            fs::remove_dir_all(root).unwrap();
-            fs::remove_dir_all(outside).unwrap();
+            crate::test_support::remove_dir_all_retry(&root);
+            crate::test_support::remove_dir_all_retry(&outside);
         }
     }
     #[test]
@@ -923,8 +966,8 @@ mod tests {
             .unwrap();
         assert_eq!(db.sha256.len(), 64);
         assert!(db.size_bytes > 0);
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
     #[test]
     fn refuses_destination_parent_that_is_missing() {
@@ -932,7 +975,7 @@ mod tests {
         let root = temp("missing-parent");
         let target = root.join("not-created").join("backup");
         assert!(backup_project(p.to_str().unwrap(), target.to_str().unwrap()).is_err());
-        fs::remove_dir_all(p).unwrap();
-        fs::remove_dir_all(root).unwrap();
+        crate::test_support::remove_dir_all_retry(&p);
+        crate::test_support::remove_dir_all_retry(&root);
     }
 }

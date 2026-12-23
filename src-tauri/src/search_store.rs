@@ -496,7 +496,7 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].entity_type, "asset");
         assert_eq!(hits[0].relative_path, "01_调阅资料/公共/银行流水.xlsx");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -506,7 +506,7 @@ mod tests {
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         let hits = search_project(&path.to_string_lossy(), "bank_ledger", 10).unwrap();
         assert_eq!(hits[0].entity_type, "sql");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -518,7 +518,7 @@ mod tests {
             search_project(&path.to_string_lossy(), "仓库盘点表", 10).unwrap()[0].id,
             "l1"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -530,7 +530,7 @@ mod tests {
             search_project(&path.to_string_lossy(), "合同金额", 10).unwrap()[0].entity_type,
             "anomaly"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -564,7 +564,7 @@ mod tests {
         assert!(search_project(&path.to_string_lossy(), "旧文件", 10)
             .unwrap()
             .is_empty());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -574,7 +574,7 @@ mod tests {
             .unwrap()
             .is_empty());
         assert!(search_project(&path.to_string_lossy(), &"检".repeat(257), 10).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -602,7 +602,7 @@ mod tests {
                 .len(),
             MAX_LIMIT
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -615,8 +615,8 @@ mod tests {
         assert!(search_project(&second.to_string_lossy(), "机密测试词", 10)
             .unwrap()
             .is_empty());
-        fs::remove_dir_all(first).unwrap();
-        fs::remove_dir_all(second).unwrap();
+        crate::test_support::remove_dir_all_retry(&first);
+        crate::test_support::remove_dir_all_retry(&second);
     }
 
     #[test]
@@ -627,7 +627,7 @@ mod tests {
         let hits = search_project(&path.to_string_lossy(), "对账单", 10).unwrap();
         assert_eq!(hits[0].entity_type, "template");
         assert_eq!(hits[0].id, "t1");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -637,7 +637,7 @@ mod tests {
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         let hits = search_project(&path.to_string_lossy(), "  余额  ", 10).unwrap();
         assert_eq!(hits.len(), 1);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -651,7 +651,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -663,7 +663,7 @@ mod tests {
             .unwrap()
             .remove(0);
         assert!(hit.snippet.contains("⟦") && hit.snippet.contains("⟧"));
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -675,7 +675,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -688,7 +688,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -720,7 +720,7 @@ mod tests {
             )
             .unwrap();
         assert_ne!(before, after);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -741,14 +741,14 @@ mod tests {
                 .len(),
             DEFAULT_LIMIT
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
     fn accepts_query_at_exact_character_limit() {
         let path = project();
         assert!(search_project(&path.to_string_lossy(), &"z".repeat(MAX_QUERY_CHARS), 10).is_ok());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -759,7 +759,7 @@ mod tests {
         ));
         fs::create_dir_all(&path).unwrap();
         assert!(search_project(&path.to_string_lossy(), "term", 10).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -776,7 +776,7 @@ mod tests {
             search_project(&path.to_string_lossy(), "current_public_token", 10).unwrap()[0].id,
             "s2"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -791,7 +791,7 @@ mod tests {
         assert_eq!(hit.title, "应收账款异常");
         assert_eq!(hit.entity_type, "anomaly");
         assert!(!hit.updated_at.is_empty());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -803,7 +803,7 @@ mod tests {
             .unwrap()
             .remove(0);
         assert_eq!(hit.id, "n3");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -818,7 +818,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -836,7 +836,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -845,7 +845,7 @@ mod tests {
         seed(&path, "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at) VALUES ('a9', 'assets/quote.txt', '引号测试资料.txt', 1, 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd', 'now')");
         rebuild_search_index(&path.to_string_lossy()).unwrap();
         assert!(search_project(&path.to_string_lossy(), "引号\"测试", 10).is_ok());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -861,7 +861,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(version, 1);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -874,7 +874,7 @@ mod tests {
             symlink(&path, &link).unwrap();
             assert!(search_project(link.to_str().unwrap(), "term", 10).is_err());
             fs::remove_file(link).unwrap();
-            fs::remove_dir_all(path).unwrap();
+            crate::test_support::remove_dir_all_retry(&path);
         }
     }
 
@@ -891,7 +891,7 @@ mod tests {
             assert!(search_project(&path.to_string_lossy(), "term", 10).is_err());
             fs::remove_file(&database).unwrap();
             fs::rename(moved, database).unwrap();
-            fs::remove_dir_all(path).unwrap();
+            crate::test_support::remove_dir_all_retry(&path);
         }
     }
 
@@ -913,7 +913,7 @@ mod tests {
                 .len(),
             MAX_LIMIT
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -929,7 +929,7 @@ mod tests {
             search_project(&path.to_string_lossy(), "成本费用", 10).unwrap()[0].entity_type,
             "sql"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -949,6 +949,6 @@ mod tests {
             )
             .unwrap();
         assert_eq!(fingerprint.len(), 64);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 }

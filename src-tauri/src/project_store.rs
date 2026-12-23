@@ -609,7 +609,7 @@ mod tests {
         assert_eq!(table_count, 11);
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -636,7 +636,7 @@ mod tests {
         .is_err());
         assert_eq!(open_project(&path.to_string_lossy()).unwrap().id, "p-1");
 
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -648,7 +648,7 @@ mod tests {
         assert!(open_project(&path.to_string_lossy())
             .unwrap_err()
             .contains("尚未初始化"));
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -664,7 +664,7 @@ mod tests {
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -677,7 +677,7 @@ mod tests {
         assert!(error.contains("高于当前应用支持版本"));
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -696,7 +696,7 @@ mod tests {
         assert_eq!(version, 0);
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -717,7 +717,7 @@ mod tests {
         assert!(error.is_err());
 
         drop(connection);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -733,7 +733,7 @@ mod tests {
             assert!(root(&alias.to_string_lossy()).is_err());
 
             fs::remove_file(alias).unwrap();
-            fs::remove_dir_all(actual).unwrap();
+            crate::test_support::remove_dir_all_retry(&actual);
         }
     }
     fn assert_rejected(connection: &Connection, sql: &str) {
@@ -783,7 +783,7 @@ mod tests {
             assert!(result.is_err(), "identifier should be rejected: {id}");
         }
 
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -814,7 +814,7 @@ mod tests {
         }
 
         assert!(!path.join(".audit").exists());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -980,7 +980,7 @@ mod tests {
         );
 
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 
     #[test]
@@ -1020,7 +1020,7 @@ mod tests {
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
 
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 
     #[test]
@@ -1079,7 +1079,7 @@ mod tests {
         assert_eq!(table_count, 1);
 
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 
     #[test]
@@ -1115,6 +1115,6 @@ mod tests {
             .unwrap();
         assert_eq!(version, CURRENT_SCHEMA_VERSION);
         drop(connection);
-        fs::remove_dir_all(directory).unwrap();
+        crate::test_support::remove_dir_all_retry(&directory);
     }
 }

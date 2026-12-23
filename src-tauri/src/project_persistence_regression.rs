@@ -76,7 +76,7 @@ fn u4_01_migration_reaches_latest_schema_version() {
     assert_eq!(schema_version(&root), CURRENT_SCHEMA_VERSION);
     assert!(table_exists(&root, "search_assets"));
     assert!(table_exists(&root, "search_assets_fts"));
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn u4_02_migration_is_repeatable_without_data_loss() {
     let assets = asset_store::list_assets(&root.to_string_lossy()).unwrap();
     assert_eq!(assets.len(), 1);
     assert_eq!(assets[0].id, imported.asset_id.unwrap());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn u4_03_schema_v5_upgrade_preserves_existing_data() {
     let assets = asset_store::list_assets(&root.to_string_lossy()).unwrap();
     assert_eq!(assets.len(), 1);
     assert_eq!(assets[0].id, imported.asset_id.unwrap());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn u4_04_future_schema_version_is_rejected_without_downgrade() {
         "unexpected error: {error}"
     );
     assert_eq!(schema_version(&root), 99);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn u4_05_corrupted_database_is_rejected() {
     let root = new_project(&temp, "损坏数据库");
     fs::write(root.join(".audit/project.db"), b"definitely not sqlite").unwrap();
     assert!(project_store::open_project(&root.to_string_lossy()).is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[cfg(unix)]
@@ -178,7 +178,7 @@ fn u4_06_symlinked_metadata_is_rejected() {
     fs::rename(root.join(".audit"), &real).unwrap();
     std::os::unix::fs::symlink(&real, root.join(".audit")).unwrap();
     assert!(project_store::open_project(&root.to_string_lossy()).is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[cfg(unix)]
@@ -190,7 +190,7 @@ fn u4_07_symlinked_database_file_is_rejected() {
     fs::rename(root.join(".audit/project.db"), &real).unwrap();
     std::os::unix::fs::symlink(&real, root.join(".audit/project.db")).unwrap();
     assert!(project_store::open_project(&root.to_string_lossy()).is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 // ── ② 项目初始化 / 重开 / 多项目隔离 ────────────────────────────────────────
@@ -212,7 +212,7 @@ fn u4_08_initialize_creates_standard_folder_tree() {
     ] {
         assert!(root.join(folder).is_dir(), "missing {folder}");
     }
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -229,7 +229,7 @@ fn u4_09_initialize_is_idempotent_for_same_identity() {
     )
     .unwrap();
     assert_eq!(reopened.name, "幂等初始化");
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -242,7 +242,7 @@ fn u4_10_reopen_recovers_project_metadata() {
     assert_eq!(reopened.dialect, "标准 SQL");
     assert_eq!(reopened.tags, vec!["回归"]);
     assert_eq!(reopened.audit_period.as_deref(), Some("2026年度"));
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -251,7 +251,7 @@ fn u4_11_open_rejects_uninitialized_directory() {
     let empty = temp.join("empty");
     fs::create_dir_all(&empty).unwrap();
     assert!(project_store::open_project(&empty.to_string_lossy()).is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn u4_12_switch_between_projects_keeps_data_isolated() {
             .len(),
         0
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn u4_13_two_projects_have_independent_sql_scripts() {
             .len(),
         0
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn u4_14_two_projects_have_independent_logs_and_backlinks() {
             .len(),
         0
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn u4_15_project_cannot_be_replaced_by_another_identity() {
             .name,
         "原项目"
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 // ── ③ 资料 / 版本 / 搜索索引的持久化一致性 ─────────────────────────────────
@@ -373,7 +373,7 @@ fn u4_16_import_persists_bytes_hash_and_version() {
         asset_store::list_asset_versions(&root.to_string_lossy(), &listed[0].id).unwrap();
     assert_eq!(versions.len(), 1);
     assert_eq!(versions[0].version_no, 1);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -396,7 +396,7 @@ fn u4_17_duplicate_import_is_reported_without_copy() {
             .len(),
         1
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -422,7 +422,7 @@ fn u4_18_asset_versions_survive_reopen_and_compare() {
         asset_store::compare_asset_versions(&root.to_string_lossy(), &asset_id, 1, 2).unwrap();
     assert_eq!(comparison.from_version_no, 1);
     assert_eq!(comparison.to_version_no, 2);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -445,7 +445,7 @@ fn u4_19_asset_metadata_update_syncs_search_index() {
     asset_store::update_asset_metadata(&root.to_string_lossy(), &asset_id, &update).unwrap();
     let results = asset_store::search_assets(&root.to_string_lossy(), "专门资料").unwrap();
     assert!(results.iter().any(|item| item.id == asset_id));
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -461,7 +461,7 @@ fn u4_20_search_index_rebuild_is_persistent_after_reopen() {
     project_store::open_project(&root.to_string_lossy()).unwrap();
     let results = asset_store::search_assets(&root.to_string_lossy(), "持久关键字").unwrap();
     assert_eq!(results.len(), 1);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 // ── ④ SQL 精确版本绑定 / 人工登记 / 校验 ───────────────────────────────────
@@ -478,7 +478,7 @@ fn u4_21_sql_script_versions_keep_exact_history() {
     assert_eq!(versions.len(), 2);
     assert_eq!(versions.iter().map(|v| v.version_no).max(), Some(2));
     assert_eq!(v2.version_no, 2);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -504,7 +504,7 @@ fn u4_22_manual_sql_run_binds_exact_version() {
     assert_eq!(run.script_version_id, version);
     let runs = sql_store::list_manual_sql_runs(&path, &script.id).unwrap();
     assert_eq!(runs.len(), 1);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -536,7 +536,7 @@ fn u4_24_sql_run_rejects_unknown_outcome() {
         note: String::new(),
     };
     assert!(sql_store::record_manual_sql_run(&path, &script.id, &version, &input).is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 // ── ⑤ 日志链接与内部证据链 ─────────────────────────────────────────────────
@@ -562,7 +562,7 @@ fn u4_25_log_wikilink_creates_evidence_link_and_backlink() {
     assert_eq!(links[0].target_id, asset_id);
     let backlinks = audit_log_store::list_log_backlinks(&path, "asset", &asset_id).unwrap();
     assert_eq!(backlinks.len(), 1);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -578,7 +578,7 @@ fn u4_26_log_wikilink_to_missing_target_is_rejected() {
         body_markdown: "引用 [[asset:asset-不存在]]".into(),
     };
     assert!(audit_log_store::create_audit_log(&path, &input).is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -602,7 +602,7 @@ fn u4_27_log_update_replaces_previous_links() {
     assert!(audit_log_store::list_log_links(&path, &log.id)
         .unwrap()
         .is_empty());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -630,7 +630,7 @@ fn u4_28_log_template_round_trip_and_render() {
     .unwrap();
     let body = audit_log_store::render_audit_log_template(&path, &saved.id, "2026-12-21").unwrap();
     assert_eq!(body, "2026-12-21 检查记录");
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 // ── ⑥ 备份/导出清单与收口验证 ──────────────────────────────────────────────
@@ -649,7 +649,7 @@ fn u4_29_asset_manifest_export_is_deterministic() {
         parsed["manifest"]["payloadSha256"].as_str().unwrap().len(),
         64
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -684,7 +684,7 @@ fn u4_31_reopen_after_external_delete_of_staging_file_keeps_index_valid() {
     asset_store::rebuild_asset_search_index(&path).unwrap();
     let found = asset_store::search_assets(&path, "一致性").unwrap();
     assert_eq!(found.len(), 1);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -711,7 +711,7 @@ fn u4_32_project_checklist_round_trip_in_registry_module_schema() {
         .unwrap();
     assert_eq!(tables, 4);
     drop(connection);
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[cfg(unix)]
@@ -722,7 +722,7 @@ fn u4_33_rebuild_index_rejects_symlinked_project_root() {
     let alias = temp.join("alias");
     std::os::unix::fs::symlink(&root, &alias).unwrap();
     assert!(asset_store::rebuild_asset_search_index(&alias.to_string_lossy()).is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[cfg(unix)]
@@ -737,7 +737,7 @@ fn u4_34_asset_import_rejects_symlinked_source() {
         asset_store::import_asset(&root.to_string_lossy(), &link.to_string_lossy(), "公共")
             .is_err()
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -763,7 +763,7 @@ fn u4_35_project_initialization_rejects_invalid_identity() {
         &[]
     )
     .is_err());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -773,7 +773,7 @@ fn u4_36_opening_project_never_creates_database_in_foreign_dir() {
     fs::create_dir_all(&foreign).unwrap();
     assert!(project_store::open_project(&foreign.to_string_lossy()).is_err());
     assert!(!foreign.join(".audit/project.db").exists());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -795,7 +795,7 @@ fn u4_37_multiple_projects_keep_search_indexes_separate() {
             .len(),
         0
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -811,7 +811,7 @@ fn u4_38_rebuild_index_is_noop_on_empty_project() {
             .unwrap()
             .is_empty()
     );
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -839,7 +839,7 @@ fn u4_39_reopen_preserves_audit_log_tags_and_category() {
     assert!(audit_log_store::list_audit_logs(&path, "", "日常检查")
         .unwrap()
         .is_empty());
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }
 
 #[test]
@@ -864,5 +864,5 @@ fn u4_40_project_database_schema_tables_are_all_present() {
     ] {
         assert!(table_exists(&root, table), "missing table {table}");
     }
-    fs::remove_dir_all(temp).unwrap();
+    crate::test_support::remove_dir_all_retry(&temp);
 }

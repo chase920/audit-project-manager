@@ -664,7 +664,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -672,7 +672,7 @@ mod tests {
         let path = project();
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-002")).unwrap();
         assert_eq!(get_anomaly(path.to_str().unwrap(), &item.id).unwrap(), item);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -680,7 +680,7 @@ mod tests {
         let path = project();
         create_anomaly(path.to_str().unwrap(), &input("YC-003")).unwrap();
         assert!(create_anomaly(path.to_str().unwrap(), &input("YC-003")).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -689,14 +689,14 @@ mod tests {
         let item = create_anomaly(path.to_str().unwrap(), &input("YC-004")).unwrap();
         let saved = update_anomaly(path.to_str().unwrap(), &item.id, &update()).unwrap();
         assert_eq!(saved.resolution, "已取得补充凭证并完成调整");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
     fn rejects_update_for_missing_anomaly() {
         let path = project();
         assert!(update_anomaly(path.to_str().unwrap(), "missing", &update()).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -723,7 +723,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -747,7 +747,7 @@ mod tests {
                 .status,
             "已关闭"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -758,7 +758,7 @@ mod tests {
             transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
                 .is_err()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -770,7 +770,7 @@ mod tests {
         assert_eq!(history.len(), 2);
         assert_eq!(history[1].actor, "复核人");
         assert_eq!(history[1].from_status, "待核实");
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -789,7 +789,7 @@ mod tests {
                 .status,
             "核实中"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -803,7 +803,7 @@ mod tests {
                 .status,
             "核实中"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -818,7 +818,7 @@ mod tests {
         assert!(create_anomaly(path.to_str().unwrap(), &value).is_err());
         value.issue_number = "N".repeat(41);
         assert!(create_anomaly(path.to_str().unwrap(), &value).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -830,7 +830,7 @@ mod tests {
         value = input("YC-013");
         value.category = "类".repeat(41);
         assert!(create_anomaly(path.to_str().unwrap(), &value).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -839,7 +839,7 @@ mod tests {
         let mut value = input("YC-014");
         value.description = "x".repeat(MAX_DESCRIPTION_BYTES + 1);
         assert!(create_anomaly(path.to_str().unwrap(), &value).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -851,7 +851,7 @@ mod tests {
         value = input("YC-016");
         value.occurrence_date = "d".repeat(41);
         assert!(create_anomaly(path.to_str().unwrap(), &value).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -866,7 +866,7 @@ mod tests {
             transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
                 .is_err()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -895,7 +895,7 @@ mod tests {
                 .len(),
             1
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -910,7 +910,7 @@ mod tests {
             "supports"
         )
         .is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -921,7 +921,7 @@ mod tests {
             link_anomaly_evidence(path.to_str().unwrap(), &item.id, "file", "id", "supports")
                 .is_err()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -936,7 +936,7 @@ mod tests {
             "unknown"
         )
         .is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -950,7 +950,7 @@ mod tests {
             "supports"
         )
         .is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -980,7 +980,7 @@ mod tests {
             "supports"
         )
         .is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -993,7 +993,7 @@ mod tests {
         change = transition("核实中");
         change.note = "n".repeat(2001);
         assert!(transition_anomaly_status(path.to_str().unwrap(), &item.id, &change).is_err());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1003,7 +1003,7 @@ mod tests {
         assert!(list_anomaly_evidence(path.to_str().unwrap(), &item.id)
             .unwrap()
             .is_empty());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1023,7 +1023,7 @@ mod tests {
             transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中"))
                 .unwrap();
         assert!(reopened.closed_at.is_none());
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
     #[test]
     fn rejects_transition_skipping_required_verification_stage() {
@@ -1033,7 +1033,7 @@ mod tests {
             transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("待整改"))
                 .is_err()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1048,7 +1048,7 @@ mod tests {
             transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("核实中"))
                 .is_err()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1072,7 +1072,7 @@ mod tests {
                 .target_type,
             "log"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1099,7 +1099,7 @@ mod tests {
             .target_type,
             "sql"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1144,7 +1144,7 @@ mod tests {
             .target_type,
             "sql_run"
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1162,7 +1162,7 @@ mod tests {
             transition_anomaly_status(path.to_str().unwrap(), &item.id, &transition("已关闭"))
                 .is_err()
         );
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1198,7 +1198,7 @@ mod tests {
         let links = list_anomaly_evidence(path.to_str().unwrap(), &anomaly.id).unwrap();
         assert_eq!(links[0].source_sha256, link.source_sha256);
         assert!(links[0].source_snapshot_json.contains("银行流水.xlsx"));
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 
     #[test]
@@ -1215,6 +1215,6 @@ mod tests {
             .iter()
             .any(|item| item.status == "核实中" && item.count == 1));
         assert_eq!(dashboard.evidence_count, 0);
-        fs::remove_dir_all(path).unwrap();
+        crate::test_support::remove_dir_all_retry(&path);
     }
 }
