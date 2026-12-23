@@ -8,21 +8,26 @@
 **SQL 边界：**仅保存、分类、注释和版本管理 SQL 脚本，可提供语法高亮与离线静态校验；不连接数据库、不执行 SQL、不保存生产凭据、不自动操作浏览器。
 
 ## 当前开发状态
-已具备桌面工作台、项目驾驶舱、个人资料/Word 导出、主题和显示设置。项目创建/打开已开始迁移至 Rust + SQLite：当前可初始化项目数据库和标准目录，并从数据库读取项目主记录。项目列表缓存、驾驶舱任务、个人资料和显示偏好仍部分使用 localStorage。资料导入、SQL 管理、日志、异常、证据关系和全文搜索仍待开发。
+基线：`integration/rebuild-develop-2026-12-22 @ e71f774`（PR #117 集成收口，schema **v8**，83 个 Tauri command，24 张表）。
 
-本项目尚未达到稳定正式版标准。请以 [路线图](docs/ROADMAP.md)、[更新日志](CHANGELOG.md)、[开发历史](docs/DEVELOPMENT_HISTORY.md) 和 Actions 验证为准。
+- **后端已落地**：项目初始化/打开、资料导入与版本快照、SQL 脚本版本与人工运行记录、检查日志、异常事项与 7 态流转、证据关系、成果模板/草稿/来源快照、FTS5 全文检索、一致性备份与恢复、Office/WPS OOXML 只读预览。
+- **前端已接线**：桌面工作台、项目驾驶舱、个人资料/Word 导出、主题与显示设置，以及跨模块业务工作台（异常事项、SQL 版本、全文检索、成果草稿、备份恢复）与 Office 预览弹窗；项目列表缓存、驾驶舱任务、个人资料与显示偏好仍部分依赖 localStorage。
+- **当前阶段**：S0 集成收口（CI 质量门禁、文档事实基线对齐、UI P0 设计令牌）→ S1 Windows 10/11 实机验收。**尚未达到稳定正式版标准**；实机验收通过前冻结新业务功能与 UI P1/P2 重构。
+
+请以 [路线图](docs/ROADMAP.md)、[数据模型](docs/DATA_MODEL.md)、[Office 预览矩阵](docs/OFFICE_PREVIEW_MATRIX.md)、[已知问题](docs/KNOWN_ISSUES.md) 和 Actions 验证为准。
 
 ## 测试安装包
 - Windows 滚动测试包（每次合并进 `develop` 自动重建并覆盖）：[test-build-latest](https://github.com/chase920/audit-project-manager/releases/tag/test-build-latest)。校验方式与测试范围见 [docs/TEST_BUILD.md](docs/TEST_BUILD.md)。
 - UOS 20 预编译包：[v0.1.0-uos20](https://github.com/chase920/audit-project-manager/releases/tag/v0.1.0-uos20)（Tauri 1.8 / `uos/tauri1` 分支构建）。
 
 ## 技术路线
+**当前已采用**：
 - Rust + Tauri 2：桌面应用与核心业务
-- React + TypeScript：用户界面
-- SQLite + FTS5：本地元数据和全文检索
-- CodeMirror 6：Markdown / SQL 编辑
-- PDF.js：PDF 预览
-- Cytoscape.js：文件关系地图
+- React + TypeScript + Vite：用户界面
+- SQLite + FTS5：本地元数据、关系与全文检索（中文查询当前使用字面 `LIKE` 临时兜底，正式 trigram/预分词方案排期 S2）
+- Zip + 自研 OOXML 只读解析：DOCX / XLSX / PPTX 及兼容 WPS ZIP 容器预览（详见 [格式矩阵](docs/OFFICE_PREVIEW_MATRIX.md)）
+
+**后续评估（未引入，勿视为已实现）**：CodeMirror 6 编辑器、PDF.js、Cytoscape.js 图谱、Tantivy 中文分词。
 
 ## 安全原则
 仓库仅存放源代码、开发文档和虚构测试数据。严禁提交真实审计资料、客户数据、项目数据库、凭据或生产连接信息。项目资料默认留在用户本地设备。

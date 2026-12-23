@@ -1,6 +1,7 @@
 # Development Roadmap
 
 > 勾选表示已有可核验实现；平台验收另行记录，UI 原型不计作完整业务模块。
+> **2026-12-23 事实基线校准**：以下十轮计划为历史规划，实际执行以 PR #117（`integration/rebuild-develop-2026-12-22 @ e71f774`，schema v8 / 83 command）为准。下表勾选反映代码落地，不代表实机验收通过。当前收敛路线见文末「S0–S3 收敛路线」。
 
 ## Milestone 0 — Engineering foundation
 - [x] Repository, product scope, architecture and development documentation
@@ -60,8 +61,19 @@
 - [ ] Evaluate UOS toolchain after Windows stability
 - [ ] UOS build and target-device compatibility validation
 
+## S0–S3 收敛路线（2026-12-23 定稿，取代横向铺功能）
+
+| 阶段 | 范围 | 硬门槛 |
+|---|---|---|
+| **S0 · 集成收口** | PR #117 质量门禁转绿、合并 `develop`、刷新 `test-build-latest`；同步 README/ROADMAP/KNOWN_ISSUES/DATA_MODEL/CODE_MAP 至 v8 事实基线；提交 `package-lock.json`；对齐 Office/WPS 格式矩阵；落地 UI P0 设计令牌与内联样式清理 | `validate` 全绿、产出 NSIS/MSI 与 `SHA256SUMS.txt`、失真文档清零 |
+| **S1 · Windows 实机验收** | Win10/11 干净安装/升级/启动/卸载 + 真实项目端到端 + 中文检索、PPTX 提取、损坏/超大文件专项回归 | 缺陷清零 + 实机验收签字；**通过前冻结新业务功能与 UI P1/P2 重构** |
+| **S2 · 模型地基 + UI P1 合流** | v9 增量迁移（链接绑定 `target_version_no`/`target_sha256` 与七类语义边）、四项健康度可计算、中文 FTS5 trigram/预分词替换 `LIKE`、UI 8 模块三栏与 13px 字号 | 四项健康度有确定性单测；中文检索无 `LIKE` 兜底仍命中子串 |
+| **S3 · 差异化补齐** | 只读离线证据包 → 矛盾登记卡与质检闭环 → 日志提升与知识变更日志 → CodeMirror 6 / Cytoscape.js / PDF.js → 资料摘要页 | Windows 稳定版已交付；引入依赖后体积复测 ≤ 20 MB |
+
+**本期冻结**：二维码光学分享（Decimen AGPL + 不加密）、OFD/7Z 完整渲染、UOS 并行适配、SQL 直连执行、实机验收前推翻 v8 单库。
+
 ## Build cadence
-- PRs run frontend and Rust quality gates.
+- PRs run frontend and Rust quality gates (`npm run build`, `npm test`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo check`, `cargo test`).
 - Package candidates are built only after quality gates pass.
 - Stable release requires Windows 10 device acceptance; CI alone is insufficient.
 

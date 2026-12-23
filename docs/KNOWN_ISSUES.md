@@ -1,27 +1,26 @@
 # 已知问题、技术债与回归案例库（KNOWN ISSUES）
 
-> 基线核对：2026-12-17 / develop。
+> 基线核对：2026-12-23 / `integration/rebuild-develop-2026-12-22 @ e71f774`（schema v8 / 83 command）。
 > 状态含义：OPEN=已确认未解决；IN PROGRESS=处理中；RESOLVED=已修复并验证；VERIFY=修复已提交但证据不足；PLANNED=规划项，并非当前缺陷。
 > 仅将有源码、日志、CI 或明确历史记录支持的问题登记为“已确认”。
 
 ## 1. 当前已确认问题与限制
 
 ### APM-001：项目创建仍是前端原型数据
-- 状态：IN PROGRESS（首轮 SQLite/IPC 已落地，完整迁移待完成）
-- 位置：`src/App.tsx`
-- 现象：项目创建已调用 Rust IPC 初始化 `.audit/project.db` 并建立标准目录；打开项目从数据库读取主记录。项目列表仍有 localStorage 缓存，驾驶舱/个人资料尚未迁移。
-- 影响：未创建项目目录、`.audit/project.db`、附件目录或 Rust 后端项目实体；不能作为正式项目持久化实现。
-- 建议：建立 ProjectService + SQLite migration + 安全目录初始化；项目目录创建和数据库初始化设计失败回滚/补偿清理。
+- 状态：IN PROGRESS（项目主记录与目录已迁移至 SQLite；列表缓存、驾驶舱、个人资料与偏好仍部分使用 localStorage）
+- 位置：`src/App.tsx`、`src/lib/projectRegistry.js`、`src-tauri/src/project_store.rs`
+- 现象：项目创建/打开已通过 Rust IPC 初始化 `.audit/project.db`（schema v8）并建立标准目录；跨模块业务数据已入库。项目列表缓存与部分界面偏好仍留在 localStorage。
+- 影响：重启与跨设备接手时，项目索引与业务数据可能不同步；不能宣称完全本地数据库化。
+- 建议：将项目列表、驾驶舱任务、个人资料与显示偏好统一迁移至 SQLite，localStorage 仅保留 UI 偏好缓存。
 - 回归：新建、重启恢复、重名、非法路径、非空目录、权限拒绝、创建中断、项目重开/切换。
 - 验收：关闭应用后可从真实项目目录重新打开，数据库与目录结构一致；不得仅凭 localStorage 显示成功。
 
 ### APM-002：Rust 业务后端尚未建立
-- 状态：IN PROGRESS（项目域首批 IPC 已建立）
-- 位置：`src-tauri/src/lib.rs`、`src-tauri/Cargo.toml`
-- 现象：已接入项目初始化/打开 IPC 与 rusqlite；资产、版本、SQL、日志、异常和成果等 Repository 尚未实现。
-- 影响：前端项目操作没有真正的 Rust IPC 业务链路。
-- 建议：按项目/文件/版本/SQL 域分阶段建设；command 保持薄层，输入在 Rust 边界重新校验。
+- 状态：RESOLVED（2026-12-23，PR #117 集成收口；本地 397 项 Rust 测试全绿，远端 CI 待最终确认）
+- 位置：`src-tauri/src/lib.rs`（83 个 command）、`src-tauri/src/*_store.rs`（17 个 Rust 模块）
+- 现象：项目、资料、版本、SQL、日志、异常、证据关系、成果模板/草稿、FTS5 检索、备份恢复与 Office 预览均已实现 Rust 侧业务链路。
 - 回归：IPC 命令参数校验、错误映射、应用状态生命周期、应用退出时资源清理。
+- 残余风险：Windows 实机验收尚未执行（见 APM-009）。
 
 ### APM-003：Windows 构建缺少 Tauri 图标资源
 - 状态：VERIFY（资源已补齐并增加 CI 预检；等待后续完整 Windows CI 验证）
@@ -53,13 +52,11 @@
 - 边界：这只是当前 localStorage 原型的防御性修复，不替代后续真实 SQLite 持久化迁移。
 
 ### APM-007：仓库缺少 npm lockfile，CI 暂时无法使用 npm ci
-- 状态：OPEN
-- 证据：当前 develop 根目录文件列表未发现 `package-lock.json`；原新工作流启用 setup-node npm cache 时，Setup Node.js 步骤失败，后续安装和构建均被跳过。
-- 影响：依赖解析不能由提交的锁文件固定，CI 构建可重复性不足。
-- 临时处理：移除 setup-node 的 npm cache，并将 CI 安装步骤暂时改为 `npm install`，先恢复验证流程。
-- 正式修复：在可信 Node/npm 环境执行依赖解析，生成并提交 `package-lock.json`；然后将所有 CI 安装步骤恢复为 `npm ci`，重新启用 npm cache。
-- 回归：删除锁文件应让专门检查失败；锁文件存在时 npm ci 必须成功，且不修改锁文件。
-- 注意：临时 npm install 不是最终最佳实践；不得把它描述成确定性依赖安装。
+- 状态：VERIFY（2026-12-23，`package-lock.json` 已随 `fca9510` 提交；CI 工作流仍使用 `npm install`，待切换为 `npm ci` 并验证）
+- 证据：此前 develop 根目录无 `package-lock.json`，导致 setup-node npm cache 失败；PR #117 修复补丁已补入锁文件（2097 行）。
+- 影响：锁文件已固定依赖解析，但 CI 尚未启用 `npm ci`，可重复性门禁未完全闭环。
+- 正式修复：将 `.github/workflows/windows-build.yml` 的安装步骤切换为 `npm ci` 并重新启用 npm cache。
+- 回归：删除锁文件应让专门检查失败；锁文件存在时 npm ci 必须成功且不修改锁文件。
 
 ### APM-008：Tauri 二进制入口引用了不存在的 Rust crate 名称
 - 状态：RESOLVED（2026-12-18 Windows Actions run `50205894468`：Clippy、cargo check、cargo test 均通过）
@@ -69,6 +66,19 @@
 - 修复：在 Cargo.toml 增加 `[lib]`，显式声明 `name = "audit_project_manager_lib"` 及 Tauri 桌面库需要的 `staticlib`、`cdylib`、`rlib` crate types，保持 main.rs 的调用语义不变。
 - 回归：最新 Windows workflow 的 Clippy、cargo check、cargo test 必须全部完成；不能只看 fmt/前端结果。
 - 状态规则：CI 全部通过前不得标记 RESOLVED。
+
+### APM-009：Windows 10/11 与 UOS 实机验收为零
+- 状态：OPEN（S1 硬门槛）
+- 证据：仓库仅有 CI 与滚动测试包 `test-build-latest`，无干净安装、升级、启动、卸载与真实项目端到端实机记录。
+- 影响：CI 转绿与安装包 artifact 不等于可交付稳定版；Windows 10/11 与 UOS 兼容性风险未关闭。
+- 建议：从 `test-build-latest` 取包，按 PRD v1.2 §8 S1 清单逐项验收并留存签字与样本哈希；通过前冻结新业务功能与 UI P1/P2 重构。
+
+### APM-010：中文全文检索使用字面 LIKE 临时兜底
+- 状态：OPEN（登记为技术债，S2 修复）
+- 位置：`src-tauri/src/search_store.rs`
+- 现象：FTS5 `unicode61` 分词器不切分连续汉字，中文子串查询恒为空；PR #117 修复补丁对含中文查询增加字面 `LIKE` 匹配与高亮片段生成，非中文查询仍走 FTS5 bm25。
+- 影响：中文检索可用但缺少分词排序与结构化字段索引，大数据量下性能与相关性不足。
+- 正式修复：S2 采用 FTS5 `trigram` 或预分词方案替换 `LIKE` 兜底，并纳入自动化回归测试。
 
 ## 2. 已观察 CI 记录（历史快照）
 
