@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { CSSProperties } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor, placeholder as cmPlaceholder } from "@codemirror/view";
@@ -10,6 +11,7 @@ import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, s
 import type { CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
+import { formatSql } from "../lib/sqlFormatter.js";
 
 export type WikiTarget = { id: string; label: string; kind: string; insert: string };
 export type EditorLanguage = "sql" | "markdown";
@@ -25,6 +27,8 @@ type Props = {
   ariaLabel?: string;
   minHeight?: number;
   maxHeight?: number;
+  formatOnPaste?: boolean;
+  onFormat?: (formatted: string) => void;
 };
 
 const LIGHT_TAGS = HighlightStyle.define([
@@ -146,9 +150,15 @@ const baseTheme = EditorView.theme({
     fontSize: "var(--editor-font-size, 12.5px)",
     fontFamily: "var(--mono)",
   },
+  ".cm-editor": {
+    maxHeight: "var(--editor-max-height, 560px)",
+  },
   ".cm-scroller": {
-    lineHeight: "var(--editor-line-height, 1.6)",
+    lineHeight: "var(--editor-line-height-px, 20px)",
     fontFamily: "var(--mono)",
+    maxHeight: "var(--editor-max-height, 560px)",
+    overflow: "auto",
+    overscrollBehavior: "contain",
   },
   ".cm-content": { padding: "12px 14px", caretColor: "var(--accent)" },
   ".cm-gutters": { background: "var(--editor-bg)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
@@ -166,25 +176,70 @@ const baseTheme = EditorView.theme({
 }, { dark: false });
 
 export default function CodeEditor({
-  value, onChange, language, dialect, editorTheme, wikiTargets = [], placeholder, ariaLabel, minHeight = 140, maxHeight = 560,
+  value, onChange, language, dialect, editorTheme, wikiTargets = [], placeholder, ariaLabel,
+  minHeight = 140, maxHeight = 560, formatOnPaste = false, onFormat,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const onFormatRef = useRef(onFormat);
+  const formatOnPasteRef = useRef(formatOnPaste && language === "sql");
   const wikiEnabled = useRef(false);
   const langComp = useRef(new Compartment());
   const highlightComp = useRef(new Compartment());
   const wikiComp = useRef(new Compartment());
 
   onChangeRef.current = onChange;
+  onFormatRef.current = onFormat;
+  formatOnPasteRef.current = formatOnPaste && language === "sql";
 
   useEffect(() => {
     const parent = host.current;
     if (!parent) return;
+    // CodeMirror 的 scrollIntoView 会连带滚动所有可滚动祖先（含 .content），
+    // 使页面标题被顶栏遮挡并造成行命中漂移；编辑器聚焦期间锁定外层滚动基线。
+    const contentEl = parent.closest(".content") as HTMLElement | null;
+    let lockedScroll: number | null = null;
+    let allowContentScroll = false;
+    const onFocusIn = () => { lockedScroll = contentEl?.scrollTop ?? null; allowContentScroll = false; };
+    const onFocusOut = () => { lockedScroll = null; allowContentScroll = false; };
+    const onWheel = (event: WheelEvent) => {
+      allowContentScroll = !parent.contains(event.target as Node);
+    };
+    const onContentScroll = () => {
+      if (lockedScroll === null || allowContentScroll || !contentEl) return;
+      if (contentEl.scrollTop !== lockedScroll) contentEl.scrollTop = lockedScroll;
+    };
+    parent.addEventListener("focusin", onFocusIn);
+    parent.addEventListener("focusout", onFocusOut);
+    contentEl?.addEventListener("wheel", onWheel, { passive: true });
+    contentEl?.addEventListener("scroll", onContentScroll);
     const start: Extension[] = [
       lineNumbers(), highlightActiveLineGutter(), highlightActiveLine(), drawSelection(), dropCursor(),
       history(), indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches(),
-      foldGutter(), keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
+      foldGutter(), keymap.of([
+        { key: "Mod-Shift-f", run: target => {
+          if (!onFormatRef.current) return false;
+          onFormatRef.current(formatSql(target.state.doc.toString()));
+          return true;
+        } },
+        ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab,
+      ]),
+      EditorView.domEventHandlers({
+        paste: (event, target) => {
+          if (!formatOnPasteRef.current) return false;
+          const text = event.clipboardData?.getData("text/plain");
+          if (!text || !text.trim()) return false;
+          event.preventDefault();
+          const formatted = formatSql(text);
+          const main = target.state.selection.main;
+          target.dispatch({
+            changes: { from: main.from, to: main.to, insert: formatted },
+            selection: { anchor: main.from + formatted.length },
+          });
+          return true;
+        },
+      }),
       baseTheme,
       langComp.current.of(language === "sql" ? sql({ dialect }) : markdown()),
       highlightComp.current.of(syntaxHighlighting(highlightFor(editorTheme))),
@@ -207,7 +262,14 @@ export default function CodeEditor({
     if (placeholder) start.push(cmPlaceholder(placeholder));
     const inst = new EditorView({ state: EditorState.create({ doc: value, extensions: start }), parent });
     view.current = inst;
-    return () => { inst.destroy(); view.current = null; };
+    return () => {
+      inst.destroy();
+      view.current = null;
+      parent.removeEventListener("focusin", onFocusIn);
+      parent.removeEventListener("focusout", onFocusOut);
+      contentEl?.removeEventListener("wheel", onWheel);
+      contentEl?.removeEventListener("scroll", onContentScroll);
+    };
     // 编辑器实例只挂载一次，所有可变配置通过 Compartment 热更新。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -243,5 +305,6 @@ export default function CodeEditor({
     }
   }, [value]);
 
-  return <div className="cm-host editor-surface" style={{ minHeight, maxHeight, overflow: "auto" }} ref={host} />;
+  return <div className="cm-host editor-surface"
+    style={{ minHeight, maxHeight, "--editor-max-height": `${maxHeight}px` } as CSSProperties} ref={host} />;
 }

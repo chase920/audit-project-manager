@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Code2, ShieldAlert } from "lucide-react";
+import { Code2, ShieldAlert, Wand2 } from "lucide-react";
 import { SQL_DIALECTS, useApp } from "../app/AppContext";
 import CodeEditor from "../components/CodeEditor";
+import { formatSql } from "../lib/sqlFormatter.js";
 import { resolveSqlDialect } from "../lib/sqlDialectMap";
 import SqlWorkbench from "../workbenches/SqlWorkbench";
 
@@ -64,11 +65,14 @@ export default function SqlView() {
               {SQL_DIALECTS.map(d => <option key={d} value={d}>{d}</option>)}
             </select></label>
           </div>
-          <label className="field-label">脚本正文 <span className="caption">CodeMirror 6 · 语法高亮 · 括号匹配 · 折叠 · 搜索</span></label>
+          <label className="field-label">脚本正文 <span className="caption">CodeMirror 6 · 语法高亮 · 粘贴自动换行缩进 · Ctrl+Shift+F 格式化</span></label>
           <CodeEditor language="sql" dialect={resolveSqlDialect(dialect)} value={app.sqlContent} onChange={app.setSqlContent}
             editorTheme={app.editorThemeResolved} placeholder="在此粘贴或编写 SQL 脚本。保存只会存储文本，不会执行。"
-            ariaLabel="SQL 脚本正文" minHeight={200} maxHeight={560} />
+            ariaLabel="SQL 脚本正文" minHeight={200} maxHeight={560} formatOnPaste
+            onFormat={text => app.setSqlContent(formatSql(text))} />
           <div className="editor-toolbar">
+            <button type="button" className="btn btn-secondary" onClick={() => app.setSqlContent(formatSql(app.sqlContent))}
+              disabled={!app.sqlContent.trim()} title="自动换行、缩进并整理关键字（Ctrl+Shift+F）"><Wand2 size={14} />格式化 SQL</button>
             <button type="button" className="btn btn-secondary" onClick={() => void app.validateSqlDraft()} disabled={app.validatingSql || !app.sqlContent.trim()}>{app.validatingSql ? "正在检查…" : "离线静态检查"}</button>
             <button type="button" className="btn btn-primary" onClick={() => void app.createSqlScript(dialect)} disabled={app.sqlBusy || !app.active?.folderPath || !app.sqlTitle.trim() || !app.sqlContent.trim()}>保存为新脚本</button>
             <button type="button" className="btn btn-secondary" onClick={() => void app.saveSqlVersion()} disabled={app.sqlBusy || !app.selectedSqlScriptId || !app.sqlContent.trim()}>保存新版本</button>

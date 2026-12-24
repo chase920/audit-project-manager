@@ -42,21 +42,52 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
   const app = useApp();
   const host = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
-  const [layout, setLayout] = useState<"cose" | "breadthfirst" | "circle">("cose");
+  const [layout, setLayout] = useState<"auto" | "cose" | "breadthfirst" | "circle">("auto");
   const [activeKinds, setActiveKinds] = useState<string[]>([...KINDS]);
   const [filter, setFilter] = useState("");
 
-  const visibleNodes = useMemo(() => nodes.filter(n => activeKinds.includes(n.kind)).slice(0, MAX_NODES), [nodes, activeKinds]);
+  // 大项目按六类对象配额抽样，优先保留有链接节点，避免简单截断导致后几类对象与跨类边全部丢失。
+  const visibleNodes = useMemo(() => {
+    const pool = nodes.filter(n => activeKinds.includes(n.kind));
+    if (pool.length <= MAX_NODES) return pool;
+    const linked = new Set<string>();
+    for (const e of edges) { linked.add(e.source); linked.add(e.target); }
+    const byKind = new Map<string, GraphNode[]>();
+    for (const n of pool) {
+      const arr = byKind.get(n.kind) || [];
+      arr.push(n);
+      byKind.set(n.kind, arr);
+    }
+    const quota = Math.floor(MAX_NODES / 6);
+    const picked: GraphNode[] = [];
+    const rest: GraphNode[] = [];
+    const rank = (n: GraphNode) => (linked.has(n.id) ? 0 : 1);
+    for (const [, list] of byKind) {
+      const sorted = [...list].sort((a, b) => rank(a) - rank(b));
+      picked.push(...sorted.slice(0, quota));
+      rest.push(...sorted.slice(quota));
+    }
+    rest.sort((a, b) => rank(a) - rank(b));
+    return [...picked, ...rest].slice(0, MAX_NODES);
+  }, [nodes, activeKinds, edges]);
   const visibleIds = useMemo(() => new Set(visibleNodes.map(n => n.id)), [visibleNodes]);
   const visibleEdges = useMemo(() => edges.filter(e => visibleIds.has(e.source) && visibleIds.has(e.target)), [edges, visibleIds]);
+
+  // 大项目（>250 节点）默认层次布局，避免力导向迭代阻塞主线程；用户可手动切换。
+  const effectiveLayout = layout === "auto" ? (visibleNodes.length > 250 ? "breadthfirst" : "cose") : layout;
 
   useEffect(() => {
     const parent = host.current;
     if (!parent || visibleNodes.length === 0) return;
-    const bg = cssVar("--surface", "#FFFFFF");
-    const text = cssVar("--text", "#1D1D1F");
-    const line = cssVar("--line", "#E5E5EA");
-    const accent = cssVar("--accent", "#5269D8");
+    const keys = new Set<string>([
+      "--surface", "--text", "--line", "--accent", "--muted",
+      ...Object.values(KIND_VAR), ...Object.values(REL_STYLE).map(item => item.color),
+    ]);
+    const vars: Record<string, string> = {};
+    for (const key of keys) vars[key] = cssVar(key, "#5269D8");
+    const bg = vars["--surface"];
+    const text = vars["--text"];
+    const accent = vars["--accent"];
 
     const elements: ElementDefinition[] = [
       ...visibleNodes.map(n => ({ data: { id: n.id, label: n.label.length > 26 ? n.label.slice(0, 25) + "…" : n.label, kind: n.kind, full: n } })),
@@ -65,15 +96,15 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
 
     const style: StylesheetJson = [
       { selector: "node", style: {
-        "background-color": (ele: NodeSingular) => cssVar(KIND_VAR[ele.data("kind")] || "--accent", accent),
+        "background-color": (ele: NodeSingular) => vars[KIND_VAR[ele.data("kind")] || "--accent"],
         "label": "data(label)", "color": text, "font-size": "11px", "text-valign": "bottom", "text-halign": "center",
         "text-margin-y": 5, "text-background-color": bg, "text-background-opacity": 0.9, "text-background-padding": "2px",
         "width": 28, "height": 28, "border-width": 1, "border-color": bg, "overlay-opacity": 0,
       } },
       { selector: "edge", style: {
-        "width": 1.4, "line-color": (ele: EdgeSingular) => cssVar(REL_STYLE[ele.data("relation")]?.color || "--muted", line),
+        "width": 1.4, "line-color": (ele: EdgeSingular) => vars[REL_STYLE[ele.data("relation")]?.color || "--muted"],
         "line-style": (ele: EdgeSingular) => (REL_STYLE[ele.data("relation")]?.line || "solid") as "solid" | "dotted" | "dashed",
-        "target-arrow-shape": "triangle", "target-arrow-color": (ele: EdgeSingular) => cssVar(REL_STYLE[ele.data("relation")]?.color || "--muted", line),
+        "target-arrow-shape": "triangle", "target-arrow-color": (ele: EdgeSingular) => vars[REL_STYLE[ele.data("relation")]?.color || "--muted"],
         "curve-style": "bezier", "arrow-scale": 0.7, "opacity": 0.72,
       } },
       { selector: ":selected", style: { "border-width": 3, "border-color": accent, "width": 34, "height": 34 } },
@@ -83,11 +114,14 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
 
     const instance = cytoscape({ container: parent, elements, style, wheelSensitivity: 0.25, minZoom: 0.2, maxZoom: 3 });
     cy.current = instance;
-    instance.layout({ name: layout, animate: false, padding: 40 } as cytoscape.LayoutOptions).run();
+    instance.layout({
+      name: effectiveLayout, animate: false, padding: 40,
+      idealEdgeLength: 60, nodeRepulsion: 2048, numIter: 250,
+    } as cytoscape.LayoutOptions).run();
     instance.on("tap", "node", evt => onSelectNode(evt.target.data("full")));
     instance.on("tap", "edge", evt => onSelectEdge?.(evt.target.data("full")));
     return () => { instance.destroy(); cy.current = null; };
-  }, [visibleNodes, visibleEdges, layout, onSelectNode, onSelectEdge, app.theme, app.editorThemeResolved]);
+  }, [visibleNodes, visibleEdges, effectiveLayout, onSelectNode, onSelectEdge, app.theme, app.editorThemeResolved]);
 
   useEffect(() => {
     const instance = cy.current;
@@ -108,8 +142,9 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
       <div className="filter-row">{KINDS.map(kind => <button type="button" key={kind}
         className={"chip " + (activeKinds.includes(kind) ? "active" : "")} onClick={() => toggleKind(kind)}>{kind}</button>)}</div>
       <div className="inline-row">
-        <select value={layout} onChange={e => setLayout(e.target.value as typeof layout)} aria-label="图谱布局">
-          <option value="cose">力导向</option><option value="breadthfirst">层次</option><option value="circle">环形</option>
+        <select value={effectiveLayout} onChange={e => setLayout(e.target.value as "cose" | "breadthfirst" | "circle")} aria-label="图谱布局">
+          <option value="cose">力导向{visibleNodes.length > 250 ? "（大图较慢）" : ""}</option>
+          <option value="breadthfirst">层次</option><option value="circle">环形</option>
         </select>
         <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="高亮节点名称" style={{ width: 150 }} />
         <button type="button" className="btn btn-ghost" aria-label="放大" onClick={() => cy.current?.zoom(cy.current.zoom() * 1.2)}><ZoomIn size={15} /></button>
@@ -121,7 +156,7 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
     <div className="graph-legend">
       <span className="caption">六类对象色标：{KINDS.join(" / ")}</span>
       <span className="caption">七类链接线型：{RELATIONS.join(" / ")}</span>
-      <span className="caption">{visibleNodes.length} 节点 · {visibleEdges.length} 条边{nodes.length > MAX_NODES ? ` · 已截断至 ${MAX_NODES} 节点` : ""}</span>
+      <span className="caption">{visibleNodes.length} 节点 · {visibleEdges.length} 条边{nodes.length > MAX_NODES ? ` · 已按六类配额抽样至 ${MAX_NODES} 节点` : ""}</span>
     </div>
   </div>;
 }

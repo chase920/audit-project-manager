@@ -993,6 +993,7 @@ function useAppState() {
     document.documentElement.dataset.editorTheme = resolved;
     document.documentElement.style.setProperty("--editor-font-size", editorFontSize + "px");
     document.documentElement.style.setProperty("--editor-line-height", String(editorLineHeight));
+    document.documentElement.style.setProperty("--editor-line-height-px", Math.round(editorFontSize * editorLineHeight) + "px");
     setStoredValue(getStorage(), "apm-editor-theme", editorTheme);
     setStoredValue(getStorage(), "apm-editor-font-size", String(editorFontSize));
     setStoredValue(getStorage(), "apm-editor-line-height", String(editorLineHeight));
