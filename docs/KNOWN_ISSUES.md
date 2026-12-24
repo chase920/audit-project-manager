@@ -107,8 +107,29 @@
 - 位置：`src/components/CodeEditor.tsx`、`src/components/RelationGraph.tsx`、`src/lib/sqlDialectMap.ts`、`src/views/{SqlView,LogsView,MapView}.tsx`、`vite.config.ts`
 - 现象：P2 已落地 CodeMirror 6（SQL 14 种方言高亮、Markdown `[[` 五类对象补全、4 套语法高亮主题、编辑器主题/字号/行高联动）与 Cytoscape.js（六类对象色标、七类链接线型、三种布局、节点筛选、主题联动），以及全项目三类链接加载和四种质检视图；但链接版本绑定 `target_version_no` / `target_sha256`、矛盾登记卡与四项健康度真实计算依赖 S2 v9 模型，尚未落地。
 - 影响：版本漂移与未决矛盾质检视图在 schema v8 下明确标注能力边界，不伪造数据；SQL 仍不建立数据库连接、不执行语句。
-- 建议：按 PRD v1.2 S2 完成 v9 迁移后接入真实版本绑定与矛盾实体，并复测 Windows 安装包体积与大规模图谱性能。
-- 记录：`docs/UI_P1_REFACTOR.md`、`docs/UI_P2_REFACTOR.md`。
+- 建议：按 PRD v1.2 S2 完成 v9 迁移后接入真实版本绑定与矛盾实体；体积与大规模图谱性能已复测，见 `docs/P3_PERF_AND_FIXES.md`。
+- 记录：`docs/UI_P1_REFACTOR.md`、`docs/UI_P2_REFACTOR.md`、`docs/P3_PERF_AND_FIXES.md`。
+
+### APM-014：选中光标漂移与 SQL 工作台标题被遮挡
+- 状态：RESOLVED（浏览器回归通过，Windows 实机待用户复核）
+- 严重级别：高
+- 首次发现日期：2026-12-24
+- 模块 / 文件：`src/components/CodeEditor.tsx`、`src/app/AppContext.tsx`、`src/styles.css`
+- 复现步骤：SQL 工作台粘贴多行语句或点击编辑器行，观察高亮行与光标位置及顶部标题。
+- 预期 / 实际：预期点击行与高亮行一致、标题始终可见；实际 `.cm-host` 与 `.cm-scroller` 双滚动叠加 CodeMirror `scrollIntoView` 连带滚动 `.content`（163–165 px），造成行命中漂移、`h1Top = -83` 被顶栏遮挡。
+- 根因（已证实）：双滚动容器 + 外层自动滚动 + 小数行高（12.5×1.4=17.5px）。
+- 修复：移除 `.cm-host` overflow、聚焦期间锁定 `.content` 滚动基线、新增整数像素 `--editor-line-height-px`、`overscroll-behavior: contain`。
+- 回归测试：1.0/1.25 DPI × 3 档字号行高共 56 次逐行点击 100% 命中；滚动后 `content.scrollTop=0`、`h1Top=80 ≥ topbarBottom=56`。
+- 记录：`docs/P3_PERF_AND_FIXES.md`。
+
+### APM-015：SQL 语句缺少自动换行与缩进整理
+- 状态：RESOLVED
+- 严重级别：中
+- 首次发现日期：2026-12-24
+- 模块 / 文件：`src/lib/sqlFormatter.js`、`src/lib/sqlFormatter.d.ts`、`src/lib/sqlFormatter.test.js`、`src/components/CodeEditor.tsx`、`src/views/SqlView.tsx`
+- 修复：零依赖离线 SQL 格式化器；粘贴自动整理、工具栏按钮、`Ctrl+Shift+F` 三入口；保持不连库、不执行 SQL 边界。
+- 回归测试：6 项格式化单测 + Playwright 三入口一致性验证；`npm test` 26 passed。
+- 记录：`docs/P3_PERF_AND_FIXES.md`。
 
 ## 2. 已观察 CI 记录（历史快照）
 
