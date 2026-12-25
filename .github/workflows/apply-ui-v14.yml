@@ -1,0 +1,41 @@
+name: Apply UI v1.4 Patch (One Shot)
+
+on:
+  push:
+    branches: [integration/ui-v14-standard-2026-12-25]
+    paths: ['.github/workflows/apply-ui-v14.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: integration/ui-v14-standard-2026-12-25
+          fetch-depth: 0
+
+      - name: Reassemble and verify patch
+        run: |
+          set -euo pipefail
+          for f in .apm_parts/v*.b64; do cat "$f"; done > /tmp/ui_v14.patch.b64
+          echo "$(sha256sum /tmp/ui_v14.patch.b64 | cut -d' ' -f1)"
+          test "$(sha256sum /tmp/ui_v14.patch.b64 | cut -d' ' -f1)" = "a785f20549c84e47489abda7d949be535714045caee29dac9bace8bb0d24aba9"
+          base64 -d /tmp/ui_v14.patch.b64 > /tmp/ui_v14.patch
+          echo "$(sha256sum /tmp/ui_v14.patch | cut -d' ' -f1)"
+          test "$(sha256sum /tmp/ui_v14.patch | cut -d' ' -f1)" = "6801c2c02f5ccd90182893bd11f869b012fb2cc43545e92508bbc470b699bd82"
+          git apply --check /tmp/ui_v14.patch
+          git apply /tmp/ui_v14.patch
+
+      - name: Cleanup and commit
+        run: |
+          set -euo pipefail
+          git rm -r -q .apm_parts
+          rm -f .github/workflows/apply-ui-v14.yml
+          git add -A
+          git -c user.name='OneDev' -c user.email='onedev@local' commit -m 'style(ui): 按审计部天津分部 v1.4 标准重构界面'
+          git push origin HEAD:integration/ui-v14-standard-2026-12-25
+          git log -1 --format='%H %s'
