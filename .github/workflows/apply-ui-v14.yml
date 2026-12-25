@@ -24,10 +24,8 @@ jobs:
           echo "::notice::HEAD=$(git rev-parse HEAD)"
           echo "::notice::PARTS=$(ls -1 .apm_parts | wc -l)"
           for f in .apm_parts/v*.b64; do cat "$f"; done > /tmp/ui_v14.patch.b64
-          echo "::notice::B64_LEN=$(wc -c < /tmp/ui_v14.patch.b64)"
           echo "::notice::B64_SHA=$(sha256sum /tmp/ui_v14.patch.b64 | cut -d' ' -f1)"
-          base64 -d /tmp/ui_v14.patch.b64 > /tmp/ui_v14.patch
-          echo "::notice::PATCH_LEN=$(wc -c < /tmp/ui_v14.patch)"
+          base64 -d /tmp/ui_v14.patch.b64 | gunzip > /tmp/ui_v14.patch
           echo "::notice::PATCH_SHA=$(sha256sum /tmp/ui_v14.patch | cut -d' ' -f1)"
 
       - name: Verify and apply patch
