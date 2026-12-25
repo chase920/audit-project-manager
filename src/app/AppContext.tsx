@@ -3,13 +3,20 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import { getStorage, loadActiveProjectId, loadProjects, loadTheme, removeStoredValue, setStoredValue } from "../lib/persistence.js";
-import { loadCustomFont } from "../lib/fontStorage.js";
 import { downloadFactConfirmation } from "../lib/factConfirmation.js";
 import { mergeRegistryProjects, resolveActiveProjectId } from "../lib/projectRegistry.js";
 
 export type Theme = "light" | "dark" | "graphite" | "system";
 export type EditorTheme = "follow" | "light" | "dark" | "sepia" | "high-contrast";
 export type ModuleId = "overview" | "materials" | "sql" | "logs" | "anomalies" | "deliverables" | "map" | "knowledge";
+export type TextScaleKey = "md" | "lg" | "xl";
+
+export const ZOOM_LEVELS = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5] as const;
+export const TEXT_SCALES: Record<TextScaleKey, number> = { md: 1, lg: 1.11, xl: 1.22 };
+
+function nearestZoom(value: number): number {
+  return ZOOM_LEVELS.reduce((best, level) => Math.abs(level - value) < Math.abs(best - value) ? level : best, 1);
+}
 type Project = { id: string; name: string; updated: string; folderPath?: string; auditPeriod?: string; dialect?: string; tags?: string[]; nextFactNumber?: number; checklist?: Record<string, boolean> };
 type Profile = { name: string; employeeNo: string; nextFactNumber?: number };
 type ProjectRecord = { id: string; name: string; folderPath: string; auditPeriod?: string | null; dialect: string; tags: string[]; createdAt: string; updatedAt: string; checklist?: Record<string, boolean> };
@@ -136,8 +143,28 @@ function useAppState() {
   const [showProfile, setShowProfile] = useState(false);
   const [exportingFact, setExportingFact] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [fontScale, setFontScale] = useState(() => { const stored = Number(getStorage()?.getItem("apm-font-scale") || "100"); return Number.isFinite(stored) ? Math.min(150, Math.max(85, stored)) : 100; });
-  const [fontName, setFontName] = useState(() => getStorage()?.getItem("apm-font-name") || "");
+  const [pageZoom, setPageZoom] = useState(() => {
+    const stored = getStorage()?.getItem("boc-ui-zoom");
+    if (stored && Number.isFinite(Number(stored))) {
+      const parsed = Number(stored);
+      if (parsed >= 0.75 && parsed <= 1.5) return nearestZoom(parsed);
+    }
+    const legacy = Number(getStorage()?.getItem("apm-font-scale") || "100");
+    return nearestZoom(Number.isFinite(legacy) ? legacy / 100 : 1);
+  });
+  const [textScaleKey, setTextScaleKey] = useState<TextScaleKey>(() => {
+    const saved = getStorage()?.getItem("boc-ui-fontsize");
+    return saved === "lg" || saved === "xl" ? saved : "md";
+  });
+  const [visitCount, setVisitCount] = useState(() => {
+    const saved = Number(getStorage()?.getItem("boc-ui-visit-count") || "0");
+    return Number.isFinite(saved) && saved >= 0 ? Math.floor(saved) : 0;
+  });
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [tourDismissed, setTourDismissed] = useState(false);
+  const fontScale = Math.round(pageZoom * 100);
+  const setFontScale = (percent: number) => setPageZoom(nearestZoom(percent / 100));
   const [auditPeriod, setAuditPeriod] = useState("");
   const [dialect, setDialect] = useState("标准 SQL");
   const [tagsText, setTagsText] = useState("");
@@ -266,9 +293,24 @@ function useAppState() {
     return () => { cancelled = true; };
   }, [active?.folderPath, logSearch]);
 
-  useEffect(() => { if (fontName) document.documentElement.style.setProperty("--user-font", '"' + fontName.replace(/[";]/g, "") + '"'); }, [fontName]);
-  useEffect(() => { const scale = Math.min(150, Math.max(85, Number.isFinite(fontScale) ? fontScale : 100)); document.documentElement.style.zoom = String(scale / 100); setStoredValue(getStorage(), "apm-font-scale", String(scale)); }, [fontScale]);
-  useEffect(() => { let cancelled = false; loadCustomFont().then(async (buffer) => { if (!buffer || cancelled) return; try { const face = await new FontFace("AuditCustomFont", buffer).load(); if (!cancelled) { document.fonts.add(face); setFontName("AuditCustomFont"); } } catch { setNotice("已保存的自定义字体无法载入，请重新导入字体文件。"); } }).catch(() => { if (!cancelled) setNotice("读取自定义字体失败，可在设置中重新导入。"); }); return () => { cancelled = true; }; }, []);
+  useEffect(() => {
+    document.documentElement.style.removeProperty("zoom");
+    document.documentElement.style.setProperty("--page-zoom", String(pageZoom));
+    setStoredValue(getStorage(), "boc-ui-zoom", String(pageZoom));
+    setStoredValue(getStorage(), "apm-font-scale", String(Math.round(pageZoom * 100)));
+  }, [pageZoom]);
+  useEffect(() => {
+    document.documentElement.dataset.fontsize = textScaleKey;
+    setStoredValue(getStorage(), "boc-ui-fontsize", textScaleKey);
+  }, [textScaleKey]);
+  useEffect(() => {
+    const next = visitCount + 1;
+    setVisitCount(next);
+    setStoredValue(getStorage(), "boc-ui-visit-count", String(next));
+    if (next === 1 && !tourDismissed) setTourStep(0);
+    // 仅记录本次启动的使用次数，不随引导状态重复递增
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     let cancelled = false;
     invoke<Profile>("get_profile")
@@ -973,8 +1015,8 @@ function useAppState() {
     return saved === "light" || saved === "dark" || saved === "sepia" || saved === "high-contrast" || saved === "follow" ? saved : "follow";
   });
   const [editorFontSize, setEditorFontSize] = useState(() => {
-    const saved = Number(getStorage()?.getItem("apm-editor-font-size") || "12.5");
-    return Number.isFinite(saved) ? Math.min(18, Math.max(12, saved)) : 12.5;
+    const saved = Number(getStorage()?.getItem("apm-editor-font-size") || "14");
+    return Number.isFinite(saved) ? Math.min(20, Math.max(14, saved)) : 14;
   });
   const [editorLineHeight, setEditorLineHeight] = useState(() => {
     const saved = Number(getStorage()?.getItem("apm-editor-line-height") || "1.6");
@@ -991,13 +1033,49 @@ function useAppState() {
       : editorTheme;
     setEditorThemeResolved(resolved);
     document.documentElement.dataset.editorTheme = resolved;
-    document.documentElement.style.setProperty("--editor-font-size", editorFontSize + "px");
+    document.documentElement.style.setProperty("--editor-font-size", `calc(${editorFontSize}px * var(--text-scale))`);
     document.documentElement.style.setProperty("--editor-line-height", String(editorLineHeight));
-    document.documentElement.style.setProperty("--editor-line-height-px", Math.round(editorFontSize * editorLineHeight) + "px");
+    document.documentElement.style.setProperty("--editor-line-height-px", Math.round(editorFontSize * TEXT_SCALES[textScaleKey] * editorLineHeight) + "px");
     setStoredValue(getStorage(), "apm-editor-theme", editorTheme);
     setStoredValue(getStorage(), "apm-editor-font-size", String(editorFontSize));
     setStoredValue(getStorage(), "apm-editor-line-height", String(editorLineHeight));
-  }, [editorTheme, editorFontSize, editorLineHeight, theme]);
+  }, [editorTheme, editorFontSize, editorLineHeight, theme, textScaleKey]);
+
+  useEffect(() => {
+    let wheelAcc = 0;
+    let wheelTimer: ReturnType<typeof setTimeout> | null = null;
+    const stepZoom = (dir: 1 | -1) => {
+      setPageZoom(prev => {
+        const idx = ZOOM_LEVELS.indexOf(prev as typeof ZOOM_LEVELS[number]);
+        const next = Math.min(ZOOM_LEVELS.length - 1, Math.max(0, (idx < 0 ? 3 : idx) + dir));
+        return ZOOM_LEVELS[next];
+      });
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      wheelAcc += event.deltaY;
+      if (wheelTimer) clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => { wheelAcc = 0; }, 120);
+      if (Math.abs(wheelAcc) < 12) return;
+      stepZoom(wheelAcc < 0 ? 1 : -1);
+      wheelAcc = 0;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      const key = event.key;
+      if (key === "=" || key === "+") { event.preventDefault(); stepZoom(1); }
+      else if (key === "-" || key === "_") { event.preventDefault(); stepZoom(-1); }
+      else if (key === "0") { event.preventDefault(); setPageZoom(1); }
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown);
+      if (wheelTimer) clearTimeout(wheelTimer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!drawer) return;
@@ -1196,8 +1274,18 @@ function useAppState() {
     setShowSettings,
     fontScale,
     setFontScale,
-    fontName,
-    setFontName,
+    pageZoom,
+    setPageZoom,
+    textScaleKey,
+    setTextScaleKey,
+    visitCount,
+    setVisitCount,
+    helpOpen,
+    setHelpOpen,
+    tourStep,
+    setTourStep,
+    tourDismissed,
+    setTourDismissed,
     auditPeriod,
     setAuditPeriod,
     dialect,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import Dropdown from "../components/Dropdown";
 import type { Notify, RunTask, SqlDiff, SqlScript, SqlVersion, SqlVersionRecord } from "./types";
 
 export default function SqlWorkbench({
@@ -71,18 +72,15 @@ export default function SqlWorkbench({
 
   return <div className="wb-panel">
     <b>SQL 脚本版本差异（仅静态内容比较，不执行 SQL）</b>
-    <select className="wb-field" value={scriptId} onChange={e => void loadVersions(e.target.value)}>
-      <option value="">选择脚本</option>
-      {scripts.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
-    </select>
-    <select className="wb-field" value={fromVersion} onChange={e => setFromVersion(e.target.value)}>
-      <option value="">较旧版本</option>
-      {versions.map(v => <option key={v.id} value={v.id}>v{v.versionNo} · {v.changeNote}</option>)}
-    </select>
-    <select className="wb-field" value={toVersion} onChange={e => setToVersion(e.target.value)}>
-      <option value="">较新版本</option>
-      {versions.map(v => <option key={v.id} value={v.id}>v{v.versionNo} · {v.changeNote}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={scriptId} ariaLabel="选择脚本"
+      options={[{ value: "", label: "选择脚本" }, ...scripts.map(s => ({ value: s.id, label: s.title }))]}
+      onChange={value => void loadVersions(value)} />
+    <Dropdown className="wb-field" value={fromVersion} ariaLabel="较旧版本"
+      options={[{ value: "", label: "较旧版本" }, ...versions.map(v => ({ value: v.id, label: `v${v.versionNo} · ${v.changeNote}` }))]}
+      onChange={setFromVersion} />
+    <Dropdown className="wb-field" value={toVersion} ariaLabel="较新版本"
+      options={[{ value: "", label: "较新版本" }, ...versions.map(v => ({ value: v.id, label: `v${v.versionNo} · ${v.changeNote}` }))]}
+      onChange={setToVersion} />
     <button className="wb-button" disabled={busy || !scriptId} onClick={compareVersions}>比较版本</button>
     {diff && <div>
       <b>{diff.identical ? "内容相同" : "新增 " + diff.addedLines + " 行 · 删除 " + diff.removedLines + " 行"}</b>
@@ -91,10 +89,9 @@ export default function SqlWorkbench({
     </div>}
 
     <b>恢复历史版本（生成新版本，不改写历史）</b>
-    <select className="wb-field" value={restoreVersionId} onChange={e => setRestoreVersionId(e.target.value)}>
-      <option value="">选择历史版本</option>
-      {versions.map(v => <option key={v.id} value={v.id}>v{v.versionNo} · {v.changeNote}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={restoreVersionId} ariaLabel="选择历史版本"
+      options={[{ value: "", label: "选择历史版本" }, ...versions.map(v => ({ value: v.id, label: `v${v.versionNo} · ${v.changeNote}` }))]}
+      onChange={setRestoreVersionId} />
     <input className="wb-field" value={restoreNote} onChange={e => setRestoreNote(e.target.value)} placeholder="恢复原因说明" />
     <button className="wb-button" disabled={busy || !scriptId || !restoreVersionId} onClick={restoreVersion}>恢复为新版本</button>
 

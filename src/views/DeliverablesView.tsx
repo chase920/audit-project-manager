@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { ArrowRight, FileCheck2, GitBranch, ShieldCheck } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import Dropdown from "../components/Dropdown";
 import DeliverableWorkbench from "../workbenches/DeliverableWorkbench";
 
 const DRAFT_STATUS_LABELS: Record<string, string> = { draft: "草稿", confirmed: "已确认", submitted: "待复核", approved: "复核通过", rejected: "已驳回" };
@@ -83,9 +84,9 @@ export default function DeliverablesView() {
         <h3 className="section-title">模板与人工复核链 <span className="caption">编制确认 → 独立复核 → 导出成果包</span></h3>
         <section className="panel">
           <div className="inline-row">
-            <select value={app.reportTemplateId} onChange={e => { app.setReportTemplateId(e.target.value); void app.loadReportTemplateVersions(e.target.value); }} style={{ flex: 2 }}>
-              {app.reportTemplates.map(t => <option key={t.id} value={t.id}>{t.builtin ? "［内置］" : ""}{t.name} · {t.category} · v{t.version}</option>)}
-            </select>
+            <Dropdown value={app.reportTemplateId} style={{ flex: 2 }} ariaLabel="成果模板"
+              options={app.reportTemplates.map(t => ({ value: t.id, label: `${t.builtin ? "［内置］" : ""}${t.name} · ${t.category} · v${t.version}` }))}
+              onChange={value => { app.setReportTemplateId(value); void app.loadReportTemplateVersions(value); }} />
             <input value={app.reportDraftTitle} onChange={e => app.setReportDraftTitle(e.target.value)} placeholder="例如：2026 年度审计结论报告" maxLength={120} />
             <input value={app.reportActor} onChange={e => app.setReportActor(e.target.value)} placeholder="编制人姓名" maxLength={60} />
             <button type="button" className="btn btn-primary" onClick={() => void app.createReportDraftFromTemplate()} disabled={app.reportBusy || !app.reportTemplateId || !app.reportDraftTitle.trim() || !app.reportActor.trim()}>从模板生成草稿</button>
@@ -113,7 +114,7 @@ export default function DeliverablesView() {
             <input value={app.reportReviewNote} onChange={e => app.setReportReviewNote(e.target.value)} placeholder="复核说明" maxLength={500} />
             <button type="button" className="btn btn-secondary" onClick={() => void app.reviewReportDraft(true)} disabled={app.reportBusy || selectedDraft.status !== "submitted"}>复核通过</button>
             <button type="button" className="btn btn-secondary" onClick={() => void app.reviewReportDraft(false)} disabled={app.reportBusy || selectedDraft.status !== "submitted"}>复核驳回</button>
-            <button type="button" className="btn btn-primary" onClick={() => void app.exportReportPackage()} disabled={app.reportBusy || selectedDraft.status !== "approved"}>导出成果包（DOCX + XLSX + Markdown + 清单）</button>
+            <button type="button" className="btn btn-secondary" onClick={() => void app.exportReportPackage()} disabled={app.reportBusy || selectedDraft.status !== "approved"}>导出成果包（DOCX + XLSX + Markdown + 清单）</button>
           </div>
           {app.reportEvents.length > 0 && <div className="log-link-summary"><b>复核记录（只追加）</b>{app.reportEvents.map(event => <small key={event.id}>{event.eventType} · {event.actor || "未填写"} · {event.note || "无备注"}</small>)}</div>}
           {app.exportReceipt && <div className="report-export-receipt"><b>成果包已导出</b>

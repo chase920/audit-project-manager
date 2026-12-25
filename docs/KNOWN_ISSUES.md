@@ -131,6 +131,16 @@
 - 回归测试：6 项格式化单测 + Playwright 三入口一致性验证；`npm test` 26 passed。
 - 记录：`docs/P3_PERF_AND_FIXES.md`。
 
+### APM-016：界面设计体系切换至审计部天津分部 v1.4 标准
+- 状态：RESOLVED（浏览器回归与静态规范自检通过；Windows 实机待用户复核）
+- 严重级别：中
+- 首次发现日期：2026-12-25
+- 模块 / 文件：`src/styles.css`、`src/App.tsx`、`src/app/AppContext.tsx`、`src/components/{Dropdown,ReadabilityDock,HelpOnboarding,CodeEditor,RelationGraph}.tsx`、8 个视图与 3 个工作台
+- 现象：原 Apple HIG 风格（13px 正文、蓝色主色 `#5269D8`、字重 600/650、原生 `<select>`、无帮助与可读缩放）与《小工具 · AI 界面修改提示词 v1.4》冲突。
+- 修复：全量替换设计令牌与组件；26 处原生 `<select>` 改自定义 listbox；新增缩放/字号控件与帮助/渐进引导；左下角开发者署名；停用自定义字体导入；编辑器与图谱配色对齐 v1.4；5 处多余红色主按钮降级。
+- 回归：`npm run build` 通过、`npm test` 26 passed；静态扫描 0 违规；Playwright 字号/聚焦/下拉/缩放/帮助/暗色/320px/APM-014 全通过，`pageerror` 0。
+- 边界：开发者署名暂用团队名待确认；Office 预览宽幅弹窗保留 1100px 上限；统计图表规范待后续新增统计视图时落地；详见 `docs/UI_V14_STANDARD.md`。
+
 ## 2. 已观察 CI 记录（历史快照）
 
 - Windows Desktop Build run：49703885423。

@@ -3,6 +3,7 @@ import cytoscape from "cytoscape";
 import type { Core, ElementDefinition, NodeSingular, EdgeSingular, StylesheetJson } from "cytoscape";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import Dropdown from "./Dropdown";
 
 export type GraphNode = { id: string; label: string; kind: string; meta?: string };
 export type GraphEdge = { id: string; source: string; target: string; relation: string };
@@ -18,19 +19,21 @@ const KINDS = ["资料", "脚本", "记录", "异常", "成果", "编译页"] as
 const RELATIONS = ["reference", "embed", "derive", "evidence", "contradicts", "supports", "supersedes"] as const;
 const MAX_NODES = 600;
 
+// v1.4 晴光·现代画廊色板：六类对象按 --chart-1 → 6 顺序取用，不与语义色混用。
 const KIND_VAR: Record<string, string> = {
-  "资料": "--accent", "脚本": "--info", "记录": "--success",
-  "异常": "--danger", "成果": "--warning", "编译页": "--muted",
+  "资料": "--chart-1", "脚本": "--chart-2", "记录": "--chart-3",
+  "异常": "--chart-4", "成果": "--chart-5", "编译页": "--chart-6",
 };
 
+// 七类链接统一中性墨灰，以实线 / 点线 / 虚线 + 箭头区分，颜色之外提供冗余编码。
 const REL_STYLE: Record<string, { line: string; color: string; dash?: string }> = {
-  reference: { line: "solid", color: "--muted" },
-  embed: { line: "dotted", color: "--info" },
-  derive: { line: "dashed", color: "--success" },
-  evidence: { line: "solid", color: "--accent" },
-  contradicts: { line: "dashed", color: "--danger" },
-  supports: { line: "solid", color: "--success" },
-  supersedes: { line: "dotted", color: "--warning" },
+  reference: { line: "solid", color: "--ink-3" },
+  embed: { line: "dotted", color: "--ink-3" },
+  derive: { line: "dashed", color: "--ink-3" },
+  evidence: { line: "solid", color: "--line-control" },
+  contradicts: { line: "dashed", color: "--line-control" },
+  supports: { line: "solid", color: "--ink-3" },
+  supersedes: { line: "dotted", color: "--line-control" },
 };
 
 function cssVar(name: string, fallback: string): string {
@@ -80,14 +83,14 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
     const parent = host.current;
     if (!parent || visibleNodes.length === 0) return;
     const keys = new Set<string>([
-      "--surface", "--text", "--line", "--accent", "--muted",
+      "--surface", "--ink", "--line", "--chart-2", "--ink-3", "--line-control",
       ...Object.values(KIND_VAR), ...Object.values(REL_STYLE).map(item => item.color),
     ]);
     const vars: Record<string, string> = {};
-    for (const key of keys) vars[key] = cssVar(key, "#5269D8");
+    for (const key of keys) vars[key] = cssVar(key, "#4A90D9");
     const bg = vars["--surface"];
-    const text = vars["--text"];
-    const accent = vars["--accent"];
+    const text = vars["--ink"];
+    const accent = vars["--chart-2"];
 
     const elements: ElementDefinition[] = [
       ...visibleNodes.map(n => ({ data: { id: n.id, label: n.label.length > 26 ? n.label.slice(0, 25) + "…" : n.label, kind: n.kind, full: n } })),
@@ -96,10 +99,10 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
 
     const style: StylesheetJson = [
       { selector: "node", style: {
-        "background-color": (ele: NodeSingular) => vars[KIND_VAR[ele.data("kind")] || "--accent"],
-        "label": "data(label)", "color": text, "font-size": "11px", "text-valign": "bottom", "text-halign": "center",
+        "background-color": (ele: NodeSingular) => vars[KIND_VAR[ele.data("kind")] || "--chart-1"],
+        "label": "data(label)", "color": text, "font-size": "14px", "text-valign": "bottom", "text-halign": "center",
         "text-margin-y": 5, "text-background-color": bg, "text-background-opacity": 0.9, "text-background-padding": "2px",
-        "width": 28, "height": 28, "border-width": 1, "border-color": bg, "overlay-opacity": 0,
+        "width": 28, "height": 28, "border-width": 2, "border-color": bg, "overlay-opacity": 0,
       } },
       { selector: "edge", style: {
         "width": 1.4, "line-color": (ele: EdgeSingular) => vars[REL_STYLE[ele.data("relation")]?.color || "--muted"],
@@ -142,10 +145,13 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
       <div className="filter-row">{KINDS.map(kind => <button type="button" key={kind}
         className={"chip " + (activeKinds.includes(kind) ? "active" : "")} onClick={() => toggleKind(kind)}>{kind}</button>)}</div>
       <div className="inline-row">
-        <select value={effectiveLayout} onChange={e => setLayout(e.target.value as "cose" | "breadthfirst" | "circle")} aria-label="图谱布局">
-          <option value="cose">力导向{visibleNodes.length > 250 ? "（大图较慢）" : ""}</option>
-          <option value="breadthfirst">层次</option><option value="circle">环形</option>
-        </select>
+        <Dropdown value={effectiveLayout} ariaLabel="图谱布局"
+          options={[
+            { value: "cose", label: "力导向" + (visibleNodes.length > 250 ? "（大图较慢）" : "") },
+            { value: "breadthfirst", label: "层次" },
+            { value: "circle", label: "环形" },
+          ]}
+          onChange={value => setLayout(value as "cose" | "breadthfirst" | "circle")} />
         <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="高亮节点名称" style={{ width: 150 }} />
         <button type="button" className="btn btn-ghost" aria-label="放大" onClick={() => cy.current?.zoom(cy.current.zoom() * 1.2)}><ZoomIn size={15} /></button>
         <button type="button" className="btn btn-ghost" aria-label="缩小" onClick={() => cy.current?.zoom(cy.current.zoom() / 1.2)}><ZoomOut size={15} /></button>
