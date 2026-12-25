@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Code2, ShieldAlert, Wand2 } from "lucide-react";
 import { SQL_DIALECTS, useApp } from "../app/AppContext";
+import Dropdown, { toOptions } from "../components/Dropdown";
 import CodeEditor from "../components/CodeEditor";
 import { formatSql } from "../lib/sqlFormatter.js";
 import { resolveSqlDialect } from "../lib/sqlDialectMap";
@@ -61,9 +62,7 @@ export default function SqlView() {
           <div className="form-grid">
             <label>脚本名称<input value={app.sqlTitle} onChange={e => app.setSqlTitle(e.target.value)} placeholder="例如：收入完整性核查" maxLength={120} /></label>
             <label>脚本分类<input value={app.sqlCategory} onChange={e => app.setSqlCategory(e.target.value)} placeholder="例如：收入、往来、资金" maxLength={40} /></label>
-            <label>SQL 方言<select value={dialect} onChange={e => setDialect(e.target.value)}>
-              {SQL_DIALECTS.map(d => <option key={d} value={d}>{d}</option>)}
-            </select></label>
+            <label>SQL 方言<Dropdown value={dialect} options={toOptions(SQL_DIALECTS)} onChange={setDialect} ariaLabel="SQL 方言" /></label>
           </div>
           <label className="field-label">脚本正文 <span className="caption">CodeMirror 6 · 语法高亮 · 粘贴自动换行缩进 · Ctrl+Shift+F 格式化</span></label>
           <CodeEditor language="sql" dialect={resolveSqlDialect(dialect)} value={app.sqlContent} onChange={app.setSqlContent}
@@ -102,13 +101,17 @@ export default function SqlView() {
                   <label>运行时间<input value={app.sqlRunAt} onChange={e => app.setSqlRunAt(e.target.value)} /></label>
                   <label>执行人<input value={app.sqlExecutor} onChange={e => app.setSqlExecutor(e.target.value)} placeholder="审计人员" /></label>
                   <label>外部环境<input value={app.sqlEnvironment} onChange={e => app.setSqlEnvironment(e.target.value)} placeholder="例如：只读审计环境" /></label>
-                  <label>结果类型<select value={app.sqlOutcome} onChange={e => app.setSqlOutcome(e.target.value)}>
-                    <option value="manual-success">人工确认成功</option><option value="manual-failure">人工确认失败</option><option value="partial">部分成功</option><option value="unknown">结果未知</option>
-                  </select></label>
+                  <label>结果类型<Dropdown value={app.sqlOutcome} ariaLabel="结果类型"
+                    options={[
+                      { value: "manual-success", label: "人工确认成功" },
+                      { value: "manual-failure", label: "人工确认失败" },
+                      { value: "partial", label: "部分成功" },
+                      { value: "unknown", label: "结果未知" },
+                    ]} onChange={app.setSqlOutcome} /></label>
                 </div>
                 <input value={app.sqlRunSummary} onChange={e => app.setSqlRunSummary(e.target.value)} placeholder="结果摘要" maxLength={2000} />
                 <textarea value={app.sqlRunNote} onChange={e => app.setSqlRunNote(e.target.value)} placeholder="运行备注" rows={2} maxLength={4000} />
-                <button type="button" className="btn btn-primary" onClick={() => void app.saveManualSqlRun()} disabled={app.sqlBusy || !app.selectedSqlVersionId || !app.sqlRunAt.trim()}>保存人工运行记录（绑定所选版本）</button>
+                <button type="button" className="btn btn-secondary" onClick={() => void app.saveManualSqlRun()} disabled={app.sqlBusy || !app.selectedSqlVersionId || !app.sqlRunAt.trim()}>保存人工运行记录（绑定所选版本）</button>
                 <div className="row-list">{app.sqlRuns.map(run => <article key={run.id} className="tl-item">
                   <div className="tl-body"><strong>{run.runAt} · {run.outcome}</strong>
                     <div className="caption">版本 {app.sqlVersions.find(version => version.id === run.scriptVersionId)?.versionNo ?? run.scriptVersionId} · {run.executor || "未填写执行人"} · {run.environment || "未填写环境"}</div>

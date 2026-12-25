@@ -1,6 +1,7 @@
 import { ArrowDownToLine, FolderKanban, FolderOpen, LayoutDashboard, Plus } from "lucide-react";
 import { getProjectProgress, getProjectStage, PROJECT_TASKS } from "../lib/projectCockpit.js";
 import { useApp } from "../app/AppContext";
+import Dropdown, { toOptions } from "../components/Dropdown";
 
 export default function OverviewView() {
   const app = useApp();
@@ -90,9 +91,8 @@ export default function OverviewView() {
           <section className="panel">
             <div className="form-grid">
               <label>SQL 脚本方言
-                <select value={active.dialect || "标准 SQL"} onChange={e => app.setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: e.target.value } : p))}>
-                  {app.SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}
-                </select>
+                <Dropdown value={active.dialect || "标准 SQL"} options={toOptions(app.SQL_DIALECTS)} ariaLabel="SQL 脚本方言"
+                  onChange={value => app.setProjects(items => items.map(p => p.id === active.id ? { ...p, dialect: value } : p))} />
               </label>
               <label>项目标签（逗号分隔）
                 <input value={(active.tags || []).join(", ")} placeholder="收入审计, 重点关注, 待复核"
@@ -113,7 +113,7 @@ export default function OverviewView() {
             <div className="empty-illustration"><FolderKanban size={28} /><span><Plus size={14} /></span></div>
             <h3>从一个审计项目开始</h3>
             <p>创建项目后，即可逐步建立调阅资料、SQL 脚本、检查日志和证据链。</p>
-            <button type="button" className="btn btn-primary" onClick={() => app.setShowCreate(true)}><Plus size={16} />新建项目</button>
+            <button type="button" className="btn btn-secondary" onClick={() => app.setShowCreate(true)}><Plus size={16} />新建项目</button>
           </div> : <div className="wb-list">{projects.filter(p => p.name.toLowerCase().includes(query.toLowerCase())).map(p => <button key={p.id} type="button" className="project-row" onClick={() => app.setActiveId(p.id)}>
             <div className="project-row-icon"><FolderKanban size={19} /></div>
             <span><b>{p.name}</b><small>本地项目 · 创建于 {p.updated}</small></span>

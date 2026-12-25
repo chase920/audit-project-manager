@@ -6,9 +6,11 @@ import {
   Moon, Monitor, PanelLeft, Plus, Search, Settings2, ShieldCheck, SlidersHorizontal,
   Sun, UserRound, X,
 } from "lucide-react";
-import { AppProvider, useApp, type ModuleId, type Theme } from "./app/AppContext";
+import { AppProvider, TEXT_SCALES, ZOOM_LEVELS, useApp, type ModuleId, type TextScaleKey, type Theme } from "./app/AppContext";
 import { getStorage, setStoredValue } from "./lib/persistence.js";
-import { saveCustomFont } from "./lib/fontStorage.js";
+import Dropdown, { toOptions } from "./components/Dropdown";
+import ReadabilityDock from "./components/ReadabilityDock";
+import OnboardingLayer, { HelpButton } from "./components/HelpOnboarding";
 import OfficePreviewModal from "./OfficePreviewModal";
 import OverviewView from "./views/OverviewView";
 import MaterialsView from "./views/MaterialsView";
@@ -37,13 +39,23 @@ const THEME_OPTIONS: { id: Theme; label: string; icon: typeof Sun }[] = [
   { id: "system", label: "跟随系统", icon: Home },
 ];
 
+const THEME_ITEMS = THEME_OPTIONS.map(item => ({ value: item.id, label: item.label }));
+const EDITOR_THEME_ITEMS = [
+  { value: "follow", label: "跟随 UI 主题" },
+  { value: "light", label: "亮色" },
+  { value: "dark", label: "暗色" },
+  { value: "sepia", label: "护眼" },
+  { value: "high-contrast", label: "高对比" },
+];
+const SIZE_LABELS: Record<TextScaleKey, string> = { md: "标准", lg: "大", xl: "特大" };
+const ZOOM_ITEMS = ZOOM_LEVELS.map(level => ({ value: String(level), label: Math.round(level * 100) + "%" }));
+
 function AppShell() {
   const app = useApp();
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [commandIndex, setCommandIndex] = useState(0);
   const commandInputRef = useRef<HTMLInputElement>(null);
-  const [fontName, setFontName] = useState(() => getStorage()?.getItem("apm-font-name") || "");
 
   useEffect(() => {
     if (app.commandOpen) {
@@ -131,6 +143,7 @@ function AppShell() {
         <div className="sidebar-foot">
           <div className="local-pill" title="本地优先 · 未联网"><span className="dot" /><span>本地优先 · 未联网</span></div>
           <button type="button" className="nav-item" style={{ marginTop: 8 }} onClick={() => app.setShowSettings(true)}><Settings2 size={16} /><span>设置</span></button>
+          <div className="developer-attribution">审计部天津分部 审计项目开发团队</div>
         </div>
       </aside>
 
@@ -148,18 +161,21 @@ function AppShell() {
                 <t.icon size={14} />
               </button>)}
             </div>
+            <HelpButton />
             <button type="button" className="avatar" title="个人资料" onClick={() => { app.setProfileDraft(app.profile); app.setShowProfile(true); }}>
               {app.profile.name ? app.profile.name.slice(0, 1) : <UserRound size={16} />}
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => app.setShowCreate(true)}><Plus size={14} />新建项目</button>
+            <button type="button" className="btn btn-secondary" onClick={() => app.setShowCreate(true)}><Plus size={14} />新建项目</button>
           </div>
         </header>
 
-        <div className="workspace" data-list-collapsed={app.listPaneCollapsed ? "true" : "false"}>
-          {view}
-          <aside className={"drawer " + (app.drawer ? "" : "hidden")} aria-label="详情抽屉" aria-hidden={!app.drawer}>
-            {app.drawer}
-          </aside>
+        <div className="app-shell">
+          <div className="workspace" data-list-collapsed={app.listPaneCollapsed ? "true" : "false"}>
+            {view}
+            <aside className={"drawer " + (app.drawer ? "" : "hidden")} aria-label="详情抽屉" aria-hidden={!app.drawer}>
+              {app.drawer}
+            </aside>
+          </div>
         </div>
       </div>
 
@@ -193,6 +209,9 @@ function AppShell() {
       </div>
     </footer>
 
+    <ReadabilityDock />
+    <OnboardingLayer />
+
     {app.previewAsset && app.active?.folderPath && <OfficePreviewModal
       projectPath={app.active.folderPath}
       relativePath={app.previewAsset.relativePath}
@@ -209,53 +228,40 @@ function AppShell() {
       }}>
         <div className="modal-top"><div className="modal-icon"><UserRound size={20} /></div><button type="button" className="btn btn-ghost" onClick={() => app.setShowProfile(false)}><X size={18} /></button></div>
         <h2>个人资料</h2><p>用于自动代入项目成果和事实确认书的审计员信息。</p>
-        <label className="field-label">姓名</label><input value={app.profileDraft.name} onChange={e => app.setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名" />
-        <label className="field-label">员工号</label><input value={app.profileDraft.employeeNo} onChange={e => app.setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号" />
+        <label className="field-label" htmlFor="profile-name">姓名</label><input id="profile-name" value={app.profileDraft.name} onChange={e => app.setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名" />
+        <label className="field-label" htmlFor="profile-no">员工号</label><input id="profile-no" value={app.profileDraft.employeeNo} onChange={e => app.setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号" />
         <div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={() => app.setShowProfile(false)}>取消</button><button type="submit" className="btn btn-primary">保存资料</button></div>
       </form>
     </div>}
 
     {app.showSettings && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) app.setShowSettings(false); }}>
-      <div className="modal">
-        <div className="modal-top"><div className="modal-icon"><SlidersHorizontal size={20} /></div><button type="button" className="btn btn-ghost" onClick={() => app.setShowSettings(false)}><X size={18} /></button></div>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="界面显示设置">
+        <div className="modal-top"><div className="modal-icon"><SlidersHorizontal size={20} /></div><button type="button" className="btn btn-ghost" aria-label="关闭设置" onClick={() => app.setShowSettings(false)}><X size={18} /></button></div>
         <h2>界面显示设置</h2><p>UI 主题与编辑器主题独立保存，调节即时生效。</p>
         <label className="field-label">外观主题</label>
-        <select value={app.theme} onChange={e => app.setTheme(e.target.value as Theme)}>
-          {THEME_OPTIONS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-        </select>
+        <Dropdown value={app.theme} options={THEME_ITEMS} onChange={value => app.setTheme(value as Theme)} ariaLabel="外观主题" />
         <label className="field-label">编辑器独立主题</label>
-        <select value={app.editorTheme} onChange={e => app.setEditorTheme(e.target.value as typeof app.editorTheme)}>
-          <option value="follow">跟随 UI 主题</option><option value="light">亮色</option><option value="dark">暗色</option><option value="sepia">护眼</option><option value="high-contrast">高对比</option>
-        </select>
-        <label className="field-label">编辑器字号：{app.editorFontSize} px</label>
-        <input type="range" min="12" max="18" step="0.5" value={app.editorFontSize} onChange={e => app.setEditorFontSize(Number(e.target.value))} />
-        <label className="field-label">编辑器行高：{app.editorLineHeight}</label>
-        <input type="range" min="1.4" max="2.0" step="0.1" value={app.editorLineHeight} onChange={e => app.setEditorLineHeight(Number(e.target.value))} />
-        <label className="field-label">界面缩放：{app.fontScale}%</label>
-        <input type="range" min="85" max="150" step="5" value={app.fontScale} onChange={e => app.setFontScale(Number(e.target.value))} />
-        <label className="field-label">导入自定义字体（WOFF / WOFF2 / TTF / OTF）</label>
-        <input type="file" accept=".woff,.woff2,.ttf,.otf" onChange={async e => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          try {
-            const buffer = await file.arrayBuffer();
-            const face = await new FontFace("AuditCustomFont", buffer).load();
-            document.fonts.add(face);
-            document.documentElement.style.setProperty("--user-font", "AuditCustomFont");
-            setFontName("AuditCustomFont");
-            await saveCustomFont(buffer);
-            setStoredValue(getStorage(), "apm-font-name", "AuditCustomFont");
-            app.setNotice("已载入并保存字体：" + file.name);
-          } catch { app.setNotice("字体载入或保存失败，请检查字体文件后重试。"); }
-        }} />
-        <p className="font-help">支持 WOFF、WOFF2、TTF、OTF。字体文件保存在本机应用 IndexedDB 中。{fontName ? " 当前：" + fontName : ""}</p>
+        <Dropdown value={app.editorTheme} options={EDITOR_THEME_ITEMS} onChange={value => app.setEditorTheme(value as typeof app.editorTheme)} ariaLabel="编辑器独立主题" />
+        <label className="field-label" htmlFor="editor-size">编辑器字号：{app.editorFontSize} px</label>
+        <input id="editor-size" type="range" min="14" max="20" step="1" value={app.editorFontSize} onChange={e => app.setEditorFontSize(Number(e.target.value))} />
+        <label className="field-label" htmlFor="editor-lh">编辑器行高：{app.editorLineHeight}</label>
+        <input id="editor-lh" type="range" min="1.4" max="2.0" step="0.1" value={app.editorLineHeight} onChange={e => app.setEditorLineHeight(Number(e.target.value))} />
+        <label className="field-label">页面缩放</label>
+        <Dropdown value={String(app.pageZoom)} options={ZOOM_ITEMS} onChange={value => app.setPageZoom(Number(value))} ariaLabel="页面缩放" />
+        <label className="field-label">字号档位</label>
+        <div className="readability-choices" role="group" aria-label="字号档位">
+          {(Object.keys(TEXT_SCALES) as TextScaleKey[]).map(key =>
+            <button type="button" key={key} className={"chip " + (app.textScaleKey === key ? "active" : "")}
+              aria-pressed={app.textScaleKey === key} onClick={() => app.setTextScaleKey(key)}>{SIZE_LABELS[key]}</button>)}
+        </div>
+        <p className="font-help">支持 Ctrl + 滚轮及 Ctrl + = / - / 0 快捷键调节缩放，设置自动保存。</p>
         <div className="modal-actions"><button type="button" className="btn btn-primary" onClick={() => app.setShowSettings(false)}>完成</button></div>
       </div>
     </div>}
 
     {app.showCreate && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) app.setShowCreate(false); }}>
       <form className="modal" onSubmit={app.createProject}>
-        <div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="btn btn-ghost" onClick={() => app.setShowCreate(false)}><X size={18} /></button></div>
+        <div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="btn btn-ghost" aria-label="关闭新建项目" onClick={() => app.setShowCreate(false)}><X size={18} /></button></div>
         <h2>新建审计项目</h2><p>为本次审计建立独立的工作空间。</p>
         <label className="field-label" htmlFor="project-name">项目名称</label>
         <input id="project-name" autoFocus value={app.projectName} onChange={e => app.setProjectName(e.target.value)} placeholder="例如：2026 年度专项审计" maxLength={80} />
@@ -264,7 +270,7 @@ function AppShell() {
         <label className="field-label">审计期间</label>
         <input value={app.auditPeriod} onChange={e => app.setAuditPeriod(e.target.value)} placeholder="例如：2026-01-01 至 2026-12-31" />
         <label className="field-label">SQL 脚本方言</label>
-        <select value={app.dialect} onChange={e => app.setDialect(e.target.value)}>{app.SQL_DIALECTS.map(d => <option key={d}>{d}</option>)}</select>
+        <Dropdown value={app.dialect} options={toOptions(app.SQL_DIALECTS)} onChange={app.setDialect} ariaLabel="SQL 脚本方言" />
         <label className="field-label">项目标签（逗号分隔）</label>
         <input value={app.tagsText} onChange={e => app.setTagsText(e.target.value)} placeholder="收入审计, 重点关注, 待复核" />
         <div className="tag-cloud">{app.tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean).map((t, i) => <span className={"tag tag-" + (i % 6)} key={t}>{t}</span>)}</div>

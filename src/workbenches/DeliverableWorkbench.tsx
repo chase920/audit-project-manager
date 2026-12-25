@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import Dropdown, { toOptions } from "../components/Dropdown";
 import type {
   DeliverableDraft,
   DeliverableSource,
@@ -147,19 +148,17 @@ export default function DeliverableWorkbench({
     <button className="wb-button" disabled={busy || !templateName.trim()} onClick={saveTemplate}>保存 Markdown 模板</button>
 
     <b>创建成果草稿</b>
-    <select className="wb-field" value={templateId} onChange={e => setTemplateId(e.target.value)}>
-      <option value="">选择模板</option>
-      {templates.map(t => <option key={t.id} value={t.id}>{t.name} · v{t.versionNo}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={templateId} ariaLabel="选择模板"
+      options={[{ value: "", label: "选择模板" }, ...templates.map(t => ({ value: t.id, label: `${t.name} · v${t.versionNo}` }))]}
+      onChange={setTemplateId} />
     <input className="wb-field" value={draftTitle} onChange={e => setDraftTitle(e.target.value)} placeholder="成果草稿标题" />
     <button className="wb-button" disabled={busy || !draftTitle.trim() || !templateId} onClick={createDraft}>创建草稿</button>
     <small className="wb-count">已有草稿：{drafts.length} 项</small>
 
     <b>草稿详情、来源与状态</b>
-    <select className="wb-field" value={selectedDraftId} onChange={e => void selectDraft(e.target.value)}>
-      <option value="">选择成果草稿</option>
-      {drafts.map(d => <option key={d.id} value={d.id}>{d.title} · {d.status} · 模板 v{d.templateVersion}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={selectedDraftId} ariaLabel="选择成果草稿"
+      options={[{ value: "", label: "选择成果草稿" }, ...drafts.map(d => ({ value: d.id, label: `${d.title} · ${d.status} · 模板 v${d.templateVersion}` }))]}
+      onChange={value => void selectDraft(value)} />
     {detail && <div className="wb-panel">
       <small className="wb-count">状态 {detail.status} · 更新于 {detail.updatedAt}</small>
       <input className="wb-field" value={editTitle} onChange={e => setEditTitle(e.target.value)} placeholder="草稿标题" />
@@ -170,9 +169,8 @@ export default function DeliverableWorkbench({
     </div>}
 
     <b>状态流转（draft → reviewed → confirmed）</b>
-    <select className="wb-field" value={toStatus} onChange={e => setToStatus(e.target.value)}>
-      {DRAFT_STATUS_FLOW.map(s => <option key={s} value={s}>{s}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={toStatus} options={toOptions(DRAFT_STATUS_FLOW)}
+      onChange={setToStatus} ariaLabel="目标状态" />
     <input className="wb-field" value={actor} onChange={e => setActor(e.target.value)} placeholder="操作人" />
     <input className="wb-field" value={note} onChange={e => setNote(e.target.value)} placeholder="说明" />
     <button className="wb-button" disabled={busy || !selectedDraftId} onClick={transitionDraft}>流转状态</button>

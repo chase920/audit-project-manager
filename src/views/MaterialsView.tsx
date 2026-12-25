@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { Download, Eye, FileText, Layers, Plus, ShieldCheck } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import Dropdown from "../components/Dropdown";
+
+const CATEGORY_OPTIONS = [
+  { value: "未分类", label: "未分类" },
+  { value: "公共", label: "公共资料" },
+  { value: "公共资料", label: "公共资料" },
+  { value: "专门", label: "专门资料" },
+  { value: "专门资料", label: "专门资料" },
+];
 
 export default function MaterialsView() {
   const app = useApp();
@@ -24,7 +33,7 @@ export default function MaterialsView() {
         <div className="wb-actions">
           <button type="button" className="btn btn-secondary" onClick={() => void app.openAssetVersions(asset)}>查看版本历史</button>
           <button type="button" className="btn btn-secondary" onClick={() => void app.openAssetMetadata(asset)}>维护元数据</button>
-          {/\.(docx|xlsx|pptx)$/i.test(asset.originalName) && <button type="button" className="btn btn-primary" onClick={() => app.setPreviewAsset(asset)}>在线预览</button>}
+          {/\.(docx|xlsx|pptx)$/i.test(asset.originalName) && <button type="button" className="btn btn-secondary" onClick={() => app.setPreviewAsset(asset)}>在线预览</button>}
         </div>
         <div className="drawer-sec">双向链接语法</div>
         <p className="caption">在检查日志中写入 <code>{"[[asset:" + asset.id + "|" + asset.originalName + "]]"}</code> 即可建立双向引用。</p>
@@ -75,14 +84,14 @@ export default function MaterialsView() {
           <div className="panel-title"><h3>导入设置</h3><span>本地只读入库 · 不上传</span></div>
           <div className="form-grid">
             <label>资料分类
-              <select value={app.assetCategory} onChange={e => app.setAssetCategory(e.target.value)}>
-                <option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option>
-              </select>
+              <Dropdown value={app.assetCategory} ariaLabel="资料分类"
+                options={[{ value: "未分类", label: "未分类" }, { value: "公共", label: "公共资料" }, { value: "专门", label: "专门资料" }]}
+                onChange={app.setAssetCategory} />
             </label>
             <label>重复资料处理
-              <select value={app.duplicatePolicy} onChange={e => app.setDuplicatePolicy(e.target.value as "skip" | "reference")}>
-                <option value="skip">跳过重复资料</option><option value="reference">建立来源引用（不复制文件）</option>
-              </select>
+              <Dropdown value={app.duplicatePolicy} ariaLabel="重复资料处理"
+                options={[{ value: "skip", label: "跳过重复资料" }, { value: "reference", label: "建立来源引用（不复制文件）" }]}
+                onChange={value => app.setDuplicatePolicy(value as "skip" | "reference")} />
             </label>
           </div>
           {app.assetImportSummary && <p className="caption" role="status">{app.assetImportSummary}</p>}
@@ -92,9 +101,9 @@ export default function MaterialsView() {
         <section className="panel">
           <div className="inline-row">
             <span className="caption">已选 {app.selectedAssetIds.length} 份</span>
-            <select value={app.bulkAssetCategory} onChange={e => app.setBulkAssetCategory(e.target.value)}>
-              <option value="未分类">未分类</option><option value="公共">公共资料</option><option value="专门">专门资料</option>
-            </select>
+            <Dropdown value={app.bulkAssetCategory} ariaLabel="批量资料分类"
+              options={[{ value: "未分类", label: "未分类" }, { value: "公共", label: "公共资料" }, { value: "专门", label: "专门资料" }]}
+              onChange={app.setBulkAssetCategory} />
             <input value={app.bulkAssetTags} onChange={e => app.setBulkAssetTags(e.target.value)} placeholder="批量标签，逗号分隔" />
             <button type="button" className="btn btn-secondary" onClick={() => void app.applyBulkAssetMetadata()} disabled={app.bulkAssetBusy || app.selectedAssetIds.length === 0}>批量应用分类和标签</button>
           </div>
@@ -149,14 +158,16 @@ export default function MaterialsView() {
         {app.assetMetadataId && <section className="panel">
           <div className="panel-title"><h3>资料元数据维护</h3><button type="button" className="btn btn-ghost" onClick={() => app.setAssetMetadataId("")}>收起</button></div>
           <div className="form-grid">
-            <label>资料分类<select value={app.assetMetadataDraft.category} onChange={e => app.setAssetMetadataDraft(v => ({ ...v, category: e.target.value }))}><option value="未分类">未分类</option><option value="公共资料">公共资料</option><option value="专门资料">专门资料</option></select></label>
+            <label>资料分类<Dropdown value={app.assetMetadataDraft.category} ariaLabel="资料分类"
+              options={CATEGORY_OPTIONS}
+              onChange={value => app.setAssetMetadataDraft(v => ({ ...v, category: value }))} /></label>
             <label>标签（逗号分隔）<input value={app.assetMetadataDraft.tags.join(", ")} onChange={e => app.setAssetMetadataDraft(v => ({ ...v, tags: e.target.value.split(/[，,]/).map(t => t.trim()).filter(Boolean) }))} placeholder="重点、资金、合同" /></label>
             <label>资料来源<input value={app.assetMetadataDraft.source} onChange={e => app.setAssetMetadataDraft(v => ({ ...v, source: e.target.value }))} maxLength={160} placeholder="例如：被审计单位提供" /></label>
             <label>来源日期<input value={app.assetMetadataDraft.sourceDate} onChange={e => app.setAssetMetadataDraft(v => ({ ...v, sourceDate: e.target.value }))} maxLength={40} placeholder="例如：2026-12-20" /></label>
             <label>责任人<input value={app.assetMetadataDraft.responsible} onChange={e => app.setAssetMetadataDraft(v => ({ ...v, responsible: e.target.value }))} maxLength={120} /></label>
           </div>
           <label className="field-label">备注<textarea value={app.assetMetadataDraft.note} onChange={e => app.setAssetMetadataDraft(v => ({ ...v, note: e.target.value }))} rows={3} maxLength={2000} /></label>
-          <button type="button" className="btn btn-primary" onClick={() => void app.saveAssetMetadata()} disabled={app.savingAssetMetadata}>{app.savingAssetMetadata ? "正在保存…" : "保存资料元数据"}</button>
+          <button type="button" className="btn btn-secondary" onClick={() => void app.saveAssetMetadata()} disabled={app.savingAssetMetadata}>{app.savingAssetMetadata ? "正在保存…" : "保存资料元数据"}</button>
         </section>}
         <p className="caption" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 16 }}><ShieldCheck size={14} /> 预览为本地只读；不支持的旧版 OLE/WPS 格式请另存为 DOCX/XLSX/PPTX，不会静默降级。</p>
       </div>

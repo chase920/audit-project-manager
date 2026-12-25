@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import Dropdown, { toOptions } from "../components/Dropdown";
 import type {
   Anomaly,
   AnomalyDashboard,
@@ -179,10 +180,9 @@ export default function AnomalyWorkbench({
     <button className="wb-button" disabled={busy || !issueNumber.trim() || !anomalyTitle.trim()} onClick={createAnomaly}>登记异常事项</button>
 
     <b>异常详情与编辑</b>
-    <select className="wb-field" value={selectedAnomaly} onChange={e => void selectAnomaly(e.target.value)}>
-      <option value="">选择异常事项</option>
-      {anomalies.map(a => <option key={a.id} value={a.id}>{a.issueNumber} · {a.title}（{a.status}）</option>)}
-    </select>
+    <Dropdown className="wb-field" value={selectedAnomaly} ariaLabel="选择异常事项"
+      options={[{ value: "", label: "选择异常事项" }, ...anomalies.map(a => ({ value: a.id, label: `${a.issueNumber} · ${a.title}（${a.status}）` }))]}
+      onChange={value => void selectAnomaly(value)} />
     {detail && <div className="wb-panel">
       <input className="wb-field" value={editTitle} onChange={e => setEditTitle(e.target.value)} placeholder="标题" />
       <input className="wb-field" value={editCategory} onChange={e => setEditCategory(e.target.value)} placeholder="分类" />
@@ -195,21 +195,18 @@ export default function AnomalyWorkbench({
     </div>}
 
     <b>状态流转</b>
-    <select className="wb-field" value={nextStatus} onChange={e => setNextStatus(e.target.value)}>
-      {ANOMALY_STATUSES.map(s => <option key={s}>{s}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={nextStatus} options={toOptions(ANOMALY_STATUSES)}
+      onChange={setNextStatus} ariaLabel="目标状态" />
     <input className="wb-field" value={actor} onChange={e => setActor(e.target.value)} placeholder="操作人" />
     <input className="wb-field" value={transitionNote} onChange={e => setTransitionNote(e.target.value)} placeholder="流转说明" />
     <button className="wb-button" disabled={busy || !selectedAnomaly} onClick={transitionAnomaly}>更新状态</button>
 
     <b>证据关联（记录来源版本与 SHA-256 快照）</b>
-    <select className="wb-field" value={evidenceTargetType} onChange={e => setEvidenceTargetType(e.target.value)}>
-      {EVIDENCE_TARGET_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={evidenceTargetType} options={toOptions(EVIDENCE_TARGET_TYPES)}
+      onChange={setEvidenceTargetType} ariaLabel="证据目标类型" />
     <input className="wb-field" value={evidenceTargetId} onChange={e => setEvidenceTargetId(e.target.value)} placeholder="证据目标 ID" />
-    <select className="wb-field" value={evidenceRelation} onChange={e => setEvidenceRelation(e.target.value)}>
-      {EVIDENCE_RELATIONS.map(r => <option key={r}>{r}</option>)}
-    </select>
+    <Dropdown className="wb-field" value={evidenceRelation} options={toOptions(EVIDENCE_RELATIONS)}
+      onChange={setEvidenceRelation} ariaLabel="证据关系" />
     <button className="wb-button" disabled={busy || !selectedAnomaly || !evidenceTargetId.trim()} onClick={linkEvidence}>关联证据</button>
     {evidence.map(item => <article key={item.id} className="wb-hit">
       <b>{item.relationType} · {item.targetType}:{item.targetId}</b>

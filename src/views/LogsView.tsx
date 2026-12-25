@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BookOpen, Eye, Link2, Pencil, Plus } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import Dropdown, { toOptions } from "../components/Dropdown";
 import CodeEditor from "../components/CodeEditor";
 import type { WikiTarget } from "../components/CodeEditor";
 
@@ -54,7 +55,7 @@ export default function LogsView() {
           <input value={app.logSearch} onChange={e => app.setLogSearch(e.target.value)} placeholder="搜索标题、正文或标签" style={{ width: "100%" }} />
         </div>
         <div className="filter-row">
-          <button type="button" className="btn btn-primary" onClick={app.resetAuditLogDraft}><Plus size={14} />新建日志</button>
+          <button type="button" className="btn btn-secondary" onClick={app.resetAuditLogDraft}><Plus size={14} />新建日志</button>
         </div>
       </div>
       <div className="list-scroll">
@@ -79,10 +80,9 @@ export default function LogsView() {
         <section className="panel">
           <div className="panel-title"><h3>检查模板</h3><span>可复用结构化日志</span></div>
           <div className="inline-row">
-            <select value={app.selectedLogTemplateId} onChange={e => app.setSelectedLogTemplateId(e.target.value)}>
-              <option value="">选择检查模板</option>
-              {app.logTemplates.map(t => <option key={t.id} value={t.id}>{t.name} · v{t.versionNo}</option>)}
-            </select>
+            <Dropdown value={app.selectedLogTemplateId} ariaLabel="选择检查模板"
+              options={[{ value: "", label: "选择检查模板" }, ...app.logTemplates.map(t => ({ value: t.id, label: `${t.name} · v${t.versionNo}` }))]}
+              onChange={app.setSelectedLogTemplateId} />
             <button type="button" className="btn btn-secondary" onClick={() => void app.applyLogTemplate()} disabled={!app.selectedLogTemplateId}>插入模板</button>
             <input value={app.logTemplateName} onChange={e => app.setLogTemplateName(e.target.value)} placeholder="将当前正文另存为模板" maxLength={60} />
             <button type="button" className="btn btn-secondary" onClick={() => void app.saveCurrentLogAsTemplate()} disabled={!app.logTemplateName.trim() || !app.logBody.trim()}>保存为自定义模板</button>
@@ -93,9 +93,9 @@ export default function LogsView() {
         <section className="panel">
           <div className="form-grid">
             <label>检查日期<input type="date" value={app.logDate} onChange={e => app.setLogDate(e.target.value)} /></label>
-            <label>日志分类<select value={app.logCategory} onChange={e => app.setLogCategory(e.target.value)}>
-              <option>日常检查</option><option>资金检查</option><option>收入检查</option><option>往来检查</option><option>现场访谈</option><option>其他</option>
-            </select></label>
+            <label>日志分类<Dropdown value={app.logCategory} ariaLabel="日志分类"
+              options={toOptions(["日常检查", "资金检查", "收入检查", "往来检查", "现场访谈", "其他"])}
+              onChange={app.setLogCategory} /></label>
             <label>日志标题<input value={app.logTitle} onChange={e => app.setLogTitle(e.target.value)} maxLength={120} placeholder="例如：银行存款余额核对" /></label>
             <label>标签<input value={app.logTagsText} onChange={e => app.setLogTagsText(e.target.value)} placeholder="银行、重点、待复核" /></label>
           </div>
