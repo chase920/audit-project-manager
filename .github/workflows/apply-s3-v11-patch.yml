@@ -28,7 +28,7 @@ jobs:
           git apply --check /tmp/applied.patch
           git apply /tmp/applied.patch
           git add -A
-          git rm -r -q .patch-parts .github/workflows/apply-s3-v11-patch.yml
+          git rm -r -q -f .patch-parts .github/workflows/apply-s3-v11-patch.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "feat: S3 log promotion and append-only knowledge change log (schema v11)"
