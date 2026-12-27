@@ -11,6 +11,7 @@ mod project_store;
 mod report_export;
 mod report_templates;
 mod search_store;
+mod sidecar_store;
 mod sql_store;
 
 #[cfg(test)]
@@ -636,6 +637,45 @@ fn bind_evidence_link_version(
 }
 
 #[tauri::command]
+fn get_contradiction_cards(
+    project_path: String,
+) -> Result<Vec<health_store::ContradictionCard>, String> {
+    health_store::get_contradiction_cards(&project_path)
+}
+
+#[tauri::command]
+fn upsert_contradiction_card(
+    project_path: String,
+    input: health_store::ContradictionCardInput,
+) -> Result<health_store::ContradictionCard, String> {
+    health_store::upsert_contradiction_card(&project_path, input)
+}
+
+#[tauri::command]
+fn get_deliverable_contradiction_gate(
+    project_path: String,
+    deliverable_id: String,
+) -> Result<health_store::DeliverableContradictionGate, String> {
+    health_store::get_deliverable_contradiction_gate(&project_path, &deliverable_id)
+}
+
+#[tauri::command]
+fn export_sidecar_metadata(
+    project_path: String,
+) -> Result<sidecar_store::SidecarExportResult, String> {
+    sidecar_store::export_sidecar_metadata(&project_path)
+}
+
+#[tauri::command]
+fn export_evidence_pack(
+    project_path: String,
+    deliverable_id: String,
+    output_dir: String,
+) -> Result<sidecar_store::EvidencePackResult, String> {
+    sidecar_store::export_evidence_pack(&project_path, &deliverable_id, &output_dir)
+}
+
+#[tauri::command]
 fn list_anomaly_evidence(
     project_path: String,
     anomaly_id: String,
@@ -864,7 +904,12 @@ pub fn run() {
             read_project_office_preview,
             get_project_health,
             update_evidence_link_status,
-            bind_evidence_link_version
+            bind_evidence_link_version,
+            get_contradiction_cards,
+            upsert_contradiction_card,
+            get_deliverable_contradiction_gate,
+            export_sidecar_metadata,
+            export_evidence_pack
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");

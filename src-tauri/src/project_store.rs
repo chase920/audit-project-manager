@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 9;
+const CURRENT_SCHEMA_VERSION: i64 = 10;
 
 pub fn current_schema_version() -> i64 {
     CURRENT_SCHEMA_VERSION
@@ -329,6 +329,31 @@ const MIGRATIONS: &[(i64, &str)] = &[
             tokenize = 'unicode61 remove_diacritics 2'
         );
         UPDATE search_index_meta SET source_fingerprint = NULL WHERE id = 1;",
+    ),
+    (
+        10,
+        "CREATE TABLE IF NOT EXISTS contradiction_cards (
+            id TEXT PRIMARY KEY NOT NULL,
+            link_id TEXT NOT NULL UNIQUE REFERENCES evidence_links(id) ON DELETE CASCADE,
+            conflict_type TEXT NOT NULL DEFAULT '口径'
+                CHECK(conflict_type IN ('金额', '口径', '时点', '主体')),
+            status TEXT NOT NULL DEFAULT '待核实'
+                CHECK(status IN ('待核实', '已解释', '已定性', '已关闭')),
+            conclusion TEXT NOT NULL DEFAULT '',
+            owner TEXT NOT NULL DEFAULT '',
+            resolved_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_contradiction_cards_status ON contradiction_cards(status);
+        INSERT INTO contradiction_cards
+            (id, link_id, conflict_type, status, conclusion, owner, resolved_at, created_at, updated_at)
+        SELECT 'cc-' || l.id, l.id, '口径', l.status, '', '',
+               CASE WHEN l.status IN ('已解释', '已定性', '已关闭') THEN strftime('%s','now') ELSE NULL END,
+               strftime('%s','now'), strftime('%s','now')
+          FROM evidence_links l
+         WHERE l.relation_type = 'contradicts'
+           AND NOT EXISTS (SELECT 1 FROM contradiction_cards c WHERE c.link_id = l.id);",
     ),
 
 ];

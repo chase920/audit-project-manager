@@ -1,5 +1,16 @@
 # 更新日志
 
+## [S3 · 矛盾登记卡与质检闭环] - 2026-12-27
+
+### 新增
+- S2 侧车元数据导出与只读离线证据包：`*.meta.md` 单向交接视图、证据链三段总览、逐条签核清单与 `SHA256SUMS.txt`。
+- S3 FR-5.5 矛盾登记卡（schema v10）：`contradiction_cards` 表保存冲突类型（金额/口径/时点/主体）、状态、结论、责任人与闭环时间；v9 存量 `contradicts` 边自动补卡；与 `evidence_links.status` 双向同步。
+- 出具前未决矛盾清零门禁：复核通过、成果包导出与正式成果确认在后端强制校验，相关成果条目在界面持续提示并禁用出具动作。
+- 新增 3 个 Tauri command（`get_contradiction_cards`、`upsert_contradiction_card`、`get_deliverable_contradiction_gate`），合计 91 个。
+
+### 文档
+- 新增 `docs/S2_SIDECAR_AND_EVIDENCE_PACK.md`、`docs/S3_CONTRADICTION_CARDS.md`。
+
 ## [0.2.0-2 测试构建（test-build-latest）] - 2026-12-21
 
 ### 新增

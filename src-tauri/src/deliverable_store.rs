@@ -423,6 +423,9 @@ pub fn transition_draft(
     if to_status == "confirmed" && source_count == 0 {
         return Err("没有来源追溯的成果草稿不能确认为正式成果。".into());
     }
+    if to_status == "confirmed" {
+        crate::health_store::ensure_deliverable_contradictions_resolved(project_path, draft_id)?;
+    }
     let timestamp = now();
     tx.execute("UPDATE deliverable_drafts SET status=?1,reviewed_at=CASE WHEN ?1='reviewed' THEN ?2 ELSE reviewed_at END,confirmed_at=CASE WHEN ?1='confirmed' THEN ?2 ELSE confirmed_at END,updated_at=?2 WHERE id=?3",
         params![to_status,timestamp,draft_id]).map_err(|e| e.to_string())?;
