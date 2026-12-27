@@ -1,5 +1,15 @@
 # 更新日志
 
+## [S3 · 日志提升与知识库变更日志] - 2026-12-28
+
+### 新增
+- S3 FR-3.6 日志条目提升（schema v11）：检查日志一键提升为异常条目、问题卡片或稳定知识页，自动建立 `derive` 派生与反向 `reference` 互指链接，拒绝重复提升；新增 `compiled_pages` 表与编译页修订界面。
+- S3 FR-3.7 知识库变更日志：新增 append-only `knowledge_change_log` 表（SQLite 触发器禁止 UPDATE/DELETE），记录日志提升、链接增删、矛盾状态变更与编译页修订，含操作人与理由，支持筛选与 `log.md` Markdown 导出。
+- 新增 6 个 Tauri command（`promote_log_entry`、`list_compiled_pages`、`get_compiled_page`、`update_compiled_page`、`list_knowledge_changes`、`export_knowledge_change_log_markdown`），合计 97 个，全量接线。
+
+### 文档
+- 新增 `docs/S3_LOG_PROMOTION_AND_CHANGE_LOG.md`。
+
 ## [S3 · 矛盾登记卡与质检闭环] - 2026-12-27
 
 ### 新增

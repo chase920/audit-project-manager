@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 10;
+const CURRENT_SCHEMA_VERSION: i64 = 11;
 
 pub fn current_schema_version() -> i64 {
     CURRENT_SCHEMA_VERSION
@@ -354,6 +354,49 @@ const MIGRATIONS: &[(i64, &str)] = &[
           FROM evidence_links l
          WHERE l.relation_type = 'contradicts'
            AND NOT EXISTS (SELECT 1 FROM contradiction_cards c WHERE c.link_id = l.id);",
+    ),
+    (
+        11,
+        "CREATE TABLE IF NOT EXISTS compiled_pages (
+            id TEXT PRIMARY KEY NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('问题卡片', '稳定知识页')),
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            body_markdown TEXT NOT NULL DEFAULT '',
+            source_log_id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT '待核实'
+                CHECK(status IN ('待核实', '已确认', '已归档')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_compiled_pages_kind ON compiled_pages(kind, status);
+        CREATE INDEX IF NOT EXISTS idx_compiled_pages_source ON compiled_pages(source_log_id);
+        CREATE TABLE IF NOT EXISTS knowledge_change_log (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_type TEXT NOT NULL CHECK(event_type IN
+                ('资料导入', '资料删除', '分类变更', '版本跳跃', '链接增删',
+                 '矛盾状态变更', '日志提升', '异常状态变更')),
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            summary TEXT NOT NULL,
+            actor TEXT NOT NULL DEFAULT '',
+            reason TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_knowledge_change_log_type
+            ON knowledge_change_log(event_type, seq);
+        CREATE INDEX IF NOT EXISTS idx_knowledge_change_log_entity
+            ON knowledge_change_log(entity_type, entity_id);
+        CREATE TRIGGER IF NOT EXISTS trg_knowledge_change_log_no_update
+        BEFORE UPDATE ON knowledge_change_log
+        BEGIN
+            SELECT RAISE(ABORT, '知识库变更日志为 append-only，禁止修改。');
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_knowledge_change_log_no_delete
+        BEFORE DELETE ON knowledge_change_log
+        BEGIN
+            SELECT RAISE(ABORT, '知识库变更日志为 append-only，禁止删除。');
+        END;",
     ),
 
 ];

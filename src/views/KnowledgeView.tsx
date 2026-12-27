@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BookOpen, DatabaseBackup, ShieldCheck } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import type { CompiledPage, KnowledgeChange } from "../app/AppContext";
+import Dropdown, { toOptions } from "../components/Dropdown";
 
 type Backup = { backupId: string; backupPath: string; manifestSha256: string; fileCount: number; totalBytes: number };
-const SECTIONS = ["备份与恢复", "决策记录", "知识变更日志", "侧车与交接"] as const;
+const SECTIONS = ["备份与恢复", "决策记录", "知识变更日志", "编译知识页", "侧车与交接"] as const;
+const CHANGE_EVENT_TYPES = ["资料导入", "资料删除", "分类变更", "版本跳跃", "链接增删", "矛盾状态变更", "日志提升", "异常状态变更"];
+const COMPILED_STATUSES = ["待核实", "已确认", "已归档"];
 
 export default function KnowledgeView() {
   const app = useApp();
@@ -15,6 +19,16 @@ export default function KnowledgeView() {
   const [backupPath, setBackupPath] = useState("");
   const [restoreDestination, setRestoreDestination] = useState("");
   const [backup, setBackup] = useState<Backup | null>(null);
+  const [changeFilter, setChangeFilter] = useState("");
+  const [changes, setChanges] = useState<KnowledgeChange[]>([]);
+  const [compiledPages, setCompiledPages] = useState<CompiledPage[]>([]);
+  const [selectedPageId, setSelectedPageId] = useState("");
+  const [pageTitle, setPageTitle] = useState("");
+  const [pageSummary, setPageSummary] = useState("");
+  const [pageBody, setPageBody] = useState("");
+  const [pageStatus, setPageStatus] = useState("待核实");
+  const [pageActor, setPageActor] = useState("");
+  const [pageReason, setPageReason] = useState("");
 
   const notify = (message: string) => app.setNotice(message);
   const run = async (task: () => Promise<void>) => {
@@ -22,6 +36,65 @@ export default function KnowledgeView() {
     app.setNotice("");
     try { await task(); } catch (error) { app.setNotice(String(error)); } finally { setBusy(false); }
   };
+
+  const projectPath = app.active?.folderPath || "";
+  const loadChanges = async (eventType = changeFilter) => {
+    if (!projectPath) { setChanges([]); return; }
+    try {
+      const rows = await invoke<KnowledgeChange[]>("list_knowledge_changes", { projectPath, eventType, limit: 200 });
+      setChanges(rows || []);
+    } catch (error) { notify("读取知识变更日志失败：" + String(error)); }
+  };
+
+  const loadCompiledPages = async (preferId?: string) => {
+    if (!projectPath) { setCompiledPages([]); return; }
+    try {
+      const rows = await invoke<CompiledPage[]>("list_compiled_pages", { projectPath, kind: "" });
+      setCompiledPages(rows || []);
+      const target = rows?.find(item => item.id === preferId) || rows?.[0];
+      setSelectedPageId(target?.id || "");
+      setPageTitle(target?.title || "");
+      setPageSummary(target?.summary || "");
+      setPageBody(target?.bodyMarkdown || "");
+      setPageStatus(target?.status || "待核实");
+    } catch (error) { notify("读取编译知识页失败：" + String(error)); }
+  };
+
+  useEffect(() => {
+    if (section === "知识变更日志") void loadChanges();
+    if (section === "编译知识页") void loadCompiledPages();
+  }, [section, projectPath]);
+
+  const selectCompiledPage = (page: CompiledPage) => {
+    setSelectedPageId(page.id);
+    setPageTitle(page.title);
+    setPageSummary(page.summary);
+    setPageBody(page.bodyMarkdown);
+    setPageStatus(page.status);
+    setPageReason("");
+  };
+
+  const saveCompiledPage = () => run(async () => {
+    if (!projectPath || !selectedPageId) throw new Error("请先选择编译知识页。");
+    const updated = await invoke<CompiledPage>("update_compiled_page", {
+      projectPath, pageId: selectedPageId,
+      input: { title: pageTitle, summary: pageSummary, bodyMarkdown: pageBody, status: pageStatus, actor: pageActor, reason: pageReason },
+    });
+    setPageReason("");
+    await loadCompiledPages(updated.id);
+    notify("编译知识页已更新，并追加知识库变更日志。");
+  });
+
+  const exportChangeMarkdown = () => run(async () => {
+    if (!projectPath) throw new Error("请先选择项目。");
+    const markdown = await invoke<string>("export_knowledge_change_log_markdown", { projectPath });
+    app.setDrawer(<><div className="drawer-head"><h3>知识库变更日志（log.md）</h3></div>
+      <div className="drawer-body">
+        <p className="caption">append-only 时间线，与业务检查日志分离但可互链；可复制为项目内 <code>00_知识库/log.md</code>。</p>
+        <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(markdown)}>复制 Markdown</button>
+        <pre className="mono" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{markdown}</pre>
+      </div></>);
+  });
 
   const createBackup = () => run(async () => {
     if (!app.active?.folderPath) throw new Error("请先选择项目。");
@@ -89,8 +162,48 @@ export default function KnowledgeView() {
         </section>}
 
         {section === "知识变更日志" && <section className="panel">
-          <div className="panel-title"><h3>知识变更日志（log.md）</h3><span>Append-only 时间线</span></div>
-          <p className="caption">记录知识编译、链接修订与版本漂移复核。每条变更可互链到对应业务对象；日志只追加，不修改历史条目。</p>
+          <div className="panel-title"><h3>知识变更日志（log.md）</h3><span>Append-only 时间线 · 与检查日志分离</span></div>
+          <p className="caption">记录资料导入/删除、分类变更、版本跳跃、链接增删、矛盾状态变更、日志提升与异常状态变更，含操作人与理由；只追加，不修改历史条目。</p>
+          <div className="inline-row">
+            <Dropdown value={changeFilter} ariaLabel="筛选变更事件"
+              options={[{ value: "", label: "全部事件" }, ...toOptions(CHANGE_EVENT_TYPES)]}
+              onChange={value => { setChangeFilter(value); void loadChanges(value); }} />
+            <button type="button" className="btn btn-secondary" disabled={!projectPath} onClick={() => void loadChanges()}>刷新</button>
+            <button type="button" className="btn btn-secondary" disabled={!projectPath} onClick={() => void exportChangeMarkdown()}>导出 log.md</button>
+          </div>
+          {changes.length === 0 ? <p className="list-empty">暂无知识库变更记录。</p> :
+            <div className="wb-list">{changes.map(item => <div key={item.seq} className="list-item">
+              <span><span className="li-title">#{item.seq} · {item.eventType} · {item.summary}</span>
+                <span className="li-meta">{item.entityType} · <code>{item.entityId}</code> · {item.createdAt}</span>
+                {item.actor && <span className="li-sub">操作人：{item.actor}</span>}
+                {item.reason && <span className="li-sub">理由：{item.reason}</span>}
+              </span>
+            </div>)}</div>}
+        </section>}
+
+        {section === "编译知识页" && <section className="panel">
+          <div className="panel-title"><h3>编译知识页</h3><span>由日志提升生成 · 问题卡片 / 稳定知识页</span></div>
+          <div className="inline-row">
+            <Dropdown value={selectedPageId} ariaLabel="选择编译知识页"
+              options={[{ value: "", label: "选择编译知识页" }, ...compiledPages.map(page => ({ value: page.id, label: `${page.kind} · ${page.title}（${page.status}）` }))]}
+              onChange={value => { const page = compiledPages.find(item => item.id === value); if (page) selectCompiledPage(page); }} />
+            <button type="button" className="btn btn-secondary" disabled={!projectPath} onClick={() => void loadCompiledPages(selectedPageId)}>刷新</button>
+          </div>
+          {selectedPageId ? <>
+            <div className="form-grid">
+              <label>标题<input value={pageTitle} onChange={e => setPageTitle(e.target.value)} maxLength={120} /></label>
+              <label>状态<Dropdown value={pageStatus} ariaLabel="编译页状态" options={toOptions(COMPILED_STATUSES)} onChange={setPageStatus} /></label>
+            </div>
+            <label className="field-label">摘要</label>
+            <input className="wb-field" value={pageSummary} onChange={e => setPageSummary(e.target.value)} maxLength={1000} />
+            <label className="field-label">正文（Markdown）</label>
+            <textarea className="wb-field" value={pageBody} onChange={e => setPageBody(e.target.value)} rows={8} />
+            <div className="inline-row">
+              <input value={pageActor} onChange={e => setPageActor(e.target.value)} maxLength={60} placeholder="操作人" />
+              <input value={pageReason} onChange={e => setPageReason(e.target.value)} maxLength={500} placeholder="修订理由" />
+              <button type="button" className="btn btn-primary" disabled={busy || !pageTitle.trim()} onClick={() => void saveCompiledPage()}>保存修订</button>
+            </div>
+          </> : <p className="list-empty">暂无编译知识页，可在「检查日志」中一键提升生成。</p>}
         </section>}
 
         {section === "侧车与交接" && <section className="panel">
