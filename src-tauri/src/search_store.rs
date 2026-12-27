@@ -80,8 +80,9 @@ fn insert_document(
     connection
         .execute(
             "INSERT INTO search_documents
-             (id, entity_type, title, body, tags, relative_path, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+             (id, entity_type, title, body, tags, relative_path, updated_at,
+              title_tokens, body_tokens, tags_tokens)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 document.id,
                 document.entity_type,
@@ -89,7 +90,10 @@ fn insert_document(
                 document.body,
                 document.tags,
                 document.relative_path,
-                document.updated_at
+                document.updated_at,
+                cjk_pretokenize(document.title),
+                cjk_pretokenize(document.body),
+                cjk_pretokenize(document.tags)
             ],
         )
         .map_err(|error| format!("写入全文索引失败：{error}"))?;
@@ -313,11 +317,79 @@ pub fn rebuild_search_index(project_path: &str) -> Result<usize, String> {
     Ok(indexed)
 }
 
-fn contains_cjk(text: &str) -> bool {
-    text.chars().any(|character| {
-        ('\u{3400}'..='\u{9FFF}').contains(&character)
-            || ('\u{F900}'..='\u{FAFF}').contains(&character)
-    })
+fn is_cjk(character: char) -> bool {
+    ('\u{3400}'..='\u{9FFF}').contains(&character) || ('\u{F900}'..='\u{FAFF}').contains(&character)
+}
+
+/// 中文预分词：把连续汉字展开为 1/2/3-gram，保留英文与数字原词，
+/// 使 FTS5 unicode61 在不依赖 LIKE 的前提下命中任意中文子串。
+fn cjk_pretokenize(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() * 3);
+    let mut i = 0;
+    while i < chars.len() {
+        if is_cjk(chars[i]) {
+            let start = i;
+            while i < chars.len() && is_cjk(chars[i]) {
+                i += 1;
+            }
+            let segment = &chars[start..i];
+            let max_gram = segment.len().min(3);
+            for gram in 1..=max_gram {
+                for offset in 0..=segment.len() - gram {
+                    for ch in &segment[offset..offset + gram] {
+                        out.push(*ch);
+                    }
+                    out.push(' ');
+                }
+            }
+        } else {
+            if chars[i].is_whitespace() {
+                out.push(' ');
+            } else {
+                out.push(chars[i]);
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+fn fts_match_expression(query: &str) -> String {
+    let chars: Vec<char> = query.chars().collect();
+    let mut tokens: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if is_cjk(chars[i]) {
+            let start = i;
+            while i < chars.len() && is_cjk(chars[i]) {
+                i += 1;
+            }
+            let segment = &chars[start..i];
+            let gram = segment.len().min(2);
+            for offset in 0..=segment.len() - gram {
+                tokens.push(segment[offset..offset + gram].iter().collect());
+            }
+        } else if !chars[i].is_whitespace() {
+            let start = i;
+            while i < chars.len() && !is_cjk(chars[i]) && !chars[i].is_whitespace() {
+                i += 1;
+            }
+            let word: String = chars[start..i].iter().collect();
+            for piece in word.split(|ch: char| !ch.is_ascii_alphanumeric()) {
+                if !piece.is_empty() {
+                    tokens.push(piece.to_lowercase());
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    tokens
+        .into_iter()
+        .map(|token| format!("\"{}\"", token.replace('"', "\"\"")))
+        .collect::<Vec<_>>()
+        .join(" AND ")
 }
 
 fn cjk_snippet(title: &str, body: &str, tags: &str, query: &str) -> String {
@@ -385,65 +457,38 @@ pub fn search_project(
     } else {
         limit.min(MAX_LIMIT)
     };
-    let (_root, connection) = project_database(project_path)?;
-    // FTS5 unicode61 不切分连续汉字，中文子串检索改用字面 LIKE 匹配并生成高亮片段。
-    if contains_cjk(query) {
-        let escaped = query
-            .replace('\\', "\\\\")
-            .replace('%', "\\%")
-            .replace('_', "\\_");
-        let pattern = format!("%{escaped}%");
-        let mut statement = connection
-            .prepare(
-                "SELECT id, entity_type, title, body, tags, relative_path, updated_at
-                 FROM search_documents
-                 WHERE title LIKE ?1 ESCAPE '\\'
-                    OR body LIKE ?1 ESCAPE '\\'
-                    OR tags LIKE ?1 ESCAPE '\\'
-                 ORDER BY updated_at DESC, id
-                 LIMIT ?2",
-            )
-            .map_err(|error| format!("准备中文全文检索失败：{error}"))?;
-        let rows = statement
-            .query_map(params![pattern, limit as i64], |row| {
-                let title: String = row.get(2)?;
-                let body: String = row.get(3)?;
-                let tags: String = row.get(4)?;
-                let snippet = cjk_snippet(&title, &body, &tags, query);
-                Ok(SearchHit {
-                    id: row.get(0)?,
-                    entity_type: row.get(1)?,
-                    title,
-                    snippet,
-                    relative_path: row.get(5)?,
-                    updated_at: row.get(6)?,
-                })
-            })
-            .map_err(|error| format!("执行中文全文检索失败：{error}"))?;
-        return rows
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| format!("读取中文全文检索结果失败：{error}"));
+    let expression = fts_match_expression(query);
+    if expression.is_empty() {
+        return Ok(Vec::new());
     }
-    let phrase = format!("\"{}\"", query.replace('"', "\"\""));
+    let match_query = format!(
+        "(title_tokens : ({expression}) OR body_tokens : ({expression}) OR tags_tokens : ({expression}))"
+    );
+    let (_root, connection) = project_database(project_path)?;
+    // 中文与英文统一走 FTS5 预分词索引，不再使用字面 LIKE 兜底。
     let mut statement = connection
         .prepare(
-            "SELECT id, entity_type, title, snippet(search_documents, 3, '⟦', '⟧', '…', 24),
-                    relative_path, updated_at
+            "SELECT id, entity_type, title, body, tags, relative_path, updated_at
              FROM search_documents
              WHERE search_documents MATCH ?1
-             ORDER BY bm25(search_documents), updated_at DESC
+             ORDER BY bm25(search_documents, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 1.0, 4.0),
+                      updated_at DESC, id
              LIMIT ?2",
         )
         .map_err(|error| format!("准备全文检索失败：{error}"))?;
     let rows = statement
-        .query_map(params![phrase, limit as i64], |row| {
+        .query_map(params![match_query, limit as i64], |row| {
+            let title: String = row.get(2)?;
+            let body: String = row.get(3)?;
+            let tags: String = row.get(4)?;
+            let snippet = cjk_snippet(&title, &body, &tags, query);
             Ok(SearchHit {
                 id: row.get(0)?,
                 entity_type: row.get(1)?,
-                title: row.get(2)?,
-                snippet: row.get(3)?,
-                relative_path: row.get(4)?,
-                updated_at: row.get(5)?,
+                title,
+                snippet,
+                relative_path: row.get(5)?,
+                updated_at: row.get(6)?,
             })
         })
         .map_err(|error| format!("执行全文检索失败：{error}"))?;

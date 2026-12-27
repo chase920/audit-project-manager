@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { AlertTriangle, FileSearch, GitFork, Link2, Search, Unlink2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileSearch, GitFork, Link2, RefreshCw, Search, Unlink2 } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import type { HealthIssue, ProjectHealth } from "../app/AppContext";
 import type { GraphEdge, GraphNode } from "../components/RelationGraph";
 
 const RelationGraph = lazy(() => import("../components/RelationGraph"));
@@ -13,6 +14,7 @@ type AnomalyEvidence = { id: string; anomalyId: string; targetId: string; relati
 type DeliverableSource = { id: string; draftId: string; sourceId: string; sourceType: string };
 type ProjectLink = { sourceId: string; targetId: string; relationType: string };
 const QUALITY_VIEWS = ["全部对象", "孤立节点", "断链", "版本漂移", "未决矛盾"] as const;
+type QualityView = (typeof QUALITY_VIEWS)[number];
 const VIEW_TABS = ["关系图谱", "质检视图", "全文检索"] as const;
 
 export default function MapView() {
@@ -21,10 +23,62 @@ export default function MapView() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [anomalies, setAnomalies] = useState<AnomalyRow[]>([]);
   const [projectLinks, setProjectLinks] = useState<ProjectLink[]>([]);
-  const [quality, setQuality] = useState<(typeof QUALITY_VIEWS)[number]>("全部对象");
+  const [quality, setQuality] = useState<QualityView>("全部对象");
   const [tab, setTab] = useState<(typeof VIEW_TABS)[number]>("关系图谱");
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [health, setHealth] = useState<ProjectHealth | null>(null);
+
+  useEffect(() => {
+    const focus = app.qualityFocus;
+    if (!focus) return;
+    setQuality(focus);
+    setTab("质检视图");
+    app.setQualityFocus(null);
+  }, [app.qualityFocus, app.setQualityFocus]);
+
+  useEffect(() => {
+    const projectPath = app.active?.folderPath;
+    if (!projectPath) { setHealth(null); return; }
+    let cancelled = false;
+    invoke<ProjectHealth>("get_project_health", { projectPath })
+      .then(value => { if (!cancelled) setHealth(value); })
+      .catch(() => { if (!cancelled) setHealth(null); });
+    return () => { cancelled = true; };
+  }, [app.active?.folderPath, app.activeModule]);
+
+  const reloadHealth = async () => {
+    const projectPath = app.active?.folderPath;
+    if (!projectPath) return;
+    try {
+      setHealth(await invoke<ProjectHealth>("get_project_health", { projectPath }));
+    } catch (error) { app.setNotice("读取证据链健康度失败：" + String(error)); }
+  };
+
+  const rebinding = async (issue: HealthIssue) => {
+    const projectPath = app.active?.folderPath;
+    if (!projectPath || !issue.currentSha256 || issue.currentVersionNo <= 0) return;
+    try {
+      await invoke("bind_evidence_link_version", {
+        projectPath,
+        linkId: issue.linkId,
+        targetVersionNo: issue.currentVersionNo,
+        targetSha256: issue.currentSha256,
+      });
+      app.setNotice("已重新绑定目标当前版本，版本漂移已消除。");
+      await reloadHealth();
+    } catch (error) { app.setNotice("重新绑定版本失败：" + String(error)); }
+  };
+
+  const resolveContradiction = async (issue: HealthIssue, status: "已解释" | "已定性") => {
+    const projectPath = app.active?.folderPath;
+    if (!projectPath || !issue.linkId) return;
+    try {
+      await invoke("update_evidence_link_status", { projectPath, linkId: issue.linkId, status });
+      app.setNotice(`矛盾边已标记为「${status}」。`);
+      await reloadHealth();
+    } catch (error) { app.setNotice("更新矛盾状态失败：" + String(error)); }
+  };
 
   useEffect(() => {
     const projectPath = app.active?.folderPath;
@@ -53,13 +107,18 @@ export default function MapView() {
     return () => { cancelled = true; };
   }, [app.active?.folderPath, app.auditLogs, app.reportDrafts]);
 
+  const driftIds = useMemo(() => new Set((health?.driftLinks || []).map(item => item.targetId)), [health]);
+  const brokenIds = useMemo(() => new Set((health?.brokenLinks || []).map(item => item.targetId)), [health]);
+  const isolatedIds = useMemo(() => new Set((health?.orphanAssets || []).map(item => item.sourceId)), [health]);
+  const flagOf = (id: string): GraphNode["flag"] => driftIds.has(id) ? "drift" : brokenIds.has(id) ? "broken" : undefined;
+
   const nodes = useMemo<GraphNode[]>(() => [
-    ...app.assets.map(a => ({ id: a.id, kind: "资料", label: a.originalName, meta: `${a.category} · SHA ${a.sha256.slice(0, 8)}` })),
-    ...app.sqlScripts.map(s => ({ id: s.id, kind: "脚本", label: s.title, meta: `${s.dialect} · v${s.currentVersionNo}` })),
-    ...app.auditLogs.map(l => ({ id: l.id, kind: "记录", label: l.title, meta: `${l.logDate} · ${l.category}` })),
-    ...anomalies.map(a => ({ id: a.id, kind: "异常", label: `${a.issueNumber} ${a.title}`, meta: a.category || "异常事项" })),
-    ...app.reportDrafts.map(d => ({ id: d.id, kind: "成果", label: d.title, meta: d.status || "成果草稿" })),
-  ], [app.assets, app.sqlScripts, app.auditLogs, app.reportDrafts, anomalies]);
+    ...app.assets.map(a => ({ id: a.id, kind: "资料", label: a.originalName, meta: `${a.category} · SHA ${a.sha256.slice(0, 8)}${isolatedIds.has(a.id) ? " · 孤立资料" : ""}`, flag: flagOf(a.id) })),
+    ...app.sqlScripts.map(s => ({ id: s.id, kind: "脚本", label: s.title, meta: `${s.dialect} · v${s.currentVersionNo}`, flag: flagOf(s.id) })),
+    ...app.auditLogs.map(l => ({ id: l.id, kind: "记录", label: l.title, meta: `${l.logDate} · ${l.category}`, flag: flagOf(l.id) })),
+    ...anomalies.map(a => ({ id: a.id, kind: "异常", label: `${a.issueNumber} ${a.title}`, meta: a.category || "异常事项", flag: flagOf(a.id) })),
+    ...app.reportDrafts.map(d => ({ id: d.id, kind: "成果", label: d.title, meta: d.status || "成果草稿", flag: flagOf(d.id) })),
+  ], [app.assets, app.sqlScripts, app.auditLogs, app.reportDrafts, anomalies, driftIds, brokenIds, isolatedIds]);
 
   const allLinks = useMemo<ProjectLink[]>(() => projectLinks.length > 0 ? projectLinks
     : app.auditLogs.flatMap(log => app.logLinks.map(l => ({ sourceId: log.id, targetId: l.targetId, relationType: l.relationType }))),
@@ -105,12 +164,24 @@ export default function MapView() {
     })();
   };
 
-  const qualityList = (() => {
+  const qualityList = ((): Array<{ title: string; meta: string; issue?: HealthIssue }> => {
     switch (quality) {
-      case "孤立节点": return isolatedNodes.map(n => ({ title: n.label, meta: `${n.kind} · ${n.meta || n.id}` }));
-      case "断链": return brokenLinks.map(l => ({ title: l.targetId, meta: `断链 · 来源 ${l.sourceId} · 关系 ${l.relationType}` }));
-      case "版本漂移": return [{ title: "当前 schema v8 未持久化链接版本绑定", meta: "升级至 v9 后自动比对 links.target_sha256 与 target_version_no" }];
-      case "未决矛盾": return [{ title: "当前 schema v8 未设矛盾登记卡实体", meta: "升级至 v9 后支持冲突双方证据登记与清零校验" }];
+      case "孤立节点": return health
+        ? health.orphanAssets.map(item => ({ title: item.detail, meta: `资料 ID ${item.sourceId} · 既无入链也无出链`, issue: item }))
+        : isolatedNodes.map(n => ({ title: n.label, meta: `${n.kind} · ${n.meta || n.id}` }));
+      case "断链": return health
+        ? health.brokenLinks.map(item => ({ title: `目标 ${item.targetId} 不存在`, meta: `来源 ${item.sourceType}:${item.sourceId} · ${item.detail}`, issue: item }))
+        : brokenLinks.map(l => ({ title: l.targetId, meta: `断链 · 来源 ${l.sourceId} · 关系 ${l.relationType}` }));
+      case "版本漂移": return (health?.driftLinks || []).map(item => ({
+        title: `${item.sourceType}:${item.sourceId} → ${item.targetType}:${item.targetId}`,
+        meta: `引用 v${item.targetVersionNo} / ${item.targetSha256.slice(0, 8)} · 当前 v${item.currentVersionNo} / ${item.currentSha256.slice(0, 8)}`,
+        issue: item,
+      }));
+      case "未决矛盾": return (health?.unresolvedContradictions || []).map(item => ({
+        title: `${item.sourceType}:${item.sourceId} ↯ ${item.targetType}:${item.targetId}`,
+        meta: item.detail,
+        issue: item,
+      }));
       default: return objects.map(o => ({ title: o.kind, meta: `${o.count} 个对象` }));
     }
   })();
@@ -143,7 +214,11 @@ export default function MapView() {
     <main className="content" aria-label="文件地图内容">
       <div className="content-inner">
         <div className="page-head">
-          <div><h1>文件地图</h1><p>项目文档整体检索与 Cytoscape.js 关系图谱，联动四种质检视图。版本漂移与未决矛盾待 v9 模型落地。</p></div>
+          <div><h1>文件地图</h1><p>全局检索与 Cytoscape.js 关系图谱，联动四种质检视图；版本漂移与未决矛盾基于 v9 链接版本绑定实时计算。</p></div>
+          {health && <div className="page-actions">
+            <span className="caption">完整率 {health.evidenceCompleteness.toFixed(1)}% · 漂移 {health.versionDriftCount} · 断链/孤立 {health.brokenOrphanCount} · 未决矛盾 {health.unresolvedContradictionCount}</span>
+            <button type="button" className="btn btn-ghost" onClick={() => void reloadHealth()}><RefreshCw size={14} />刷新健康度</button>
+          </div>}
         </div>
 
         <div className="filter-row" role="tablist" aria-label="文件地图视图">
@@ -182,8 +257,20 @@ export default function MapView() {
           <section className="card">
             {qualityList.length === 0 ? <p className="caption">当前视图无异常条目。</p> :
               <div className="row-list">{qualityList.map((item, i) => <div className="row-item" key={i}>
-                <span className="badge badge-muted">{quality}</span>
+                <span className={"badge " + (quality === "版本漂移" || quality === "未决矛盾" ? "badge-warn" : "badge-muted")}>{quality}</span>
                 <div><div className="row-name">{item.title}</div><div className="row-meta">{item.meta}</div></div>
+                {item.issue?.kind === "drift" && item.issue.currentSha256 && <button type="button"
+                  className="btn btn-secondary quality-action" onClick={() => void rebinding(item.issue!)}>
+                  <RefreshCw size={14} />重新绑定当前版本
+                </button>}
+                {item.issue?.kind === "contradiction" && <div className="quality-actions">
+                  <button type="button" className="btn btn-secondary quality-action" onClick={() => void resolveContradiction(item.issue!, "已解释")}>
+                    <CheckCircle2 size={14} />标记已解释
+                  </button>
+                  <button type="button" className="btn btn-secondary quality-action" onClick={() => void resolveContradiction(item.issue!, "已定性")}>
+                    <CheckCircle2 size={14} />标记已定性
+                  </button>
+                </div>}
               </div>)}</div>}
           </section>
         </>}

@@ -1,11 +1,30 @@
-import { ArrowDownToLine, FolderKanban, FolderOpen, LayoutDashboard, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { AlertTriangle, ArrowDownToLine, FolderKanban, FolderOpen, GitCompareArrows, LayoutDashboard, Link2Off, Plus, ShieldCheck } from "lucide-react";
 import { getProjectProgress, getProjectStage, PROJECT_TASKS } from "../lib/projectCockpit.js";
 import { useApp } from "../app/AppContext";
+import type { ProjectHealth, QualityViewName } from "../app/AppContext";
 import Dropdown, { toOptions } from "../components/Dropdown";
 
 export default function OverviewView() {
   const app = useApp();
   const { active, projects, profile, query } = app;
+  const [health, setHealth] = useState<ProjectHealth | null>(null);
+
+  useEffect(() => {
+    const projectPath = active?.folderPath;
+    if (!projectPath) { setHealth(null); return; }
+    let cancelled = false;
+    invoke<ProjectHealth>("get_project_health", { projectPath })
+      .then(value => { if (!cancelled) setHealth(value); })
+      .catch(() => { if (!cancelled) setHealth(null); });
+    return () => { cancelled = true; };
+  }, [active?.folderPath, app.activeModule]);
+
+  const openQuality = (view: QualityViewName) => {
+    app.setQualityFocus(view);
+    app.setActiveModule("map");
+  };
   const cockpitProgress = active ? getProjectProgress(active.checklist) : { total: PROJECT_TASKS.length, completed: 0, percent: 0 };
   const openTasks = projects.reduce((sum, project) => sum + getProjectProgress(project.checklist).total - getProjectProgress(project.checklist).completed, 0);
   const linkedFolders = projects.filter(project => Boolean(project.folderPath)).length;
@@ -84,6 +103,35 @@ export default function OverviewView() {
                 </dl>
                 <button type="button" className="btn btn-secondary" onClick={() => { app.setProfileDraft(profile); app.setShowProfile(true); }}>维护审计员资料</button>
               </div>
+            </div>
+          </section>
+
+          <section className="card health-card">
+            <div className="panel-title">
+              <h3>证据链健康度</h3>
+              <span className="caption">基于 v9 链接版本绑定实时计算 · 点击卡片直达质检视图</span>
+            </div>
+            <div className="grid-4" style={{ marginTop: 12 }}>
+              <button type="button" className="metric health-metric" onClick={() => openQuality("版本漂移")}>
+                <div className="label"><ShieldCheck size={14} />证据链完整率</div>
+                <div className="value">{health ? health.evidenceCompleteness.toFixed(1) + "%" : "—"}</div>
+                <div className="hint">{health ? `${health.deliverableComplete} / ${health.deliverableTotal} 条成果满足四条判定` : "关联目录后计算"}</div>
+              </button>
+              <button type="button" className={"metric health-metric " + (health && health.versionDriftCount > 0 ? "health-warn" : "")} onClick={() => openQuality("版本漂移")}>
+                <div className="label"><GitCompareArrows size={14} />版本漂移数</div>
+                <div className="value">{health ? health.versionDriftCount : "—"}</div>
+                <div className="hint">{health ? `${health.boundLinkCount} / ${health.totalLinkCount} 条链接已绑定版本` : "上游改版自动标黄"}</div>
+              </button>
+              <button type="button" className={"metric health-metric " + (health && health.brokenOrphanCount > 0 ? "health-warn" : "")} onClick={() => openQuality("断链")}>
+                <div className="label"><Link2Off size={14} />断链 / 孤立资料数</div>
+                <div className="value">{health ? health.brokenOrphanCount : "—"}</div>
+                <div className="hint">{health ? `断链 ${health.brokenLinkCount} · 孤立资料 ${health.orphanAssetCount}` : "进入文件地图质检"}</div>
+              </button>
+              <button type="button" className={"metric health-metric " + (health && health.unresolvedContradictionCount > 0 ? "health-danger" : "")} onClick={() => openQuality("未决矛盾")}>
+                <div className="label"><AlertTriangle size={14} />未决矛盾数</div>
+                <div className="value">{health ? health.unresolvedContradictionCount : "—"}</div>
+                <div className="hint">出具成果前须清零</div>
+              </button>
             </div>
           </section>
 

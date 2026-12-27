@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 8;
+const CURRENT_SCHEMA_VERSION: i64 = 9;
 
 pub fn current_schema_version() -> i64 {
     CURRENT_SCHEMA_VERSION
@@ -300,6 +300,35 @@ const MIGRATIONS: &[(i64, &str)] = &[
             exported_at TEXT NOT NULL,
             status TEXT NOT NULL
         );",
+    ),
+    (
+        9,
+        "ALTER TABLE evidence_links ADD COLUMN target_version_no INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE evidence_links ADD COLUMN target_sha256 TEXT NOT NULL DEFAULT '';
+        ALTER TABLE evidence_links ADD COLUMN status TEXT NOT NULL DEFAULT '待核实'
+            CHECK(status IN ('待核实', '已解释', '已定性', '已关闭'));
+        UPDATE evidence_links
+           SET relation_type = 'reference'
+         WHERE relation_type NOT IN
+             ('reference', 'embed', 'derive', 'evidence', 'contradicts', 'supports', 'supersedes');
+        CREATE INDEX idx_evidence_links_target_version
+            ON evidence_links(target_type, target_id, target_version_no);
+        CREATE INDEX idx_evidence_links_status ON evidence_links(relation_type, status);
+        DROP TABLE IF EXISTS search_documents;
+        CREATE VIRTUAL TABLE search_documents USING fts5(
+            id UNINDEXED,
+            entity_type UNINDEXED,
+            title,
+            body,
+            tags,
+            relative_path UNINDEXED,
+            updated_at UNINDEXED,
+            title_tokens,
+            body_tokens,
+            tags_tokens,
+            tokenize = 'unicode61 remove_diacritics 2'
+        );
+        UPDATE search_index_meta SET source_fingerprint = NULL WHERE id = 1;",
     ),
 
 ];
