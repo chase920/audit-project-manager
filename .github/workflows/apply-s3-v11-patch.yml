@@ -15,7 +15,7 @@ jobs:
       - name: Restore parts, verify and apply patch
         run: |
           set -euo pipefail
-          PARTS_COMMIT=$(git log --format=%H --diff-filter=A -- .patch-parts/q00.txt | tail -n 1)
+          PARTS_COMMIT=$(git log --format=%H --diff-filter=A -- .patch-parts/q03.txt | tail -n 1)
           git checkout "$PARTS_COMMIT" -- .patch-parts
           cat .patch-parts/q*.txt | tr -d '[:space:]' > /tmp/patch.b64
           ACTUAL_B64=$(sha256sum /tmp/patch.b64 | awk '{print $1}')
