@@ -4,7 +4,7 @@ import { BookOpen, DatabaseBackup, ShieldCheck } from "lucide-react";
 import { useApp } from "../app/AppContext";
 
 type Backup = { backupId: string; backupPath: string; manifestSha256: string; fileCount: number; totalBytes: number };
-const SECTIONS = ["备份与恢复", "决策记录", "知识变更日志"] as const;
+const SECTIONS = ["备份与恢复", "决策记录", "知识变更日志", "侧车与交接"] as const;
 
 export default function KnowledgeView() {
   const app = useApp();
@@ -91,6 +91,18 @@ export default function KnowledgeView() {
         {section === "知识变更日志" && <section className="panel">
           <div className="panel-title"><h3>知识变更日志（log.md）</h3><span>Append-only 时间线</span></div>
           <p className="caption">记录知识编译、链接修订与版本漂移复核。每条变更可互链到对应业务对象；日志只追加，不修改历史条目。</p>
+        </section>}
+
+        {section === "侧车与交接" && <section className="panel">
+          <div className="panel-title"><h3>侧车元数据导出（00_知识库/sidecars/）</h3><span>单向只读视图</span></div>
+          <p className="caption">从 <code>.audit/project.db</code> 单向导出每个对象的 <code>*.meta.md</code> 侧车文件，含版本、SHA-256、七类语义出链与反向链接；不改动原始资料，主库仍为唯一权威。</p>
+          <button type="button" className="btn btn-primary" disabled={!app.active?.folderPath} onClick={() => void app.exportSidecars()}>导出侧车元数据</button>
+          {app.sidecarReceipt && <div className="report-export-receipt"><b>侧车元数据已导出</b>
+            <small>目录：{app.sidecarReceipt.directory}</small>
+            <small>对象 {app.sidecarReceipt.objectCount} · 链接 {app.sidecarReceipt.linkCount} · 文件 {app.sidecarReceipt.fileCount}</small>
+            {app.sidecarReceipt.warnings.length > 0 && <small>提示：{app.sidecarReceipt.warnings.join("；")}</small>}
+          </div>}
+          <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={14} />面向复核人的只读离线证据包请从「项目成果」选中条目后导出；所有交接材料均不加密、需现场管控。</p>
         </section>}
       </div>
     </main>

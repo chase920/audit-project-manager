@@ -2,8 +2,12 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, CheckCircle2, FileSearch, GitFork, Link2, RefreshCw, Search, Unlink2 } from "lucide-react";
 import { useApp } from "../app/AppContext";
-import type { HealthIssue, ProjectHealth } from "../app/AppContext";
+import type { ContradictionCard, ContradictionCardInput, HealthIssue, ProjectHealth } from "../app/AppContext";
+import Dropdown, { toOptions } from "../components/Dropdown";
 import type { GraphEdge, GraphNode } from "../components/RelationGraph";
+
+const CONFLICT_TYPES = ["金额", "口径", "时点", "主体"] as const;
+const CONTRADICTION_STATUSES = ["待核实", "已解释", "已定性", "已关闭"] as const;
 
 const RelationGraph = lazy(() => import("../components/RelationGraph"));
 
@@ -28,6 +32,9 @@ export default function MapView() {
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
   const [health, setHealth] = useState<ProjectHealth | null>(null);
+  const [cards, setCards] = useState<ContradictionCard[]>([]);
+  const [cardForm, setCardForm] = useState<ContradictionCardInput | null>(null);
+  const [cardSaving, setCardSaving] = useState(false);
 
   useEffect(() => {
     const focus = app.qualityFocus;
@@ -39,11 +46,19 @@ export default function MapView() {
 
   useEffect(() => {
     const projectPath = app.active?.folderPath;
-    if (!projectPath) { setHealth(null); return; }
+    if (!projectPath) { setHealth(null); setCards([]); return; }
     let cancelled = false;
-    invoke<ProjectHealth>("get_project_health", { projectPath })
-      .then(value => { if (!cancelled) setHealth(value); })
-      .catch(() => { if (!cancelled) setHealth(null); });
+    void (async () => {
+      try {
+        const [value, rows] = await Promise.all([
+          invoke<ProjectHealth>("get_project_health", { projectPath }),
+          invoke<ContradictionCard[]>("get_contradiction_cards", { projectPath }),
+        ]);
+        if (!cancelled) { setHealth(value); setCards(rows || []); }
+      } catch {
+        if (!cancelled) { setHealth(null); setCards([]); }
+      }
+    })();
     return () => { cancelled = true; };
   }, [app.active?.folderPath, app.activeModule]);
 
@@ -51,7 +66,12 @@ export default function MapView() {
     const projectPath = app.active?.folderPath;
     if (!projectPath) return;
     try {
-      setHealth(await invoke<ProjectHealth>("get_project_health", { projectPath }));
+      const [value, rows] = await Promise.all([
+        invoke<ProjectHealth>("get_project_health", { projectPath }),
+        invoke<ContradictionCard[]>("get_contradiction_cards", { projectPath }),
+      ]);
+      setHealth(value);
+      setCards(rows || []);
     } catch (error) { app.setNotice("读取证据链健康度失败：" + String(error)); }
   };
 
@@ -73,11 +93,85 @@ export default function MapView() {
   const resolveContradiction = async (issue: HealthIssue, status: "已解释" | "已定性") => {
     const projectPath = app.active?.folderPath;
     if (!projectPath || !issue.linkId) return;
+    const card = cards.find(item => item.linkId === issue.linkId);
     try {
-      await invoke("update_evidence_link_status", { projectPath, linkId: issue.linkId, status });
-      app.setNotice(`矛盾边已标记为「${status}」。`);
+      if (card) {
+        await invoke("upsert_contradiction_card", {
+          projectPath,
+          input: {
+            linkId: card.linkId,
+            conflictType: card.conflictType,
+            status,
+            conclusion: card.conclusion || `复核标记为「${status}」，待补充书面结论。`,
+            owner: card.owner || app.reportReviewActor || app.reportActor || "复核人",
+          },
+        });
+      } else {
+        await invoke("update_evidence_link_status", { projectPath, linkId: issue.linkId, status });
+      }
+      app.setNotice(`矛盾边已标记为「${status}」，登记卡已同步。`);
       await reloadHealth();
     } catch (error) { app.setNotice("更新矛盾状态失败：" + String(error)); }
+  };
+
+  const openCardEditor = (card: ContradictionCard) => {
+    const partyText = (p: ContradictionCard["source"]) =>
+      `${p.entityType}:${p.label}${p.versionNo > 0 ? ` · v${p.versionNo}/${p.sha256.slice(0, 8)}` : ""}`;
+    setCardForm({
+      linkId: card.linkId,
+      conflictType: card.conflictType,
+      status: card.status,
+      conclusion: card.conclusion,
+      owner: card.owner,
+    });
+    app.setDrawer(<>
+      <div className="drawer-head"><h3>矛盾登记卡</h3></div>
+      <div className="drawer-body">
+        <dl className="kv">
+          <dt>冲突类型</dt><dd>{card.conflictType}</dd>
+          <dt>冲突双方</dt><dd>{partyText(card.source)} ↯ {partyText(card.target)}</dd>
+          {card.affectedDeliverableIds.length > 0 && <>
+            <dt>相关成果</dt><dd className="mono">{card.affectedDeliverableIds.join(", ")}</dd>
+          </>}
+          <dt>当前状态</dt><dd>{card.status}</dd>
+        </dl>
+        <div className="drawer-sec">登记与闭环</div>
+        <div className="form-grid">
+          <label>冲突类型
+            <Dropdown ariaLabel="冲突类型" value={cardForm?.conflictType || "口径"}
+              options={toOptions(CONFLICT_TYPES)} onChange={value => setCardForm(prev => prev && { ...prev, conflictType: value })} />
+          </label>
+          <label>处理状态
+            <Dropdown ariaLabel="处理状态" value={cardForm?.status || "待核实"}
+              options={toOptions(CONTRADICTION_STATUSES)} onChange={value => setCardForm(prev => prev && { ...prev, status: value })} />
+          </label>
+        </div>
+        <label className="field-label">结论与处理依据</label>
+        <textarea value={cardForm?.conclusion || ""} rows={5} placeholder="填写核对过程、差异原因与定性结论"
+          onChange={e => setCardForm(prev => prev && { ...prev, conclusion: e.target.value })} />
+        <label className="field-label">责任人</label>
+        <input type="text" value={cardForm?.owner || ""} placeholder="填写闭环责任人"
+          onChange={e => setCardForm(prev => prev && { ...prev, owner: e.target.value })} />
+        <p className="caption" style={{ marginTop: 12 }}>状态改为「已解释 / 已定性 / 已关闭」时须填写结论与责任人；未关闭矛盾将阻止相关成果通过复核与导出。</p>
+        <div className="filter-row" style={{ marginTop: 16 }}>
+          <button type="button" className="btn btn-primary" disabled={cardSaving}
+            onClick={() => void saveCard()}>{cardSaving ? "保存中…" : "保存矛盾登记卡"}</button>
+        </div>
+      </div>
+    </>);
+  };
+
+  const saveCard = async () => {
+    const projectPath = app.active?.folderPath;
+    if (!projectPath || !cardForm) return;
+    setCardSaving(true);
+    try {
+      await invoke("upsert_contradiction_card", { projectPath, input: cardForm });
+      app.setNotice("矛盾登记卡已保存，证据链健康度与成果门禁已同步。");
+      await reloadHealth();
+      app.setDrawer(null);
+    } catch (error) { app.setNotice("保存矛盾登记卡失败：" + String(error)); }
+    finally { setCardSaving(false); }
   };
 
   useEffect(() => {
@@ -214,7 +308,7 @@ export default function MapView() {
     <main className="content" aria-label="文件地图内容">
       <div className="content-inner">
         <div className="page-head">
-          <div><h1>文件地图</h1><p>全局检索与 Cytoscape.js 关系图谱，联动四种质检视图；版本漂移与未决矛盾基于 v9 链接版本绑定实时计算。</p></div>
+          <div><h1>文件地图</h1><p>全局检索与 Cytoscape.js 关系图谱，联动四种质检视图；版本漂移基于 v9 链接版本绑定，未决矛盾由 v10 矛盾登记卡闭环管理。</p></div>
           {health && <div className="page-actions">
             <span className="caption">完整率 {health.evidenceCompleteness.toFixed(1)}% · 漂移 {health.versionDriftCount} · 断链/孤立 {health.brokenOrphanCount} · 未决矛盾 {health.unresolvedContradictionCount}</span>
             <button type="button" className="btn btn-ghost" onClick={() => void reloadHealth()}><RefreshCw size={14} />刷新健康度</button>
@@ -264,6 +358,11 @@ export default function MapView() {
                   <RefreshCw size={14} />重新绑定当前版本
                 </button>}
                 {item.issue?.kind === "contradiction" && <div className="quality-actions">
+                  {cards.find(card => card.linkId === item.issue?.linkId) && <button type="button"
+                    className="btn btn-secondary quality-action"
+                    onClick={() => openCardEditor(cards.find(card => card.linkId === item.issue?.linkId)!)}>
+                    <AlertTriangle size={14} />登记卡
+                  </button>}
                   <button type="button" className="btn btn-secondary quality-action" onClick={() => void resolveContradiction(item.issue!, "已解释")}>
                     <CheckCircle2 size={14} />标记已解释
                   </button>
@@ -273,6 +372,30 @@ export default function MapView() {
                 </div>}
               </div>)}</div>}
           </section>
+          {quality === "未决矛盾" && <>
+            <h3 className="section-title">矛盾登记卡 <span className="caption">{cards.length} 张 · 未决 {(health?.unresolvedContradictionCount || 0)} 项</span></h3>
+            <section className="card">
+              {cards.length === 0 ? <p className="caption">尚无矛盾登记卡。建立 contradicts 语义边后自动生成，可补充冲突类型、结论与责任人。</p> :
+                <div className="row-list">{cards.map(card => {
+                  const party = (p: ContradictionCard["source"]) =>
+                    `${p.entityType}:${p.label}${p.versionNo > 0 ? ` · v${p.versionNo}/${p.sha256.slice(0, 8)}` : ""}`;
+                  const unresolved = !["已解释", "已定性", "已关闭"].includes(card.status);
+                  return <div className="row-item" key={card.id}>
+                    <span className={"badge " + (unresolved ? "badge-warn" : "badge-muted")}>{card.conflictType}</span>
+                    <div>
+                      <div className="row-name">{party(card.source)} ↯ {party(card.target)}</div>
+                      <div className="row-meta">状态 {card.status} · 责任人 {card.owner || "未指定"}{card.conclusion ? ` · 结论：${card.conclusion}` : " · 尚无结论"}</div>
+                      {card.affectedDeliverableIds.length > 0 && <div className="row-meta">相关成果：{card.affectedDeliverableIds.join("、")}</div>}
+                    </div>
+                    <div className="quality-actions">
+                      <button type="button" className="btn btn-secondary quality-action" onClick={() => openCardEditor(card)}>
+                        <AlertTriangle size={14} />登记 / 修订
+                      </button>
+                    </div>
+                  </div>;
+                })}</div>}
+            </section>
+          </>}
         </>}
 
         {tab === "全文检索" && <>

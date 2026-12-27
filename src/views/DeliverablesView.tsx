@@ -1,6 +1,8 @@
-import { useCallback, useState } from "react";
-import { ArrowRight, FileCheck2, GitBranch, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { AlertTriangle, ArrowRight, FileCheck2, GitBranch, ShieldCheck } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import type { DeliverableContradictionGate } from "../app/AppContext";
 import Dropdown from "../components/Dropdown";
 import DeliverableWorkbench from "../workbenches/DeliverableWorkbench";
 
@@ -9,6 +11,20 @@ const DRAFT_STATUS_LABELS: Record<string, string> = { draft: "草稿", confirmed
 export default function DeliverablesView() {
   const app = useApp();
   const [busy, setBusy] = useState(false);
+  const [gate, setGate] = useState<DeliverableContradictionGate | null>(null);
+  const selectedDraft = app.reportDrafts.find(d => d.id === app.selectedReportDraftId);
+
+  useEffect(() => {
+    const projectPath = app.active?.folderPath;
+    const draftId = selectedDraft?.id;
+    if (!projectPath || !draftId) { setGate(null); return; }
+    let cancelled = false;
+    invoke<DeliverableContradictionGate>("get_deliverable_contradiction_gate", { projectPath, deliverableId: draftId })
+      .then(value => { if (!cancelled) setGate(value); })
+      .catch(() => { if (!cancelled) setGate(null); });
+    return () => { cancelled = true; };
+  }, [app.active?.folderPath, selectedDraft?.id, app.activeModule]);
+
   const notify = useCallback((message: string) => app.setNotice(message), [app.setNotice]);
   const run = useCallback(async (task: () => Promise<void>) => {
     setBusy(true);
@@ -16,7 +32,6 @@ export default function DeliverablesView() {
     try { await task(); } catch (error) { app.setNotice(String(error)); } finally { setBusy(false); }
   }, [app.setNotice]);
 
-  const selectedDraft = app.reportDrafts.find(d => d.id === app.selectedReportDraftId);
   const upstream = [
     ...app.assets.slice(0, 3).map(a => ({ title: a.originalName, meta: `调阅资料 · v${a.versionCount} · SHA ${a.sha256.slice(0, 8)}`, kind: "资料" })),
     ...app.sqlScripts.slice(0, 2).map(s => ({ title: s.title, meta: `SQL 脚本 · v${s.currentVersionNo}`, kind: "脚本" })),
@@ -100,6 +115,10 @@ export default function DeliverablesView() {
 
         {selectedDraft && <section className="panel" style={{ marginTop: 16 }}>
           <div className="panel-title"><h3>{selectedDraft.title}</h3><span className="badge badge-info">{DRAFT_STATUS_LABELS[selectedDraft.status] || selectedDraft.status}</span></div>
+          {gate && !gate.canIssue && <div className="banner banner-warning">
+            <AlertTriangle size={16} />该成果关联 {gate.unresolvedCount} 项未决矛盾，出具前必须清零。
+            <button type="button" onClick={() => { app.setQualityFocus("未决矛盾"); app.setActiveModule("map"); }}>前往矛盾登记卡</button>
+          </div>}
           <label className="field-label">草稿正文（仅草稿状态可编辑，提交后冻结）</label>
           <textarea className="log-markdown-editor" value={app.reportDraftContent} onChange={e => app.setReportDraftContent(e.target.value)}
             rows={10} maxLength={262144} disabled={selectedDraft.status !== "draft"} />
@@ -112,16 +131,23 @@ export default function DeliverablesView() {
           <div className="inline-row">
             <input value={app.reportReviewActor} onChange={e => app.setReportReviewActor(e.target.value)} placeholder="复核人姓名（≠编制人/提交人）" maxLength={60} />
             <input value={app.reportReviewNote} onChange={e => app.setReportReviewNote(e.target.value)} placeholder="复核说明" maxLength={500} />
-            <button type="button" className="btn btn-secondary" onClick={() => void app.reviewReportDraft(true)} disabled={app.reportBusy || selectedDraft.status !== "submitted"}>复核通过</button>
+            <button type="button" className="btn btn-secondary" onClick={() => void app.reviewReportDraft(true)} disabled={app.reportBusy || selectedDraft.status !== "submitted" || !gate?.canIssue}>复核通过</button>
             <button type="button" className="btn btn-secondary" onClick={() => void app.reviewReportDraft(false)} disabled={app.reportBusy || selectedDraft.status !== "submitted"}>复核驳回</button>
-            <button type="button" className="btn btn-secondary" onClick={() => void app.exportReportPackage()} disabled={app.reportBusy || selectedDraft.status !== "approved"}>导出成果包（DOCX + XLSX + Markdown + 清单）</button>
+            <button type="button" className="btn btn-secondary" onClick={() => void app.exportReportPackage()} disabled={app.reportBusy || selectedDraft.status !== "approved" || !gate?.canIssue}>导出成果包（DOCX + XLSX + Markdown + 清单）</button>
+            <button type="button" className="btn btn-secondary" onClick={() => void app.exportEvidencePack(selectedDraft.id, selectedDraft.title)} disabled={app.reportBusy}>导出只读证据包（含证据链与 SHA256SUMS）</button>
           </div>
           {app.reportEvents.length > 0 && <div className="log-link-summary"><b>复核记录（只追加）</b>{app.reportEvents.map(event => <small key={event.id}>{event.eventType} · {event.actor || "未填写"} · {event.note || "无备注"}</small>)}</div>}
           {app.exportReceipt && <div className="report-export-receipt"><b>成果包已导出</b>
             <small>包：{app.exportReceipt.packagePath}</small><small>DOCX：{app.exportReceipt.docxPath}</small><small>XLSX：{app.exportReceipt.xlsxPath}</small>
             <small>Markdown：{app.exportReceipt.markdownPath}</small><small>manifest SHA-256：{app.exportReceipt.manifestSha256} · 文件数 {app.exportReceipt.fileCount}</small>
           </div>}
-          <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={14} />仅「复核通过」的草稿可导出；导出目录必须在项目目录之外，且不得覆盖已有文件。</p>
+          {app.evidencePackReceipt && <div className="report-export-receipt"><b>只读证据包已导出</b>
+            <small>目录：{app.evidencePackReceipt.outputDir}</small>
+            <small>节点 {app.evidencePackReceipt.nodeCount} · 链接 {app.evidencePackReceipt.linkCount} · 证据副本 {app.evidencePackReceipt.copiedFiles}</small>
+            <small>清单 SHA-256：{app.evidencePackReceipt.manifestSha256}</small>
+            {app.evidencePackReceipt.warnings.length > 0 && <small>提示：{app.evidencePackReceipt.warnings.join("；")}</small>}
+          </div>}
+          <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={14} />仅「复核通过」的草稿可导出成果包；只读证据包可用于任意草稿交接。导出目录必须在项目目录之外，且不得覆盖已有文件。</p>
         </section>}
 
         <h3 className="section-title">成果草稿与来源追溯 <span className="caption">外部标签式链接 · 不修改原 Word 内容</span></h3>

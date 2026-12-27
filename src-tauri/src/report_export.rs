@@ -373,6 +373,10 @@ pub fn export_package(
     report_templates::ensure_schema(project)?;
     let db = report_templates::open_db(project)?;
     let draft = report_templates::approved_draft(&db, draft_id)?;
+    crate::health_store::ensure_deliverable_contradictions_resolved(
+        &project.to_string_lossy(),
+        draft_id,
+    )?;
     let target = validate_output_dir(project, output_path)?;
 
     let stem = target

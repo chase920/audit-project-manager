@@ -1,6 +1,10 @@
-use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
-use std::{collections::HashMap, path::Path};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub const SEMANTIC_RELATION_TYPES: &[&str] = &[
     "reference",
@@ -13,6 +17,70 @@ pub const SEMANTIC_RELATION_TYPES: &[&str] = &[
 ];
 
 pub const CONTRADICTION_RESOLVED_STATUSES: &[&str] = &["已解释", "已定性", "已关闭"];
+pub const CONTRADICTION_STATUSES: &[&str] = &["待核实", "已解释", "已定性", "已关闭"];
+pub const CONFLICT_TYPES: &[&str] = &["金额", "口径", "时点", "主体"];
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContradictionParty {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub label: String,
+    pub version_no: i64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContradictionCard {
+    pub id: String,
+    pub link_id: String,
+    pub conflict_type: String,
+    pub status: String,
+    pub conclusion: String,
+    pub owner: String,
+    pub resolved_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub source: ContradictionParty,
+    pub target: ContradictionParty,
+    pub affected_deliverable_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContradictionCardInput {
+    pub link_id: String,
+    pub conflict_type: String,
+    pub status: String,
+    pub conclusion: String,
+    pub owner: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliverableContradictionGate {
+    pub deliverable_id: String,
+    pub can_issue: bool,
+    pub unresolved_count: usize,
+    pub cards: Vec<ContradictionCard>,
+}
+
+type ContradictionCardRow = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+);
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -268,9 +336,98 @@ fn make_issue(
     }
 }
 
+fn now_string() -> String {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .to_string()
+}
+
+fn party_label(connection: &Connection, entity_type: &str, id: &str) -> Result<String, String> {
+    let sql = match normalize_entity_type(entity_type) {
+        "asset" => "SELECT original_name FROM assets WHERE id = ?1",
+        "script" => "SELECT title FROM sql_scripts WHERE id = ?1",
+        "log" => "SELECT title FROM audit_logs WHERE id = ?1",
+        "anomaly" => "SELECT title FROM anomalies WHERE id = ?1",
+        "deliverable" => "SELECT title FROM deliverable_drafts WHERE id = ?1",
+        _ => return Ok(id.to_string()),
+    };
+    Ok(connection
+        .query_row(sql, params![id], |row| row.get::<_, String>(0))
+        .optional()
+        .map_err(|e| format!("读取对象名称失败：{e}"))?
+        .unwrap_or_else(|| id.to_string()))
+}
+
+fn build_party(
+    connection: &Connection,
+    entity_type: &str,
+    id: &str,
+) -> Result<ContradictionParty, String> {
+    let version = current_version(connection, entity_type, id)?;
+    Ok(ContradictionParty {
+        entity_type: entity_type.to_string(),
+        entity_id: id.to_string(),
+        label: party_label(connection, entity_type, id)?,
+        version_no: version.as_ref().map(|v| v.version_no).unwrap_or(0),
+        sha256: version
+            .as_ref()
+            .map(|v| v.sha256.clone())
+            .unwrap_or_default(),
+    })
+}
+
+fn table_exists(connection: &Connection, name: &str) -> Result<bool, String> {
+    connection
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            params![name],
+            |_| Ok(true),
+        )
+        .optional()
+        .map(|value| value.is_some())
+        .map_err(|e| format!("检查数据表失败：{e}"))
+}
+
+fn load_card_statuses(connection: &Connection) -> Result<HashMap<String, String>, String> {
+    if !table_exists(connection, "contradiction_cards")? {
+        return Ok(HashMap::new());
+    }
+    let mut statement = connection
+        .prepare("SELECT link_id, status FROM contradiction_cards")
+        .map_err(|e| format!("读取矛盾登记卡状态失败：{e}"))?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut map = HashMap::new();
+    for row in rows {
+        let (link_id, status) = row.map_err(|e| format!("解析矛盾登记卡状态失败：{e}"))?;
+        map.insert(link_id, status);
+    }
+    Ok(map)
+}
+
+fn is_unresolved_contradiction(
+    link: &LinkSnapshot,
+    card_statuses: &HashMap<String, String>,
+) -> bool {
+    if link.relation_type != "contradicts" {
+        return false;
+    }
+    let status = card_statuses
+        .get(&link.link_id)
+        .map(String::as_str)
+        .unwrap_or(link.status.as_str());
+    !CONTRADICTION_RESOLVED_STATUSES.contains(&status)
+}
+
 pub fn get_project_health(project_path: &str) -> Result<ProjectHealth, String> {
     let connection = open_database(project_path)?;
     let links = load_links(&connection)?;
+    let card_statuses = load_card_statuses(&connection)?;
     let mut versions: HashMap<(String, String), Option<VersionSnapshot>> = HashMap::new();
     let mut existence: HashMap<(String, String), bool> = HashMap::new();
     let mut origin: HashMap<(String, String), bool> = HashMap::new();
@@ -327,14 +484,16 @@ pub fn get_project_health(project_path: &str) -> Result<ProjectHealth, String> {
             ));
         }
 
-        if link.relation_type == "contradicts"
-            && !CONTRADICTION_RESOLVED_STATUSES.contains(&link.status.as_str())
-        {
+        if is_unresolved_contradiction(link, &card_statuses) {
+            let status = card_statuses
+                .get(&link.link_id)
+                .map(String::as_str)
+                .unwrap_or(link.status.as_str());
             unresolved_contradictions.push(make_issue(
                 "contradiction",
                 link,
                 None,
-                format!("矛盾边尚未闭环（{}）", link.status),
+                format!("矛盾边尚未闭环（{status}）"),
             ));
         }
     }
@@ -391,8 +550,7 @@ pub fn get_project_health(project_path: &str) -> Result<ProjectHealth, String> {
             continue;
         }
         let unresolved_here = links.iter().any(|link| {
-            link.relation_type == "contradicts"
-                && !CONTRADICTION_RESOLVED_STATUSES.contains(&link.status.as_str())
+            is_unresolved_contradiction(link, &card_statuses)
                 && ((link.source_type == "deliverable" && &link.source_id == draft_id)
                     || (link.target_type == "deliverable" && &link.target_id == draft_id))
         });
@@ -462,11 +620,14 @@ pub fn update_evidence_link_status(
     link_id: &str,
     status: &str,
 ) -> Result<(), String> {
-    if !matches!(status, "待核实" | "已解释" | "已定性" | "已关闭") {
+    if !CONTRADICTION_STATUSES.contains(&status) {
         return Err("链接状态必须是 待核实 / 已解释 / 已定性 / 已关闭 之一。".into());
     }
-    let connection = open_database(project_path)?;
-    let rows = connection
+    let mut connection = open_database(project_path)?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("启动链接状态更新事务失败：{e}"))?;
+    let rows = transaction
         .execute(
             "UPDATE evidence_links SET status = ?1 WHERE id = ?2",
             params![status, link_id],
@@ -474,6 +635,412 @@ pub fn update_evidence_link_status(
         .map_err(|e| format!("更新链接状态失败：{e}"))?;
     if rows == 0 {
         return Err("未找到指定证据链接。".into());
+    }
+    let now = now_string();
+    let resolved_at = if CONTRADICTION_RESOLVED_STATUSES.contains(&status) {
+        Some(now.as_str())
+    } else {
+        None
+    };
+    if table_exists(&transaction, "contradiction_cards")? {
+        transaction
+            .execute(
+                "UPDATE contradiction_cards
+                    SET status = ?1,
+                        resolved_at = CASE WHEN ?1 = '待核实' THEN NULL
+                                           ELSE COALESCE(resolved_at, ?2) END,
+                        updated_at = ?3
+                  WHERE link_id = ?4",
+                params![status, resolved_at, now, link_id],
+            )
+            .map_err(|e| format!("同步矛盾登记卡状态失败：{e}"))?;
+    }
+    transaction
+        .commit()
+        .map_err(|e| format!("提交链接状态更新失败：{e}"))?;
+    Ok(())
+}
+
+fn affected_deliverables(
+    connection: &Connection,
+    source_type: &str,
+    source_id: &str,
+    source_label: &str,
+    target_type: &str,
+    target_id: &str,
+    target_label: &str,
+) -> Result<Vec<String>, String> {
+    let source_norm = normalize_entity_type(source_type);
+    let target_norm = normalize_entity_type(target_type);
+    let mut ids = std::collections::HashSet::new();
+    if source_norm == "deliverable" {
+        ids.insert(source_id.to_string());
+    }
+    if target_norm == "deliverable" {
+        ids.insert(target_id.to_string());
+    }
+    let mut statement = connection
+        .prepare(
+            "SELECT draft_id FROM deliverable_sources
+              WHERE (source_type = ?1 AND source_id = ?2)
+                 OR (source_type = ?3 AND source_id = ?4)",
+        )
+        .map_err(|e| format!("读取成果来源关联失败：{e}"))?;
+    let rows = statement
+        .query_map(
+            params![source_norm, source_id, target_norm, target_id],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        ids.insert(row.map_err(|e| format!("解析成果来源关联失败：{e}"))?);
+    }
+    let mut statement = connection
+        .prepare(
+            "SELECT source_id FROM evidence_links
+              WHERE source_type = 'deliverable'
+                AND ((target_type = ?1 AND target_id = ?2)
+                  OR (target_type = ?3 AND target_id = ?4))",
+        )
+        .map_err(|e| format!("读取成果证据关联失败：{e}"))?;
+    let rows = statement
+        .query_map(
+            params![source_norm, source_id, target_norm, target_id],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        ids.insert(row.map_err(|e| format!("解析成果证据关联失败：{e}"))?);
+    }
+
+    // report_drafts 以 sources_json 汇总来源，正文显式提及冲突对象名称/编号时视为相关成果。
+    let mut terms = Vec::new();
+    for (entity_type, entity_id, label) in [
+        (source_norm, source_id, source_label),
+        (target_norm, target_id, target_label),
+    ] {
+        if entity_type == "deliverable" {
+            continue;
+        }
+        if label.chars().count() >= 3 {
+            terms.push(label.to_string());
+        }
+        if entity_id.chars().count() >= 6 {
+            terms.push(entity_id.to_string());
+        }
+        if entity_type == "anomaly" {
+            if let Some(issue_number) = connection
+                .query_row(
+                    "SELECT issue_number FROM anomalies WHERE id = ?1",
+                    params![entity_id],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(|e| format!("读取异常编号失败：{e}"))?
+            {
+                terms.push(issue_number);
+            }
+        }
+    }
+    if !terms.is_empty() && table_exists(connection, "report_drafts")? {
+        let mut statement = connection
+            .prepare("SELECT id FROM report_drafts")
+            .map_err(|e| format!("读取成果草稿失败：{e}"))?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        let draft_ids = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("解析成果草稿失败：{e}"))?;
+        for draft_id in draft_ids {
+            let content: String = connection
+                .query_row(
+                    "SELECT title || char(10) || content_markdown FROM report_drafts WHERE id = ?1",
+                    params![draft_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| format!("读取成果正文失败：{e}"))?;
+            if terms.iter().any(|term| content.contains(term.as_str())) {
+                ids.insert(draft_id);
+            }
+        }
+    }
+    let mut result: Vec<String> = ids.into_iter().collect();
+    result.sort();
+    Ok(result)
+}
+
+fn build_contradiction_card(
+    connection: &Connection,
+    row: &ContradictionCardRow,
+) -> Result<ContradictionCard, String> {
+    let (
+        id,
+        link_id,
+        conflict_type,
+        status,
+        conclusion,
+        owner,
+        resolved_at,
+        created_at,
+        updated_at,
+        source_type,
+        source_id,
+        target_type,
+        target_id,
+    ) = row;
+    let source = build_party(connection, source_type, source_id)?;
+    let target = build_party(connection, target_type, target_id)?;
+    let affected_deliverable_ids = affected_deliverables(
+        connection,
+        source_type,
+        source_id,
+        &source.label,
+        target_type,
+        target_id,
+        &target.label,
+    )?;
+    Ok(ContradictionCard {
+        id: id.clone(),
+        link_id: link_id.clone(),
+        conflict_type: conflict_type.clone(),
+        status: status.clone(),
+        conclusion: conclusion.clone(),
+        owner: owner.clone(),
+        resolved_at: resolved_at.clone(),
+        created_at: created_at.clone(),
+        updated_at: updated_at.clone(),
+        source,
+        target,
+        affected_deliverable_ids,
+    })
+}
+
+pub fn get_contradiction_cards(project_path: &str) -> Result<Vec<ContradictionCard>, String> {
+    let connection = open_database(project_path)?;
+    if !table_exists(&connection, "contradiction_cards")? {
+        return Ok(Vec::new());
+    }
+    let mut statement = connection
+        .prepare(
+            "SELECT c.id, c.link_id, c.conflict_type, c.status, c.conclusion, c.owner,
+                    c.resolved_at, c.created_at, c.updated_at,
+                    l.source_type, l.source_id, l.target_type, l.target_id
+               FROM contradiction_cards c
+               JOIN evidence_links l ON l.id = c.link_id
+              ORDER BY CASE WHEN c.status = '待核实' THEN 0 ELSE 1 END,
+                       c.updated_at DESC, c.id",
+        )
+        .map_err(|e| format!("读取矛盾登记卡失败：{e}"))?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, String>(7)?,
+                row.get::<_, String>(8)?,
+                row.get::<_, String>(9)?,
+                row.get::<_, String>(10)?,
+                row.get::<_, String>(11)?,
+                row.get::<_, String>(12)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut cards = Vec::new();
+    for row in rows {
+        cards.push(build_contradiction_card(
+            &connection,
+            &row.map_err(|e| format!("解析矛盾登记卡失败：{e}"))?,
+        )?);
+    }
+    Ok(cards)
+}
+
+pub fn upsert_contradiction_card(
+    project_path: &str,
+    input: ContradictionCardInput,
+) -> Result<ContradictionCard, String> {
+    if !CONFLICT_TYPES.contains(&input.conflict_type.as_str()) {
+        return Err(format!("冲突类型必须是：{}", CONFLICT_TYPES.join(" / ")));
+    }
+    if !CONTRADICTION_STATUSES.contains(&input.status.as_str()) {
+        return Err(format!(
+            "矛盾状态必须是：{}",
+            CONTRADICTION_STATUSES.join(" / ")
+        ));
+    }
+    let conclusion = input.conclusion.trim();
+    let owner = input.owner.trim();
+    if conclusion.len() > 4000 {
+        return Err("结论不得超过 4000 字符。".into());
+    }
+    if owner.len() > 120 {
+        return Err("责任人不得超过 120 字符。".into());
+    }
+    if CONTRADICTION_RESOLVED_STATUSES.contains(&input.status.as_str())
+        && (conclusion.is_empty() || owner.is_empty())
+    {
+        return Err("闭环矛盾必须填写结论与责任人。".into());
+    }
+
+    let mut connection = open_database(project_path)?;
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|e| format!("启动矛盾登记卡事务失败：{e}"))?;
+    let link_exists: Option<i32> = transaction
+        .query_row(
+            "SELECT 1 FROM evidence_links WHERE id = ?1 AND relation_type = 'contradicts'",
+            params![input.link_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| format!("读取矛盾边失败：{e}"))?;
+    if link_exists.is_none() {
+        return Err("未找到对应的 contradicts 矛盾边。".into());
+    }
+    let now = now_string();
+    let resolved_at = if CONTRADICTION_RESOLVED_STATUSES.contains(&input.status.as_str()) {
+        Some(now.as_str())
+    } else {
+        None
+    };
+    transaction
+        .execute(
+            "INSERT INTO contradiction_cards
+                (id, link_id, conflict_type, status, conclusion, owner, resolved_at, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
+             ON CONFLICT(link_id) DO UPDATE SET
+                conflict_type = excluded.conflict_type,
+                status = excluded.status,
+                conclusion = excluded.conclusion,
+                owner = excluded.owner,
+                resolved_at = CASE
+                    WHEN excluded.status = '待核实' THEN NULL
+                    WHEN contradiction_cards.status = excluded.status
+                         AND contradiction_cards.resolved_at IS NOT NULL THEN contradiction_cards.resolved_at
+                    ELSE excluded.resolved_at
+                END,
+                updated_at = excluded.updated_at",
+            params![
+                format!("cc-{}", input.link_id),
+                input.link_id,
+                input.conflict_type,
+                input.status,
+                conclusion,
+                owner,
+                resolved_at,
+                now
+            ],
+        )
+        .map_err(|e| format!("保存矛盾登记卡失败：{e}"))?;
+    transaction
+        .execute(
+            "UPDATE evidence_links SET status = ?1 WHERE id = ?2",
+            params![input.status, input.link_id],
+        )
+        .map_err(|e| format!("同步矛盾边状态失败：{e}"))?;
+    let card_row = transaction
+        .query_row(
+            "SELECT c.id, c.link_id, c.conflict_type, c.status, c.conclusion, c.owner,
+                    c.resolved_at, c.created_at, c.updated_at,
+                    l.source_type, l.source_id, l.target_type, l.target_id
+               FROM contradiction_cards c
+               JOIN evidence_links l ON l.id = c.link_id
+              WHERE c.link_id = ?1",
+            params![input.link_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, String>(7)?,
+                    row.get::<_, String>(8)?,
+                    row.get::<_, String>(9)?,
+                    row.get::<_, String>(10)?,
+                    row.get::<_, String>(11)?,
+                    row.get::<_, String>(12)?,
+                ))
+            },
+        )
+        .map_err(|e| format!("回读矛盾登记卡失败：{e}"))?;
+    let card = build_contradiction_card(&transaction, &card_row)?;
+    transaction
+        .commit()
+        .map_err(|e| format!("提交矛盾登记卡失败：{e}"))?;
+    Ok(card)
+}
+
+pub fn get_deliverable_contradiction_gate(
+    project_path: &str,
+    deliverable_id: &str,
+) -> Result<DeliverableContradictionGate, String> {
+    let connection = open_database(project_path)?;
+    let mut exists = false;
+    if table_exists(&connection, "deliverable_drafts")? {
+        exists = connection
+            .query_row(
+                "SELECT 1 FROM deliverable_drafts WHERE id = ?1",
+                params![deliverable_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(|e| format!("读取成果条目失败：{e}"))?
+            .is_some();
+    }
+    if !exists && table_exists(&connection, "report_drafts")? {
+        exists = connection
+            .query_row(
+                "SELECT 1 FROM report_drafts WHERE id = ?1",
+                params![deliverable_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(|e| format!("读取成果草稿失败：{e}"))?
+            .is_some();
+    }
+    if !exists {
+        return Err("未找到指定成果条目。".into());
+    }
+    let all = get_contradiction_cards(project_path)?;
+    let cards: Vec<ContradictionCard> = all
+        .into_iter()
+        .filter(|card| {
+            card.affected_deliverable_ids
+                .iter()
+                .any(|id| id == deliverable_id)
+        })
+        .collect();
+    let unresolved_count = cards
+        .iter()
+        .filter(|card| !CONTRADICTION_RESOLVED_STATUSES.contains(&card.status.as_str()))
+        .count();
+    Ok(DeliverableContradictionGate {
+        deliverable_id: deliverable_id.to_string(),
+        can_issue: unresolved_count == 0,
+        unresolved_count,
+        cards,
+    })
+}
+
+pub fn ensure_deliverable_contradictions_resolved(
+    project_path: &str,
+    deliverable_id: &str,
+) -> Result<(), String> {
+    let gate = get_deliverable_contradiction_gate(project_path, deliverable_id)?;
+    if !gate.can_issue {
+        return Err(format!(
+            "该成果条目存在 {} 项未决矛盾，出具前须在矛盾登记卡中全部闭环。",
+            gate.unresolved_count
+        ));
     }
     Ok(())
 }
@@ -666,6 +1233,120 @@ mod tests {
         let healed = get_project_health(&path.to_string_lossy()).unwrap();
         assert_eq!(healed.version_drift_count, 0);
         assert_eq!(healed.evidence_completeness, 100.0);
+        crate::test_support::remove_dir_all_retry(&path);
+    }
+
+    #[test]
+    fn contradiction_card_carries_parties_versions_and_gates_deliverable() {
+        let path = project();
+        seed(
+            &path,
+            &format!(
+                "INSERT INTO assets (id, relative_path, original_name, size_bytes, sha256, imported_at)
+                 VALUES ('a1','a1.xlsx','银行流水',10,'{H1}','now');
+                 INSERT INTO asset_versions (id, asset_id, version_no, relative_path, size_bytes, sha256, created_at)
+                 VALUES ('av1','a1',1,'v1/a1.xlsx',10,'{H1}','now');
+                 INSERT INTO sql_scripts (id, title, dialect, category, current_version_id, created_at, updated_at)
+                 VALUES ('s1','收入核对','MySQL','收入','sv1','now','now');
+                 INSERT INTO sql_script_versions (id, script_id, version_no, content, content_sha256, created_at)
+                 VALUES ('sv1','s1',3,'SELECT 3','{H2}','now');
+                 INSERT INTO anomalies (id, issue_number, title, category, status, created_at, updated_at)
+                 VALUES ('n1','APM-1','收入口径冲突','收入','待核实','now','now');
+                 INSERT INTO deliverable_templates (id, name, output_format, version_no, template_content, created_at, updated_at)
+                 VALUES ('t1','事实确认书模板','markdown',1,'# 事实确认书','now','now');
+                 INSERT INTO deliverable_drafts (id, template_id, template_version, title, status, created_at, updated_at)
+                 VALUES ('d1','t1',1,'事实确认书','draft','now','now');
+                 INSERT INTO evidence_links
+                   (id, source_type, source_id, target_type, target_id, relation_type, created_at,
+                    target_version_no, target_sha256, status)
+                 VALUES
+                 ('l1','anomaly','n1','asset','a1','contradicts','now',1,'{H1}','待核实'),
+                 ('l2','deliverable','d1','anomaly','n1','evidence','now',0,'','已定性');"
+            ),
+        );
+        let project_path = path.to_string_lossy().to_string();
+        let invalid = upsert_contradiction_card(
+            &project_path,
+            ContradictionCardInput {
+                link_id: "l1".into(),
+                conflict_type: "金额".into(),
+                status: "已定性".into(),
+                conclusion: "".into(),
+                owner: "".into(),
+            },
+        );
+        assert!(invalid.is_err());
+
+        let card = upsert_contradiction_card(
+            &project_path,
+            ContradictionCardInput {
+                link_id: "l1".into(),
+                conflict_type: "金额".into(),
+                status: "已解释".into(),
+                conclusion: "流水含跨期调节项，已与账面核对一致。".into(),
+                owner: "张复核".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(card.conflict_type, "金额");
+        assert_eq!(card.status, "已解释");
+        assert_eq!(card.owner, "张复核");
+        assert_eq!(card.source.entity_id, "n1");
+        assert_eq!(card.target.entity_id, "a1");
+        assert_eq!(card.target.label, "银行流水");
+        assert_eq!(card.target.version_no, 1);
+        assert_eq!(card.target.sha256, H1);
+        assert_eq!(card.affected_deliverable_ids, vec!["d1".to_string()]);
+        assert!(card.resolved_at.is_some());
+
+        let cards = get_contradiction_cards(&project_path).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0], card);
+        let gate = get_deliverable_contradiction_gate(&project_path, "d1").unwrap();
+        assert!(gate.can_issue);
+        assert_eq!(gate.unresolved_count, 0);
+        assert_eq!(gate.cards.len(), 1);
+        let health = get_project_health(&project_path).unwrap();
+        assert_eq!(health.unresolved_contradiction_count, 0);
+
+        update_evidence_link_status(&project_path, "l1", "待核实").unwrap();
+        let reopened = get_contradiction_cards(&project_path).unwrap();
+        assert_eq!(reopened[0].status, "待核实");
+        assert!(reopened[0].resolved_at.is_none());
+        let blocked = get_deliverable_contradiction_gate(&project_path, "d1").unwrap();
+        assert!(!blocked.can_issue);
+        assert_eq!(blocked.unresolved_count, 1);
+        crate::test_support::remove_dir_all_retry(&path);
+    }
+
+    #[test]
+    fn v9_contradiction_edges_migrate_with_default_cards() {
+        let path = project();
+        seed(
+            &path,
+            "INSERT INTO anomalies (id, issue_number, title, category, status, created_at, updated_at)
+             VALUES ('n1','APM-1','口径冲突','收入','待核实','now','now');
+             INSERT INTO evidence_links
+               (id, source_type, source_id, target_type, target_id, relation_type, created_at, status)
+             VALUES ('l1','anomaly','n1','anomaly','n1','contradicts','now','已定性');
+             DROP TABLE contradiction_cards;
+             PRAGMA user_version = 9;",
+        );
+        crate::project_store::initialize_project(
+            &path.to_string_lossy(),
+            "health-project",
+            "健康度项目",
+            None,
+            "标准 SQL",
+            &[],
+        )
+        .unwrap();
+        let cards = get_contradiction_cards(&path.to_string_lossy()).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].link_id, "l1");
+        assert_eq!(cards[0].status, "已定性");
+        assert_eq!(cards[0].conflict_type, "口径");
+        assert!(cards[0].resolved_at.is_some());
         crate::test_support::remove_dir_all_retry(&path);
     }
 }

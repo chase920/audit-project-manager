@@ -8,11 +8,11 @@
 **SQL 边界：**仅保存、分类、注释和版本管理 SQL 脚本，可提供语法高亮与离线静态校验；不连接数据库、不执行 SQL、不保存生产凭据、不自动操作浏览器。
 
 ## 当前开发状态
-基线：`develop @ 2cb6bbb`（PR #121，P3 / S3 性能实测与三项缺陷修复，schema **v8**，81 个 Tauri command，24 张表）。
+基线：`develop @ 753b387`（PR #123，A 组反馈修复 + S2 模型地基）+ S2 侧车与 S3 矛盾登记卡增量（schema **v10**，91 个 Tauri command）。
 
 - **后端已落地**：项目初始化/打开、资料导入与版本快照、SQL 脚本版本与人工运行记录、检查日志、异常事项与 7 态流转、证据关系、成果模板/草稿/来源快照、FTS5 全文检索、一致性备份与恢复、Office/WPS OOXML 只读预览。
 - **前端已接线**：桌面工作台、项目驾驶舱、个人资料/Word 导出、主题与显示设置，以及跨模块业务工作台（异常事项、SQL 版本、全文检索、成果草稿、备份恢复）与 Office 预览弹窗；项目列表缓存、驾驶舱任务、个人资料与显示偏好仍部分依赖 localStorage。
-- **当前阶段**：S0 集成收口 → S1 Windows 实机可用性已确认 → UI P1 / P2 / P3 → UI v1.4 统一界面设计标准适配 → S2 v9 链接版本绑定、中文正式分词与四项证据链健康度（84 command 全量接线）；下一步推进侧车导出与只读离线证据包。**尚未达到稳定正式版标准**。
+- **当前阶段**：S0 集成收口 → S1 Windows 实机可用性已确认 → UI P1 / P2 / P3 → UI v1.4 统一界面设计标准适配 → S2 v9 链接版本绑定、中文正式分词、四项证据链健康度、侧车元数据导出与只读离线证据包 → S3 FR-5.5 矛盾登记卡与出具前未决矛盾清零门禁（91 command 全量接线）。**尚未达到稳定正式版标准**。
 
 请以 [路线图](docs/ROADMAP.md)、[数据模型](docs/DATA_MODEL.md)、[Office 预览矩阵](docs/OFFICE_PREVIEW_MATRIX.md)、[已知问题](docs/KNOWN_ISSUES.md) 和 Actions 验证为准。
 
@@ -24,7 +24,7 @@
 **当前已采用**：
 - Rust + Tauri 2：桌面应用与核心业务
 - React + TypeScript + Vite：用户界面
-- SQLite + FTS5：本地元数据、关系与全文检索（schema v9 中文 1/2/3-gram 预分词索引，已移除 `LIKE` 兜底）
+- SQLite + FTS5：本地元数据、关系与全文检索（schema v10 中文 1/2/3-gram 预分词索引，已移除 `LIKE` 兜底；`contradiction_cards` 矛盾登记卡）
 - Zip + 自研 OOXML 只读解析：DOCX / XLSX / PPTX 及兼容 WPS ZIP 容器预览（详见 [格式矩阵](docs/OFFICE_PREVIEW_MATRIX.md)）
 
 - CodeMirror 6：SQL 多方言高亮与 Markdown `[[` 五类对象补全（P2 已引入）
@@ -32,7 +32,9 @@
 - 离线 SQL 格式化器：粘贴自动换行缩进、关键字大写、工具栏按钮与 `Ctrl+Shift+F`（P3 已引入，零新依赖）
 - 界面设计标准 v1.4：审计部天津分部统一界面设计标准（品牌红 `#A71E32`、14px 最小字号、400/700 字重、自定义 listbox、可读缩放、渐进式引导、晴光图表色板；详见 [UI v1.4 适配记录](docs/UI_V14_STANDARD.md)）
 
-**后续评估（未引入，勿视为已实现）**：PDF.js、Tantivy 中文分词、侧车导出与只读离线证据包、图谱 N 度展开与 Web Worker 布局。
+- 侧车元数据导出与只读离线证据包：`*.meta.md` 单向交接视图、证据链三段总览、逐条签核清单与 `SHA256SUMS.txt`（详见 [S2 交接能力](docs/S2_SIDECAR_AND_EVIDENCE_PACK.md)）
+
+**后续评估（未引入，勿视为已实现）**：PDF.js、Tantivy 中文分词、图谱 N 度展开与 Web Worker 布局、编译页独立实体表。
 
 ## 安全原则
 仓库仅存放源代码、开发文档和虚构测试数据。严禁提交真实审计资料、客户数据、项目数据库、凭据或生产连接信息。项目资料默认留在用户本地设备。

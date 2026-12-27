@@ -78,6 +78,16 @@ type ReportTemplateRecord = { id: string; name: string; category: string; descri
 type ReportDraftRecord = { id: string; templateId: string; templateVersion: number; title: string; contentMarkdown: string; sourcesJson: string; status: string; preparedBy: string; submittedBy: string; reviewedBy: string; reviewNote: string; sha256: string; createdAt: string; updatedAt: string };
 type ReportDraftEvent = { id: string; draftId: string; eventType: string; actor: string; note: string; createdAt: string };
 type ExportReceipt = { draftId: string; docxPath: string; xlsxPath: string; markdownPath: string; packagePath: string; manifestSha256: string; fileCount: number };
+export type SidecarExportResult = { directory: string; fileCount: number; objectCount: number; linkCount: number; warnings: string[] };
+export type EvidencePackResult = { outputDir: string; nodeCount: number; linkCount: number; copiedFiles: number; manifestSha256: string; warnings: string[] };
+export type ContradictionParty = { entityType: string; entityId: string; label: string; versionNo: number; sha256: string };
+export type ContradictionCard = {
+  id: string; linkId: string; conflictType: string; status: string; conclusion: string; owner: string;
+  resolvedAt: string | null; createdAt: string; updatedAt: string;
+  source: ContradictionParty; target: ContradictionParty; affectedDeliverableIds: string[];
+};
+export type ContradictionCardInput = { linkId: string; conflictType: string; status: string; conclusion: string; owner: string };
+export type DeliverableContradictionGate = { deliverableId: string; canIssue: boolean; unresolvedCount: number; cards: ContradictionCard[] };
 type FontResolution = { requested: string; resolved: string; available: boolean; fallbackHint: string | null };
 export const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
@@ -178,6 +188,8 @@ function useAppState() {
   const [reportBusy, setReportBusy] = useState(false);
   const [fontResolutions, setFontResolutions] = useState<FontResolution[]>([]);
   const [exportReceipt, setExportReceipt] = useState<ExportReceipt | null>(null);
+  const [evidencePackReceipt, setEvidencePackReceipt] = useState<EvidencePackResult | null>(null);
+  const [sidecarReceipt, setSidecarReceipt] = useState<SidecarExportResult | null>(null);
   const [profile, setProfile] = useState<Profile>(() => { try { const raw = JSON.parse(getStorage()?.getItem("apm-profile") || "{}"); return { name: typeof raw.name === "string" ? raw.name : "", employeeNo: typeof raw.employeeNo === "string" ? raw.employeeNo : "", nextFactNumber: Number.isInteger(raw.nextFactNumber) && raw.nextFactNumber > 0 ? raw.nextFactNumber : 1 }; } catch { return { name: "", employeeNo: "" }; } });
   const [profileDraft, setProfileDraft] = useState<Profile>(profile);
   const [showProfile, setShowProfile] = useState(false);
@@ -572,6 +584,35 @@ function useAppState() {
       setNotice("成果包已导出，共 " + receipt.fileCount + " 个文件，含逐文件 SHA-256 清单。");
     } catch (error) { setNotice("导出成果包失败：" + String(error)); }
     finally { setReportBusy(false); }
+  }
+
+  async function exportSidecars() {
+    if (!active?.folderPath) return;
+    try {
+      const result = await invoke<SidecarExportResult>("export_sidecar_metadata", { projectPath: active.folderPath });
+      setSidecarReceipt(result);
+      setNotice(`侧车元数据已导出：${result.objectCount} 个对象、${result.linkCount} 条链接、${result.fileCount} 个文件。`);
+    } catch (error) { setNotice("导出侧车元数据失败：" + String(error)); }
+  }
+
+  async function exportEvidencePack(deliverableId: string, title: string) {
+    if (!active?.folderPath || !deliverableId) return;
+    try {
+      const selected = await open({ directory: true, multiple: false, title: "选择只读证据包父目录（项目目录之外）" });
+      if (typeof selected !== "string" || !selected) return;
+      const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+      const stem = ("证据包-" + (title || "成果")).replace(/[\\/:*?"<>|]/g, "_").trim() + "-" + stamp;
+      const separator = selected.includes("\\") ? "\\" : "/";
+      const tail = selected.endsWith("/") || selected.endsWith("\\") ? "" : separator;
+      const outputDir = selected + tail + stem;
+      const result = await invoke<EvidencePackResult>("export_evidence_pack", {
+        projectPath: active.folderPath,
+        deliverableId,
+        outputDir,
+      });
+      setEvidencePackReceipt(result);
+      setNotice(`只读证据包已导出：${result.nodeCount} 个节点、${result.linkCount} 条链接、${result.copiedFiles} 份证据副本，含 SHA256SUMS.txt。`);
+    } catch (error) { setNotice("导出只读证据包失败：" + String(error)); }
   }
 
   async function chooseFolder() {
@@ -1303,6 +1344,10 @@ function useAppState() {
     setFontResolutions,
     exportReceipt,
     setExportReceipt,
+    evidencePackReceipt,
+    setEvidencePackReceipt,
+    sidecarReceipt,
+    setSidecarReceipt,
     profile,
     setProfile,
     profileDraft,
@@ -1342,6 +1387,8 @@ function useAppState() {
     runReportAction,
     reviewReportDraft,
     exportReportPackage,
+    exportSidecars,
+    exportEvidencePack,
     chooseFolder,
     openProject,
     toggleAssetSelection,

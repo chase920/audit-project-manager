@@ -168,14 +168,14 @@
 - 回归：Playwright v1.4 下拉键盘交互与最小字号 14px 通过，`pageerror` 0。
 
 ### APM-020：中文检索依赖 LIKE 兜底且 v8 链接缺版本绑定
-- 状态：RESOLVED（本地验证通过；Windows CI 待远端合流复核）
+- 状态：RESOLVED（PR #123 Windows CI 全绿，合并至 `develop @ 753b387`）
 - 严重级别：高
 - 首次发现日期：2026-12-23
-- 模块 / 文件：`src-tauri/src/project_store.rs`、`src-tauri/src/search_store.rs`、`src-tauri/src/health_store.rs`、`src-tauri/src/lib.rs`、前端驾驶舱与文件地图
+- 模块 / 文件：`src-tauri/src/project_store.rs`、`src-tauri/src/search_store.rs`、`src-tauri/src/health_store.rs`、`src-tauri/src/sidecar_store.rs`、`src-tauri/src/lib.rs`、前端驾驶舱与文件地图
 - 根因：FTS5 `unicode61` 不切分连续汉字，PR #117 临时用 `LIKE` 兜底；`evidence_links` 无 `target_version_no` / `target_sha256` / `status`，四项健康度与版本漂移不可计算。
-- 修复：schema v9 增量迁移加三列与索引、收敛七类受控语义边；中文预分词（1/2/3-gram + 英文原词）写入 FTS5 tokens 列，`search_project` 全量走 FTS5 MATCH，移除 `LIKE`；新增 `health_store` 与 `get_project_health` / `update_evidence_link_status` / `bind_evidence_link_version` 三个 command；驾驶舱四项健康度卡与文件地图四种真实质检视图、版本漂移标黄与一键重新绑定、矛盾状态闭环。
-- 回归：`cargo test --no-fail-fast` 403 passed；`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；`npm run build`、`npm test` 26 passed；84 commands / 84 wired / 0 unwired；Playwright 健康度卡、质检操作与 v1.4 最小字号 14px 通过。
-- 边界：编译页对象尚无独立实体表，健康度第 3 条按「目标属于资料/脚本/日志/异常或有指向四类的出链」判定；侧车导出与只读离线证据包留待 S2 后续。
+- 修复：schema v9 增量迁移加三列与索引、收敛七类受控语义边；中文预分词（1/2/3-gram + 英文原词）写入 FTS5 tokens 列，`search_project` 全量走 FTS5 MATCH，移除 `LIKE`；新增 `health_store` 与 `get_project_health` / `update_evidence_link_status` / `bind_evidence_link_version` 三个 command；驾驶舱四项健康度卡与文件地图四种真实质检视图、版本漂移标黄与一键重新绑定、矛盾状态闭环。S2 后续补齐 `sidecar_store`：侧车元数据单向导出与只读离线证据包（含证据链总览、逐条签核清单与 `SHA256SUMS.txt`）。
+- 回归：`cargo test --no-fail-fast` 406 passed；`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；`npm run build`、`npm test` 26 passed；87 commands / 87 wired / 0 unwired；Playwright 健康度卡、质检操作与 v1.4 最小字号 14px 通过。
+- 边界：编译页对象尚无独立实体表，健康度第 3 条按「目标属于资料/脚本/日志/异常或有指向四类的出链」判定；证据包为纯 Markdown + 副本目录，不含排版 PDF。
 
 ## 2. 已观察 CI 记录（历史快照）
 
@@ -218,7 +218,12 @@
 - 经验文档链接：
 ```
 
-## 5. 维护规则
+## 5. S3 边界说明（非缺陷）
+
+- 矛盾登记卡对 `report_drafts` 的关联依据「显式来源链接 + 标题/正文提及冲突对象名称、ID 或异常编号」判定；若成果正文完全未提及冲突对象，需在成果来源中建立显式 `evidence` 链接，不改写原 Word/草稿正文。
+- 图谱 N 度展开与 Web Worker 布局、编辑器独立主题、PDF.js、编译页独立实体表、二维码光学分享（FR-8.1–8.5）与 UOS 并行适配仍按 PRD v1.2 冻结，不在本期承诺范围。
+
+## 6. 维护规则
 
 - 新缺陷先登记，再修复；紧急修复可先提交，随后补档。
 - 只有回归测试或可核验平台验收通过，才允许标记 RESOLVED。

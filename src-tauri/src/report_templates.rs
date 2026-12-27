@@ -663,6 +663,12 @@ pub fn review_draft(
     if reviewer == draft.prepared_by || reviewer == draft.submitted_by {
         return Err("复核人不得与编制人或提交人相同".into());
     }
+    if approve {
+        crate::health_store::ensure_deliverable_contradictions_resolved(
+            &project.to_string_lossy(),
+            draft_id,
+        )?;
+    }
     let status = if approve { "approved" } else { "rejected" };
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
