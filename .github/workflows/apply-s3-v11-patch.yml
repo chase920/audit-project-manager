@@ -1,0 +1,32 @@
+name: Apply S3 v11 patch (one-shot)
+on:
+  push:
+    branches: [integration/s3-log-promotion-change-log-2026-12-28]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Verify and apply patch
+        run: |
+          set -euo pipefail
+          cat .patch-parts/q*.txt | tr -d '[:space:]' > /tmp/patch.b64
+          ACTUAL_B64=$(sha256sum /tmp/patch.b64 | awk '{print $1}')
+          EXPECTED_B64="ea6edd845fe1c8112d88587124cd9f042611b172134d2c6d59f8ec29e490ee50"
+          test "$ACTUAL_B64" = "$EXPECTED_B64"
+          base64 -d /tmp/patch.b64 | gunzip > /tmp/applied.patch
+          ACTUAL_PATCH=$(sha256sum /tmp/applied.patch | awk '{print $1}')
+          EXPECTED_PATCH="69ca15db711abcbb37f901919d3d5c525af75a6b04bf2f5d8f09d5aaf8613ed7"
+          test "$ACTUAL_PATCH" = "$EXPECTED_PATCH"
+          git apply --check /tmp/applied.patch
+          git apply /tmp/applied.patch
+          git rm -r -q .patch-parts .github/workflows/apply-s3-v11-patch.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "feat: S3 log promotion and append-only knowledge change log (schema v11)"
+          git push origin HEAD:"$GITHUB_REF_NAME"
