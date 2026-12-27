@@ -67,3 +67,9 @@ Playwright 冒烟                   健康度卡 75.0% / 1 / 2 / 1；质检操�
 
 - 编译页尚无独立实体表，健康度第 3 条按「目标属于资料/脚本/日志/异常，或有指向四类的出链」判定。
 - 侧车导出与只读离线证据包、矛盾登记卡 S3 表单、图谱 N 度展开仍属后续。
+
+## 7. PR #123 合流与 Windows CI
+
+- 远端分支 `feedback-a` 由补丁应用工作流据 SHA-256 校验后应用，临时分片与工作流自身已自清理。
+- PR #123 目标 `develop`，需 Windows CI（fmt / Clippy / cargo test / npm build / npm test / NSIS + MSI 打包）全绿后 squash 合并。
+- 合并后刷新 `test-build-latest` 滚动测试包，并核对 `SHA256SUMS.txt`。
