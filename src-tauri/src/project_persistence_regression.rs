@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-const CURRENT_SCHEMA_VERSION: i64 = 8;
+const CURRENT_SCHEMA_VERSION: i64 = 9;
 
 fn temp_root(tag: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!(
@@ -124,6 +124,11 @@ fn u4_03_schema_v5_upgrade_preserves_existing_data() {
              ALTER TABLE anomalies DROP COLUMN resolution;
              ALTER TABLE anomalies DROP COLUMN review_note;
              ALTER TABLE anomalies DROP COLUMN closed_at;
+             DROP INDEX idx_evidence_links_target_version;
+             DROP INDEX idx_evidence_links_status;
+             ALTER TABLE evidence_links DROP COLUMN target_version_no;
+             ALTER TABLE evidence_links DROP COLUMN target_sha256;
+             ALTER TABLE evidence_links DROP COLUMN status;
              ALTER TABLE evidence_links DROP COLUMN source_snapshot_json;
              ALTER TABLE evidence_links DROP COLUMN source_sha256;
              ALTER TABLE evidence_links DROP COLUMN source_version;

@@ -141,6 +141,42 @@
 - 回归：`npm run build` 通过、`npm test` 26 passed；静态扫描 0 违规；Playwright 字号/聚焦/下拉/缩放/帮助/暗色/320px/APM-014 全通过，`pageerror` 0。
 - 边界：开发者署名暂用团队名待确认；Office 预览宽幅弹窗保留 1100px 上限；统计图表规范待后续新增统计视图时落地；详见 `docs/UI_V14_STANDARD.md`。
 
+### APM-017：SQL 检查未定位问题语句且缺少修改建议
+- 状态：RESOLVED（本地验证通过；Windows CI 待远端合流复核）
+- 严重级别：中
+- 首次发现日期：2026-12-25
+- 模块 / 文件：`src-tauri/src/sql_store.rs`、`src/components/CodeEditor.tsx`、`src/views/SqlView.tsx`、`src/app/AppContext.tsx`
+- 现象：离线 SQL 检查只返回 `issues: Vec<String>` 文本列表，无法定位到具体行列与问题语句，也不给修改建议。
+- 修复：Rust 侧新增 `SqlDiagnostic` / `SqlValidationResult`，输出 `code / severity / line / column / statementLine / snippet / message / suggestion`；覆盖括号、引号、注释、全角标点、双等号、尾逗号与空子句等 11 类诊断；前端渲染诊断卡片并提供「定位语句」按钮，调用 `CodeEditor.jumpTo` 跳转行列并居中滚动。仅 warning 不否定词法平衡。
+- 回归：`cargo test sql_store::tests` 45 passed；`npm run build` 与 `npm test` 26 passed。
+
+### APM-018：原生窗口框突兀
+- 状态：RESOLVED（本地验证通过；Windows 实机手感待复核）
+- 严重级别：低
+- 首次发现日期：2026-12-25
+- 模块 / 文件：`src-tauri/tauri.conf.json`、`src/App.tsx`、`src/styles.css`
+- 修复：`decorations: false` + `shadow: true` + `backgroundColor: "#FCFBF9"`；顶栏 `data-tauri-drag-region`，自定义最小化/最大化/关闭按钮 `data-tauri-no-drag`，柔和背景与悬停反馈。
+- 边界：非 Tauri 浏览器环境不渲染窗口控件；拖动与缩放手感需 Windows 实机确认。
+
+### APM-019：设置下拉菜单滚动条出现引起布局抖动、动画生硬
+- 状态：RESOLVED（本地验证通过；Windows 实机待复核）
+- 严重级别：中
+- 首次发现日期：2026-12-25
+- 模块 / 文件：`src/components/Dropdown.tsx`、`src/styles.css`
+- 根因：下拉菜单在设置弹窗内部参与文档流与滚动，滚动条出现时挤压布局；展开无过渡。
+- 修复：改 `createPortal(..., document.body)`，按触发器 `getBoundingClientRect()` 计算 fixed 定位、上下翻转、最大高度与页面缩放；140ms 柔和展开动画与 `prefers-reduced-motion` 兼容；设置弹窗加 `scrollbar-gutter: stable; overscroll-behavior: contain;`。保留 Esc/↑↓/Home/End/Enter、点击外部关闭与焦点归还。
+- 回归：Playwright v1.4 下拉键盘交互与最小字号 14px 通过，`pageerror` 0。
+
+### APM-020：中文检索依赖 LIKE 兜底且 v8 链接缺版本绑定
+- 状态：RESOLVED（本地验证通过；Windows CI 待远端合流复核）
+- 严重级别：高
+- 首次发现日期：2026-12-23
+- 模块 / 文件：`src-tauri/src/project_store.rs`、`src-tauri/src/search_store.rs`、`src-tauri/src/health_store.rs`、`src-tauri/src/lib.rs`、前端驾驶舱与文件地图
+- 根因：FTS5 `unicode61` 不切分连续汉字，PR #117 临时用 `LIKE` 兜底；`evidence_links` 无 `target_version_no` / `target_sha256` / `status`，四项健康度与版本漂移不可计算。
+- 修复：schema v9 增量迁移加三列与索引、收敛七类受控语义边；中文预分词（1/2/3-gram + 英文原词）写入 FTS5 tokens 列，`search_project` 全量走 FTS5 MATCH，移除 `LIKE`；新增 `health_store` 与 `get_project_health` / `update_evidence_link_status` / `bind_evidence_link_version` 三个 command；驾驶舱四项健康度卡与文件地图四种真实质检视图、版本漂移标黄与一键重新绑定、矛盾状态闭环。
+- 回归：`cargo test --no-fail-fast` 403 passed；`cargo fmt --check` 与 `cargo clippy --all-targets -- -D warnings` 通过；`npm run build`、`npm test` 26 passed；84 commands / 84 wired / 0 unwired；Playwright 健康度卡、质检操作与 v1.4 最小字号 14px 通过。
+- 边界：编译页对象尚无独立实体表，健康度第 3 条按「目标属于资料/脚本/日志/异常或有指向四类的出链」判定；侧车导出与只读离线证据包留待 S2 后续。
+
 ## 2. 已观察 CI 记录（历史快照）
 
 - Windows Desktop Build run：49703885423。

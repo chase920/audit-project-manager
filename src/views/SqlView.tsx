@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Code2, ShieldAlert, Wand2 } from "lucide-react";
-import { SQL_DIALECTS, useApp } from "../app/AppContext";
+import { Code2, Crosshair, ShieldAlert, Wand2 } from "lucide-react";
+import { SQL_DIALECTS, useApp, type SqlDiagnostic } from "../app/AppContext";
 import Dropdown, { toOptions } from "../components/Dropdown";
 import CodeEditor from "../components/CodeEditor";
 import { formatSql } from "../lib/sqlFormatter.js";
@@ -12,6 +12,7 @@ export default function SqlView() {
   const [busy, setBusy] = useState(false);
   const [category, setCategory] = useState("全部");
   const [dialect, setDialect] = useState(app.dialect || "标准 SQL");
+  const [jumpTo, setJumpTo] = useState<{ line: number; column: number; token: number } | null>(null);
   const notify = useCallback((message: string) => app.setNotice(message), [app.setNotice]);
   const run = useCallback(async (task: () => Promise<void>) => {
     setBusy(true);
@@ -68,7 +69,7 @@ export default function SqlView() {
           <CodeEditor language="sql" dialect={resolveSqlDialect(dialect)} value={app.sqlContent} onChange={app.setSqlContent}
             editorTheme={app.editorThemeResolved} placeholder="在此粘贴或编写 SQL 脚本。保存只会存储文本，不会执行。"
             ariaLabel="SQL 脚本正文" minHeight={200} maxHeight={560} formatOnPaste
-            onFormat={text => app.setSqlContent(formatSql(text))} />
+            onFormat={text => app.setSqlContent(formatSql(text))} jumpTo={jumpTo} />
           <div className="editor-toolbar">
             <button type="button" className="btn btn-secondary" onClick={() => app.setSqlContent(formatSql(app.sqlContent))}
               disabled={!app.sqlContent.trim()} title="自动换行、缩进并整理关键字（Ctrl+Shift+F）"><Wand2 size={14} />格式化 SQL</button>
@@ -77,11 +78,38 @@ export default function SqlView() {
             <button type="button" className="btn btn-secondary" onClick={() => void app.saveSqlVersion()} disabled={app.sqlBusy || !app.selectedSqlScriptId || !app.sqlContent.trim()}>保存新版本</button>
             <input value={app.sqlChangeNote} onChange={e => app.setSqlChangeNote(e.target.value)} placeholder="版本说明" maxLength={500} />
           </div>
-          <p className="editor-hint">仅检查引号、注释和括号平衡，不连接数据库、不执行 SQL，也不替代数据库方言解析器。</p>
-          {app.sqlValidation && <div className={"sql-validation-result " + (app.sqlValidation.valid ? "valid" : "invalid")} role="status">
-            {app.sqlValidation.valid ? "基础词法检查通过" : "发现需要检查的问题"} · 已检查 {app.sqlValidation.checkedBytes} 字节
-            {app.sqlValidation.issues.map((issue, index) => <p key={index}>{issue}</p>)}
-          </div>}
+          <p className="editor-hint">离线检查引号、注释、括号平衡与常见 SQL 陷阱，定位到问题语句并给出修改建议；不连接数据库、不执行 SQL。</p>
+          {app.sqlValidation && (() => {
+            const items = app.sqlValidation.diagnostics ?? [];
+            const errors = items.filter(d => d.severity === "error").length;
+            const warnings = items.length - errors;
+            const locate = (diagnostic: SqlDiagnostic) => setJumpTo({
+              line: diagnostic.line,
+              column: diagnostic.column,
+              token: Date.now() + Math.random(),
+            });
+            return <div className={"sql-validation-result " + (app.sqlValidation.valid ? "valid" : "invalid")} role="status">
+              <div className="diag-head">
+                <strong>{app.sqlValidation.valid ? "静态检查通过" : `发现 ${items.length} 处需要检查的问题`}</strong>
+                <span>错误 {errors} · 提示 {warnings} · 已检查 {app.sqlValidation.checkedBytes} 字节</span>
+              </div>
+              {items.length === 0 && app.sqlValidation.issues.map((issue, index) => <p key={index}>{issue}</p>)}
+              {items.map((diagnostic, index) => <article key={index} className={"diag-item diag-" + diagnostic.severity}>
+                <div className="diag-row">
+                  <span className={"diag-badge " + (diagnostic.severity === "error" ? "error" : "warning")}>
+                    {diagnostic.severity === "error" ? "错误" : "提示"} · {diagnostic.code}
+                  </span>
+                  <span className="diag-loc">第 {diagnostic.line} 行第 {diagnostic.column} 列</span>
+                  <button type="button" className="diag-locate" onClick={() => locate(diagnostic)}
+                    title="在编辑器中定位到该语句"><Crosshair size={14} />定位语句</button>
+                </div>
+                <p className="diag-message">{diagnostic.message}</p>
+                {diagnostic.snippet && <pre className="diag-snippet">{diagnostic.snippet}</pre>}
+                <p className="diag-suggestion"><b>修改建议：</b>{diagnostic.suggestion}</p>
+                {diagnostic.statementLine !== diagnostic.line && <p className="diag-meta">所属语句起始于第 {diagnostic.statementLine} 行</p>}
+              </article>)}
+            </div>;
+          })()}
         </section>
 
         {selected && <>

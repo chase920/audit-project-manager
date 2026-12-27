@@ -98,10 +98,101 @@ pub struct SqlScriptVersionRecord {
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct SqlDiagnostic {
+    pub code: String,
+    pub severity: String,
+    pub line: usize,
+    pub column: usize,
+    pub statement_line: usize,
+    pub snippet: String,
+    pub message: String,
+    pub suggestion: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct SqlValidationResult {
     pub valid: bool,
     pub checked_bytes: usize,
     pub issues: Vec<String>,
+    pub diagnostics: Vec<SqlDiagnostic>,
+}
+
+#[derive(Debug, Clone)]
+struct SqlToken {
+    text: String,
+    at: usize,
+    line: usize,
+    column: usize,
+    is_word: bool,
+}
+
+fn statement_bounds(statement_starts: &[usize], at: usize, len: usize) -> (usize, usize) {
+    let start = statement_starts
+        .iter()
+        .copied()
+        .rev()
+        .find(|s| *s <= at)
+        .unwrap_or(0);
+    let end = statement_starts
+        .iter()
+        .copied()
+        .find(|s| *s > at)
+        .unwrap_or(len);
+    (start, end)
+}
+
+fn statement_snippet(chars: &[char], statement_starts: &[usize], at: usize) -> (usize, String) {
+    let (start, end) = statement_bounds(statement_starts, at, chars.len());
+    let mut line = 1_usize;
+    for ch in &chars[..start.min(chars.len())] {
+        if *ch == '\n' {
+            line += 1;
+        }
+    }
+    let raw: String = chars[start..end.min(chars.len())]
+        .iter()
+        .collect::<String>()
+        .lines()
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let snippet = if raw.chars().count() > 140 {
+        raw.chars().take(137).collect::<String>() + "..."
+    } else {
+        raw
+    };
+    (line, snippet)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_diagnostic(
+    chars: &[char],
+    statement_starts: &[usize],
+    diagnostics: &mut Vec<SqlDiagnostic>,
+    code: &str,
+    severity: &str,
+    at: usize,
+    diag_line: usize,
+    diag_column: usize,
+    message: String,
+    suggestion: String,
+) {
+    let (statement_line, snippet) = statement_snippet(chars, statement_starts, at);
+    diagnostics.push(SqlDiagnostic {
+        code: code.into(),
+        severity: severity.into(),
+        line: diag_line,
+        column: diag_column,
+        statement_line,
+        snippet,
+        message,
+        suggestion,
+    });
 }
 
 /// Performs offline lexical checks only. It never parses against or connects to a database.
@@ -110,11 +201,15 @@ pub fn validate_sql_text(content: &str) -> Result<SqlValidationResult, String> {
         return Err("SQL 内容超过 1 MiB 静态检查上限。".into());
     }
     let chars: Vec<char> = content.chars().collect();
-    let mut issues = Vec::new();
-    let mut quote: Option<char> = None;
+    let mut diagnostics: Vec<SqlDiagnostic> = Vec::new();
+    let mut tokens: Vec<SqlToken> = Vec::new();
+    let mut statement_starts: Vec<usize> = vec![0];
+    let mut quote: Option<(char, usize, usize, usize)> = None;
     let mut line_comment = false;
-    let mut block_comment = false;
-    let mut depth = 0_i32;
+    let mut block_comment: Option<(usize, usize, usize)> = None;
+    let mut paren_stack: Vec<(usize, usize, usize)> = Vec::new();
+    let mut line = 1_usize;
+    let mut column = 1_usize;
     let mut index = 0_usize;
 
     while index < chars.len() {
@@ -123,29 +218,60 @@ pub fn validate_sql_text(content: &str) -> Result<SqlValidationResult, String> {
         if line_comment {
             if current == '\n' {
                 line_comment = false;
+                line += 1;
+                column = 1;
+            } else {
+                column += 1;
             }
             index += 1;
             continue;
         }
-        if block_comment {
+        if let Some((start_at, start_line, start_col)) = block_comment {
             if current == '*' && next == Some('/') {
-                block_comment = false;
+                block_comment = None;
+                tokens.push(SqlToken {
+                    text: "VALUE".into(),
+                    at: start_at,
+                    line: start_line,
+                    column: start_col,
+                    is_word: false,
+                });
                 index += 2;
+                column += 2;
+            } else if current == '\n' {
+                line += 1;
+                column = 1;
+                index += 1;
             } else {
+                column += 1;
                 index += 1;
             }
             continue;
         }
-        if let Some(delimiter) = quote {
+        if let Some((delimiter, start_at, start_line, start_col)) = quote {
             if current == delimiter {
                 if next == Some(delimiter) {
                     index += 2;
+                    column += 2;
                     continue;
                 }
                 quote = None;
+                tokens.push(SqlToken {
+                    text: "VALUE".into(),
+                    at: start_at,
+                    line: start_line,
+                    column: start_col,
+                    is_word: false,
+                });
             } else if current == '\\' && next.is_some() {
                 index += 2;
+                column += 2;
                 continue;
+            } else if current == '\n' {
+                line += 1;
+                column = 1;
+            } else {
+                column += 1;
             }
             index += 1;
             continue;
@@ -153,42 +279,361 @@ pub fn validate_sql_text(content: &str) -> Result<SqlValidationResult, String> {
         if current == '-' && next == Some('-') {
             line_comment = true;
             index += 2;
+            column += 2;
             continue;
         }
         if current == '/' && next == Some('*') {
-            block_comment = true;
+            block_comment = Some((index, line, column));
             index += 2;
+            column += 2;
             continue;
         }
         if matches!(current, '\'' | '"' | '`') {
-            quote = Some(current);
-        } else if current == '[' {
-            quote = Some(']');
-        } else if current == '(' {
-            depth += 1;
+            quote = Some((current, index, line, column));
+            index += 1;
+            column += 1;
+            continue;
+        }
+        if current == '[' {
+            quote = Some((']', index, line, column));
+            index += 1;
+            column += 1;
+            continue;
+        }
+        if current == '(' {
+            paren_stack.push((index, line, column));
+            tokens.push(SqlToken {
+                text: "(".into(),
+                at: index,
+                line,
+                column,
+                is_word: false,
+            });
         } else if current == ')' {
-            depth -= 1;
-            if depth < 0 {
-                issues.push("发现没有匹配左括号的右括号。".into());
-                depth = 0;
+            if paren_stack.pop().is_none() {
+                push_diagnostic(
+                    &chars,
+                    &statement_starts,
+                    &mut diagnostics,
+                    "UNMATCHED_PAREN",
+                    "error",
+                    index,
+                    line,
+                    column,
+                    "发现没有匹配左括号的右括号。".into(),
+                    format!(
+                        "删除第 {line} 行第 {column} 列多余的右括号，或在其前面补上对应的左括号。"
+                    ),
+                );
             }
+            tokens.push(SqlToken {
+                text: ")".into(),
+                at: index,
+                line,
+                column,
+                is_word: false,
+            });
+        } else if current == ';' {
+            tokens.push(SqlToken {
+                text: ";".into(),
+                at: index,
+                line,
+                column,
+                is_word: false,
+            });
+            statement_starts.push(index + 1);
+        } else if current.is_ascii_alphanumeric() || current == '_' {
+            let begin = index;
+            let begin_column = column;
+            while index < chars.len()
+                && (chars[index].is_ascii_alphanumeric() || chars[index] == '_')
+            {
+                index += 1;
+                column += 1;
+            }
+            let text: String = chars[begin..index].iter().collect();
+            tokens.push(SqlToken {
+                text,
+                at: begin,
+                line,
+                column: begin_column,
+                is_word: true,
+            });
+            continue;
+        } else if matches!(
+            current,
+            '=' | ','
+                | '.'
+                | '<'
+                | '>'
+                | '!'
+                | '+'
+                | '-'
+                | '*'
+                | '/'
+                | '%'
+                | '|'
+                | '&'
+                | '^'
+                | '~'
+                | '?'
+        ) {
+            let begin = index;
+            let begin_column = column;
+            let mut text = current.to_string();
+            index += 1;
+            column += 1;
+            if index < chars.len()
+                && matches!(current, '=' | '<' | '>' | '!' | '|' | '&')
+                && chars[index] == '='
+            {
+                text.push(chars[index]);
+                index += 1;
+                column += 1;
+            }
+            tokens.push(SqlToken {
+                text,
+                at: begin,
+                line,
+                column: begin_column,
+                is_word: false,
+            });
+            continue;
+        } else if matches!(
+            current,
+            '，' | '（' | '）' | '；' | '：' | '“' | '”' | '‘' | '’'
+        ) {
+            push_diagnostic(
+            &chars, &statement_starts, &mut diagnostics,
+                "FULLWIDTH_PUNCT",
+                "warning",
+                index,
+                line,
+                column,
+                format!("SQL 代码区出现全角标点「{current}」。"),
+                format!("将第 {line} 行第 {column} 列的「{current}」替换为英文半角标点，避免方言解析失败。"),
+            );
+        }
+        if current == '\n' {
+            line += 1;
+            column = 1;
+        } else {
+            column += 1;
         }
         index += 1;
     }
 
-    if let Some(delimiter) = quote {
-        issues.push(format!("字符串或标识符引号未闭合（{delimiter}）。"));
+    if let Some((delimiter, start_at, start_line, start_col)) = quote {
+        push_diagnostic(
+            &chars, &statement_starts, &mut diagnostics,
+            "UNCLOSED_QUOTE",
+            "error",
+            start_at,
+            start_line,
+            start_col,
+            format!("字符串或标识符引号未闭合（{delimiter}）。"),
+            format!("在第 {start_line} 行第 {start_col} 列的 {delimiter} 后补上闭合引号 {delimiter}；字符串内部引号请写成两个 {delimiter}。"),
+        );
     }
-    if block_comment {
-        issues.push("块注释未闭合。".into());
+    if let Some((_, start_line, start_col)) = block_comment {
+        push_diagnostic(
+            &chars,
+            &statement_starts,
+            &mut diagnostics,
+            "UNCLOSED_COMMENT",
+            "error",
+            chars.len().saturating_sub(1),
+            start_line,
+            start_col,
+            "块注释未闭合。".into(),
+            format!("在第 {start_line} 行第 {start_col} 列开启的块注释末尾补上 \"*/\"。"),
+        );
     }
-    if depth > 0 {
-        issues.push(format!("存在 {depth} 个未闭合的左括号。"));
+    if !paren_stack.is_empty() {
+        let (start_at, start_line, start_col) = paren_stack[0];
+        push_diagnostic(
+            &chars, &statement_starts, &mut diagnostics,
+            "UNCLOSED_PAREN",
+            "error",
+            start_at,
+            start_line,
+            start_col,
+            format!("存在 {} 个未闭合的左括号。", paren_stack.len()),
+            format!("在第 {start_line} 行第 {start_col} 列 \"(\" 对应的位置补上 \")\"，共需补齐 {} 个右括号。", paren_stack.len()),
+        );
     }
+
+    let clause_words = [
+        "FROM", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "UNION", "JOIN", "LEFT", "RIGHT",
+        "INNER", "OUTER", "ON", "SET", "VALUES",
+    ];
+    for (position, token) in tokens.iter().enumerate() {
+        let upper = token.text.to_ascii_uppercase();
+        if upper == "==" {
+            push_diagnostic(
+                &chars,
+                &statement_starts,
+                &mut diagnostics,
+                "DOUBLE_EQUALS",
+                "warning",
+                token.at,
+                token.line,
+                token.column,
+                "SQL 中不使用 \"==\" 作为等号比较。".into(),
+                format!(
+                    "将第 {} 行第 {} 列的 \"==\" 改为单个 \"=\"。",
+                    token.line, token.column
+                ),
+            );
+        }
+        if upper == "," {
+            let next_word = tokens
+                .get(position + 1)
+                .map(|next| next.text.to_ascii_uppercase());
+            let trailing = match next_word.as_deref() {
+                None => true,
+                Some(")" | ";") => true,
+                Some(word) => clause_words.contains(&word),
+            };
+            if trailing {
+                push_diagnostic(
+                    &chars,
+                    &statement_starts,
+                    &mut diagnostics,
+                    "TRAILING_COMMA",
+                    "error",
+                    token.at,
+                    token.line,
+                    token.column,
+                    "字段或表达式列表末尾出现多余逗号。".into(),
+                    format!(
+                        "删除第 {} 行第 {} 列的多余逗号，或在逗号后补全字段/表达式。",
+                        token.line, token.column
+                    ),
+                );
+            }
+        }
+        if token.is_word {
+            let next_word = tokens
+                .get(position + 1)
+                .map(|next| next.text.to_ascii_uppercase());
+            if upper == "SELECT" && next_word.as_deref() == Some("FROM") {
+                push_diagnostic(
+                    &chars,
+                    &statement_starts,
+                    &mut diagnostics,
+                    "EMPTY_SELECT",
+                    "error",
+                    token.at,
+                    token.line,
+                    token.column,
+                    "SELECT 与 FROM 之间缺少查询字段。".into(),
+                    format!(
+                        "在第 {} 行第 {} 列的 SELECT 后补充字段名或 \"*\"。",
+                        token.line, token.column
+                    ),
+                );
+            }
+            if upper == "WHERE"
+                && matches!(
+                    next_word.as_deref(),
+                    Some("GROUP" | "ORDER" | "HAVING" | "LIMIT" | "UNION" | ";")
+                )
+            {
+                push_diagnostic(
+                    &chars,
+                    &statement_starts,
+                    &mut diagnostics,
+                    "EMPTY_WHERE",
+                    "error",
+                    token.at,
+                    token.line,
+                    token.column,
+                    "WHERE 后缺少筛选条件。".into(),
+                    format!(
+                        "在第 {} 行第 {} 列的 WHERE 后补充条件，或删除多余的 WHERE。",
+                        token.line, token.column
+                    ),
+                );
+            }
+            if upper == "FROM"
+                && matches!(
+                    next_word.as_deref(),
+                    Some("WHERE" | "GROUP" | "ORDER" | "LIMIT" | "UNION" | ";")
+                )
+            {
+                push_diagnostic(
+                    &chars,
+                    &statement_starts,
+                    &mut diagnostics,
+                    "EMPTY_FROM",
+                    "error",
+                    token.at,
+                    token.line,
+                    token.column,
+                    "FROM 后缺少表名或子查询。".into(),
+                    format!(
+                        "在第 {} 行第 {} 列的 FROM 后补充表名或子查询。",
+                        token.line, token.column
+                    ),
+                );
+            }
+            if upper == "JOIN" {
+                let prev_word = if position > 0 {
+                    tokens[position - 1].text.to_ascii_uppercase()
+                } else {
+                    String::new()
+                };
+                let natural = matches!(prev_word.as_str(), "CROSS" | "NATURAL");
+                if !natural {
+                    let mut has_on = false;
+                    for ahead in &tokens[position + 1..] {
+                        let word = ahead.text.to_ascii_uppercase();
+                        if word == "ON" {
+                            has_on = true;
+                            break;
+                        }
+                        if matches!(
+                            word.as_str(),
+                            "JOIN"
+                                | "WHERE"
+                                | "GROUP"
+                                | "ORDER"
+                                | "HAVING"
+                                | "LIMIT"
+                                | "UNION"
+                                | ";"
+                        ) {
+                            break;
+                        }
+                    }
+                    if !has_on {
+                        push_diagnostic(
+            &chars, &statement_starts, &mut diagnostics,
+                            "JOIN_WITHOUT_ON",
+                            "warning",
+                            token.at,
+                            token.line,
+                            token.column,
+                            "JOIN 缺少 ON 关联条件。".into(),
+                            format!("在第 {} 行第 {} 列的 JOIN 后补充 ON 关联条件，或明确写为 CROSS JOIN / NATURAL JOIN。", token.line, token.column),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    diagnostics.sort_by_key(|item| (item.line, item.column, item.code.clone()));
+    let issues = diagnostics
+        .iter()
+        .map(|item| format!("第 {} 行第 {} 列：{}", item.line, item.column, item.message))
+        .collect();
     Ok(SqlValidationResult {
-        valid: issues.is_empty(),
+        valid: !diagnostics.iter().any(|item| item.severity == "error"),
         checked_bytes: content.len(),
         issues,
+        diagnostics,
     })
 }
 
@@ -915,6 +1360,46 @@ mod tests {
     fn offline_validator_ignores_parentheses_inside_strings_and_comments() {
         let result = validate_sql_text("SELECT '(' -- )\\n/* ( */").unwrap();
         assert!(result.valid);
+    }
+
+    #[test]
+    fn offline_validator_locates_problem_statement_with_suggestion() {
+        let sql = "SELECT id FROM ledger;\nSELECT (amount, FROM ledger WHERE;";
+        let result = validate_sql_text(sql).unwrap();
+        assert!(!result.valid);
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "UNCLOSED_PAREN" && d.line == 2));
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "TRAILING_COMMA" && d.line == 2));
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "EMPTY_WHERE" && d.line == 2));
+        for diagnostic in &result.diagnostics {
+            assert!(diagnostic.statement_line >= 1);
+            assert!(!diagnostic.suggestion.is_empty());
+            assert!(diagnostic.snippet.contains("SELECT") || diagnostic.snippet.contains("amount"));
+        }
+    }
+
+    #[test]
+    fn offline_validator_flags_dialect_pitfalls_without_executing() {
+        let result = validate_sql_text("SELECT a == b FROM t JOIN u; SELECT 1，2 FROM t;").unwrap();
+        assert!(result.valid, "warnings do not invalidate lexical balance");
+        assert!(!result.diagnostics.is_empty());
+        assert!(result.diagnostics.iter().any(|d| d.code == "DOUBLE_EQUALS"));
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "JOIN_WITHOUT_ON"));
+        assert!(result
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "FULLWIDTH_PUNCT"));
     }
 
     #[test]

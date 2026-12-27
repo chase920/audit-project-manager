@@ -3,9 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   AlertTriangle, Archive, BookOpen, ChevronDown, Code2, Command, DatabaseBackup,
   FileSearch, FileText, FolderKanban, FolderOpen, Home, LayoutDashboard,
-  Moon, Monitor, PanelLeft, Plus, Search, Settings2, ShieldCheck, SlidersHorizontal,
-  Sun, UserRound, X,
+  Minimize, Monitor, Moon, PanelLeft, Plus, Search, Settings2, ShieldCheck, SlidersHorizontal,
+  Square, Sun, UserRound, X,
 } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppProvider, TEXT_SCALES, ZOOM_LEVELS, useApp, type ModuleId, type TextScaleKey, type Theme } from "./app/AppContext";
 import { getStorage, setStoredValue } from "./lib/persistence.js";
 import Dropdown, { toOptions } from "./components/Dropdown";
@@ -49,6 +50,19 @@ const EDITOR_THEME_ITEMS = [
 ];
 const SIZE_LABELS: Record<TextScaleKey, string> = { md: "标准", lg: "大", xl: "特大" };
 const ZOOM_ITEMS = ZOOM_LEVELS.map(level => ({ value: String(level), label: Math.round(level * 100) + "%" }));
+const IS_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+function WindowControls() {
+  if (!IS_TAURI) return null;
+  const act = (action: "minimize" | "toggleMaximize" | "close") => {
+    void getCurrentWindow()[action]().catch(() => undefined);
+  };
+  return <div className="win-controls" data-tauri-no-drag aria-label="窗口控制">
+    <button type="button" className="win-btn" title="最小化" aria-label="最小化" onClick={() => act("minimize")}><Minimize size={14} /></button>
+    <button type="button" className="win-btn" title="最大化 / 还原" aria-label="最大化或还原" onClick={() => act("toggleMaximize")}><Square size={13} /></button>
+    <button type="button" className="win-btn win-close" title="关闭" aria-label="关闭" onClick={() => act("close")}><X size={15} /></button>
+  </div>;
+}
 
 function AppShell() {
   const app = useApp();
@@ -143,12 +157,12 @@ function AppShell() {
         <div className="sidebar-foot">
           <div className="local-pill" title="本地优先 · 未联网"><span className="dot" /><span>本地优先 · 未联网</span></div>
           <button type="button" className="nav-item" style={{ marginTop: 8 }} onClick={() => app.setShowSettings(true)}><Settings2 size={16} /><span>设置</span></button>
-          <div className="developer-attribution">审计部天津分部 审计项目开发团队</div>
+          <div className="developer-attribution">审计部天津分部 杨骁</div>
         </div>
       </aside>
 
       <div className="main-col">
-        <header className="topbar">
+        <header className="topbar" data-tauri-drag-region>
           <button type="button" className="btn btn-ghost" title="折叠 / 展开列表栏" onClick={() => app.setListPaneCollapsed(v => !v)}><PanelLeft size={16} /></button>
           <div className="crumb"><span>{app.active?.name || "工作空间"}</span><span className="sep">/</span><strong>{activeNav.name}</strong></div>
           <div className="topbar-right">
@@ -166,6 +180,7 @@ function AppShell() {
               {app.profile.name ? app.profile.name.slice(0, 1) : <UserRound size={16} />}
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => app.setShowCreate(true)}><Plus size={14} />新建项目</button>
+            <WindowControls />
           </div>
         </header>
 

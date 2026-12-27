@@ -5,6 +5,7 @@ mod audit_log_store;
 mod backup_store;
 mod deliverable_store;
 mod font_compat;
+mod health_store;
 mod office_preview;
 mod project_store;
 mod report_export;
@@ -590,12 +591,47 @@ fn link_anomaly_evidence(
     target_id: String,
     relation_type: String,
 ) -> Result<anomaly_store::AnomalyEvidenceRecord, String> {
+    if !health_store::SEMANTIC_RELATION_TYPES.contains(&relation_type.as_str()) {
+        return Err(format!(
+            "relation_type 必须是七类受控语义之一：{}",
+            health_store::SEMANTIC_RELATION_TYPES.join(" / ")
+        ));
+    }
     anomaly_store::link_anomaly_evidence(
         &project_path,
         &anomaly_id,
         &target_type,
         &target_id,
         &relation_type,
+    )
+}
+
+#[tauri::command]
+fn get_project_health(project_path: String) -> Result<health_store::ProjectHealth, String> {
+    health_store::get_project_health(&project_path)
+}
+
+#[tauri::command]
+fn update_evidence_link_status(
+    project_path: String,
+    link_id: String,
+    status: String,
+) -> Result<(), String> {
+    health_store::update_evidence_link_status(&project_path, &link_id, &status)
+}
+
+#[tauri::command]
+fn bind_evidence_link_version(
+    project_path: String,
+    link_id: String,
+    target_version_no: i64,
+    target_sha256: String,
+) -> Result<(), String> {
+    health_store::bind_evidence_link_version(
+        &project_path,
+        &link_id,
+        target_version_no,
+        &target_sha256,
     )
 }
 
@@ -825,7 +861,10 @@ pub fn run() {
             create_project_backup,
             verify_project_backup,
             restore_project_backup,
-            read_project_office_preview
+            read_project_office_preview,
+            get_project_health,
+            update_evidence_link_status,
+            bind_evidence_link_version
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");

@@ -5,7 +5,7 @@ import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { useApp } from "../app/AppContext";
 import Dropdown from "./Dropdown";
 
-export type GraphNode = { id: string; label: string; kind: string; meta?: string };
+export type GraphNode = { id: string; label: string; kind: string; meta?: string; flag?: "drift" | "isolated" | "broken" };
 export type GraphEdge = { id: string; source: string; target: string; relation: string };
 
 type Props = {
@@ -83,7 +83,7 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
     const parent = host.current;
     if (!parent || visibleNodes.length === 0) return;
     const keys = new Set<string>([
-      "--surface", "--ink", "--line", "--chart-2", "--ink-3", "--line-control",
+      "--surface", "--ink", "--line", "--chart-2", "--ink-3", "--line-control", "--warning", "--danger",
       ...Object.values(KIND_VAR), ...Object.values(REL_STYLE).map(item => item.color),
     ]);
     const vars: Record<string, string> = {};
@@ -93,7 +93,7 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
     const accent = vars["--chart-2"];
 
     const elements: ElementDefinition[] = [
-      ...visibleNodes.map(n => ({ data: { id: n.id, label: n.label.length > 26 ? n.label.slice(0, 25) + "…" : n.label, kind: n.kind, full: n } })),
+      ...visibleNodes.map(n => ({ data: { id: n.id, label: n.label.length > 26 ? n.label.slice(0, 25) + "…" : n.label, kind: n.kind, flag: n.flag || "", full: n } })),
       ...visibleEdges.map(e => ({ data: { id: e.id, source: e.source, target: e.target, relation: e.relation, full: e } })),
     ];
 
@@ -104,6 +104,8 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
         "text-margin-y": 5, "text-background-color": bg, "text-background-opacity": 0.9, "text-background-padding": "2px",
         "width": 28, "height": 28, "border-width": 2, "border-color": bg, "overlay-opacity": 0,
       } },
+      { selector: "node[flag = 'drift']", style: { "border-width": 3, "border-color": vars["--warning"] } },
+      { selector: "node[flag = 'broken']", style: { "border-width": 3, "border-color": vars["--danger"] } },
       { selector: "edge", style: {
         "width": 1.4, "line-color": (ele: EdgeSingular) => vars[REL_STYLE[ele.data("relation")]?.color || "--muted"],
         "line-style": (ele: EdgeSingular) => (REL_STYLE[ele.data("relation")]?.line || "solid") as "solid" | "dotted" | "dashed",

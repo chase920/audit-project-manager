@@ -10,6 +10,36 @@ export type Theme = "light" | "dark" | "graphite" | "system";
 export type EditorTheme = "follow" | "light" | "dark" | "sepia" | "high-contrast";
 export type ModuleId = "overview" | "materials" | "sql" | "logs" | "anomalies" | "deliverables" | "map" | "knowledge";
 export type TextScaleKey = "md" | "lg" | "xl";
+export type QualityViewName = "孤立节点" | "断链" | "版本漂移" | "未决矛盾";
+export type HealthIssue = {
+  kind: string;
+  linkId: string;
+  sourceType: string;
+  sourceId: string;
+  targetType: string;
+  targetId: string;
+  targetVersionNo: number;
+  targetSha256: string;
+  currentVersionNo: number;
+  currentSha256: string;
+  detail: string;
+};
+export type ProjectHealth = {
+  evidenceCompleteness: number;
+  versionDriftCount: number;
+  brokenOrphanCount: number;
+  unresolvedContradictionCount: number;
+  brokenLinkCount: number;
+  orphanAssetCount: number;
+  boundLinkCount: number;
+  totalLinkCount: number;
+  deliverableTotal: number;
+  deliverableComplete: number;
+  driftLinks: HealthIssue[];
+  brokenLinks: HealthIssue[];
+  orphanAssets: HealthIssue[];
+  unresolvedContradictions: HealthIssue[];
+};
 
 export const ZOOM_LEVELS = [0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5] as const;
 export const TEXT_SCALES: Record<TextScaleKey, number> = { md: 1, lg: 1.11, xl: 1.22 };
@@ -30,7 +60,17 @@ type AssetBatchResult = { total: number; imported: number; duplicates: number; r
 type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
 type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
 type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
-type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[] };
+export type SqlDiagnostic = {
+  code: string;
+  severity: string;
+  line: number;
+  column: number;
+  statementLine: number;
+  snippet: string;
+  message: string;
+  suggestion: string;
+};
+type SqlValidationResult = { valid: boolean; checkedBytes: number; issues: string[]; diagnostics?: SqlDiagnostic[] };
 type AuditLogRecord = { id: string; logDate: string; title: string; category: string; tags: string[]; bodyMarkdown: string; createdAt: string; updatedAt: string };
 type AuditLogTemplateRecord = { id: string; name: string; versionNo: number; templateContent: string; updatedAt: string };
 type LogLinkRecord = { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string; createdAt: string };
@@ -1010,6 +1050,7 @@ function useAppState() {
   }
 
   const [activeModule, setActiveModule] = useState<ModuleId>("overview");
+  const [qualityFocus, setQualityFocus] = useState<QualityViewName | null>(null);
   const [editorTheme, setEditorTheme] = useState<EditorTheme>(() => {
     const saved = getStorage()?.getItem("apm-editor-theme");
     return saved === "light" || saved === "dark" || saved === "sepia" || saved === "high-contrast" || saved === "follow" ? saved : "follow";
@@ -1328,6 +1369,8 @@ function useAppState() {
     createProject,
     activeModule,
     setActiveModule,
+    qualityFocus,
+    setQualityFocus,
     editorTheme,
     setEditorTheme,
     editorThemeResolved,

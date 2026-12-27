@@ -29,6 +29,7 @@ type Props = {
   maxHeight?: number;
   formatOnPaste?: boolean;
   onFormat?: (formatted: string) => void;
+  jumpTo?: { line: number; column: number; token: number } | null;
 };
 
 const LIGHT_TAGS = HighlightStyle.define([
@@ -177,7 +178,7 @@ const baseTheme = EditorView.theme({
 
 export default function CodeEditor({
   value, onChange, language, dialect, editorTheme, wikiTargets = [], placeholder, ariaLabel,
-  minHeight = 140, maxHeight = 560, formatOnPaste = false, onFormat,
+  minHeight = 140, maxHeight = 560, formatOnPaste = false, onFormat, jumpTo,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -304,6 +305,19 @@ export default function CodeEditor({
       inst.dispatch({ changes: { from: 0, to: inst.state.doc.length, insert: value } });
     }
   }, [value]);
+
+  useEffect(() => {
+    const inst = view.current;
+    if (!inst || !jumpTo) return;
+    const targetLine = Math.min(Math.max(1, jumpTo.line), inst.state.doc.lines);
+    const line = inst.state.doc.line(targetLine);
+    const pos = Math.min(line.from + Math.max(0, jumpTo.column - 1), line.to);
+    inst.dispatch({
+      selection: { anchor: pos, head: Math.min(pos + 1, line.to) },
+      effects: EditorView.scrollIntoView(pos, { y: "center" }),
+    });
+    inst.focus();
+  }, [jumpTo]);
 
   return <div className="cm-host editor-surface"
     style={{ minHeight, maxHeight, "--editor-max-height": `${maxHeight}px` } as CSSProperties} ref={host} />;
