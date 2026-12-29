@@ -1,21 +1,24 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { X } from "lucide-react";
+import OfdPreviewModal from "./OfdPreviewModal";
+import ArchivePreviewModal from "./ArchivePreviewModal";
+import TextPreviewModal from "./TextPreviewModal";
 
 type SheetPreview = { name: string; rows: string[][]; truncated: boolean };
 type OfficePreview = { format: string; paragraphs: string[]; sheets: SheetPreview[]; truncated: boolean };
 
-export default function OfficePreviewModal({
-  projectPath,
-  relativePath,
-  title,
-  onClose,
-}: {
+type PreviewProps = {
   projectPath: string;
   relativePath: string;
   title: string;
   onClose: () => void;
-}) {
+};
+
+const PdfPreviewModal = lazy(() => import("./PdfPreviewModal"));
+const TEXT_EXTENSIONS = new Set(["txt", "md", "csv", "json", "sql"]);
+
+function OfficeDocumentPreview({ projectPath, relativePath, title, onClose }: PreviewProps) {
   const [preview, setPreview] = useState<OfficePreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -81,5 +84,41 @@ export default function OfficePreviewModal({
         </div>
       </section>
     </div>
+  );
+}
+
+export default function OfficePreviewModal(props: PreviewProps) {
+  const [embeddedPdf, setEmbeddedPdf] = useState<{ name: string; base64: string } | null>(null);
+  const extension = props.relativePath.split(".").pop()?.toLowerCase() ?? "";
+
+  const content = (() => {
+    if (embeddedPdf) {
+      return <PdfPreviewModal title={embeddedPdf.name} dataBase64={embeddedPdf.base64} onClose={() => setEmbeddedPdf(null)} />;
+    }
+    if (extension === "pdf") {
+      return <PdfPreviewModal projectPath={props.projectPath} relativePath={props.relativePath} title={props.title} onClose={props.onClose} />;
+    }
+    if (extension === "ofd") {
+      return <OfdPreviewModal projectPath={props.projectPath} relativePath={props.relativePath} title={props.title} onClose={props.onClose} />;
+    }
+    if (extension === "7z" || extension === "zip") {
+      return <ArchivePreviewModal
+        projectPath={props.projectPath}
+        relativePath={props.relativePath}
+        title={props.title}
+        onOpenEmbeddedPdf={(name, base64) => setEmbeddedPdf({ name, base64 })}
+        onClose={props.onClose}
+      />;
+    }
+    if (TEXT_EXTENSIONS.has(extension)) {
+      return <TextPreviewModal projectPath={props.projectPath} relativePath={props.relativePath} title={props.title} onClose={props.onClose} />;
+    }
+    return <OfficeDocumentPreview {...props} />;
+  })();
+
+  return (
+    <Suspense fallback={<div className="overlay-backdrop"><section className="preview-dialog"><div className="preview-body"><p className="preview-hint">正在加载 PDF 预览引擎…</p></div></section></div>}>
+      {content}
+    </Suspense>
   );
 }

@@ -4,6 +4,7 @@ mod asset_store;
 mod audit_log_store;
 mod backup_store;
 mod deliverable_store;
+mod document_preview;
 mod font_compat;
 mod health_store;
 mod knowledge_store;
@@ -1057,7 +1058,11 @@ pub fn run() {
             get_object_timeline,
             save_sql_snippet,
             list_sql_snippets,
-            delete_sql_snippet
+            delete_sql_snippet,
+            read_project_document_bytes,
+            read_project_text_preview,
+            read_project_ofd_preview,
+            read_project_archive_preview
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");
@@ -1069,6 +1074,43 @@ fn read_project_office_preview(
     relative_path: String,
 ) -> Result<office_preview::OfficePreview, String> {
     office_preview::read_office_preview(std::path::Path::new(&project_path), &relative_path)
+}
+
+#[tauri::command]
+fn read_project_document_bytes(
+    project_path: String,
+    relative_path: String,
+) -> Result<document_preview::DocumentBytes, String> {
+    document_preview::read_document_bytes(std::path::Path::new(&project_path), &relative_path)
+}
+
+#[tauri::command]
+fn read_project_text_preview(
+    project_path: String,
+    relative_path: String,
+) -> Result<document_preview::TextPreview, String> {
+    document_preview::read_text_preview(std::path::Path::new(&project_path), &relative_path)
+}
+
+#[tauri::command]
+fn read_project_ofd_preview(
+    project_path: String,
+    relative_path: String,
+) -> Result<document_preview::OfdPreview, String> {
+    document_preview::read_ofd_preview(std::path::Path::new(&project_path), &relative_path)
+}
+
+#[tauri::command]
+fn read_project_archive_preview(
+    project_path: String,
+    relative_path: String,
+    entry_name: String,
+) -> Result<document_preview::ArchivePreview, String> {
+    document_preview::read_archive_preview(
+        std::path::Path::new(&project_path),
+        &relative_path,
+        &entry_name,
+    )
 }
 
 #[cfg(test)]

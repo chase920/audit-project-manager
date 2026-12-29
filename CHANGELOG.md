@@ -1,5 +1,20 @@
 # 更新日志
 
+## [S3 · PDF 预览深化与 OFD / 7Z / ZIP 只读预览] - 2026-12-29
+
+### 新增
+- PDF 预览深化（FR-7.3 / FR-1.4）：引入 `pdfjs-dist@4.10.38` 与按需 `lazy()` 加载的 `PdfPreviewModal`，支持真实分页渲染、翻页、0.5×–2× 缩放、90° 旋转、全文文本搜索与命中页跳转、页内高亮；主包不携带 PDF.js。
+- OFD 只读解析预览（FR-1.4）：`document_preview.rs` 解析 `OFD.xml` / `Document.xml` / 各页 `Content.xml`，输出元数据、页面尺寸（mm）、TextCode 坐标与段落；前端提供版式视图与文本视图切换，明确不验证数字签名/印章法律效力。
+- 7Z / ZIP 只读预览（FR-1.5）：引入 `sevenz-rust@0.6.1`（仅解压），提供包内条目清单、大小、CRC32 与限额内单条目内容预览；文本/图片直接展示，包内 PDF 一键转交 PDF 预览器，其他二进制明确提示不展开二级内容。
+- 文本资料预览：TXT / MD / CSV / JSON / SQL 只读预览；`asset_store.rs` 新增 OFD（ZIP 签名）与 7Z 签名识别，签名不匹配明确报错。
+- 新增 4 个 Tauri command（`read_project_document_bytes`、`read_project_text_preview`、`read_project_ofd_preview`、`read_project_archive_preview`），由 107 增至 **111** 个，全量接线；`OfficePreviewModal` 升级为统一格式路由外壳。
+
+### 安全
+- 复用统一项目路径安全校验；拒绝符号链接、越界路径与不安全归档条目名；30 MB 文件、64 MB 累计解压、4 MB 单条目等限额；只读内存解析，不写盘、不执行包内脚本、不支持加密 7Z 解密。
+
+### 文档
+- 新增 `docs/S3_PDF_OFD_7Z_PREVIEW.md`，更新 `README.md` 与 `report_export.rs` 的 OFD/7Z 评估文案。
+
 ## [S3 · 疑点升级、对象时间轴与 SQL 片段复用] - 2026-12-29
 
 ### 新增
