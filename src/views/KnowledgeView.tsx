@@ -122,8 +122,8 @@ export default function KnowledgeView() {
     <section className="list-pane" aria-label="知识库分区">
       <div className="list-head"><h2>知识库与备份</h2><p className="caption" style={{ margin: "4px 0 0" }}>决策记录 · 变更日志 · 备份恢复</p></div>
       <div className="list-scroll">
-        <div className="wb-list">{SECTIONS.map(item => <button type="button" key={item} className={"nav-item " + (section === item ? "active" : "")} onClick={() => setSection(item)}>
-          {item === "备份与恢复" ? <DatabaseBackup size={15} /> : <BookOpen size={15} />}
+        <div className="wb-list">{SECTIONS.map(item => <button type="button" key={item} className={"nav-item nav-item--sub " + (section === item ? "active" : "")} onClick={() => setSection(item)}>
+          {item === "备份与恢复" ? <DatabaseBackup size={16} strokeWidth={1.75} /> : <BookOpen size={16} strokeWidth={1.75} />}
           <span>{item}</span>
         </button>)}</div>
         <p className="list-empty" style={{ marginTop: 16 }}>备份按 SHA-256 逐文件校验；恢复仅写入新目录，绝不覆盖现有项目。</p>

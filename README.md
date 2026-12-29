@@ -8,13 +8,13 @@
 **SQL 边界：**仅保存、分类、注释和版本管理 SQL 脚本，可提供语法高亮与离线静态校验；不连接数据库、不执行 SQL、不保存生产凭据、不自动操作浏览器。
 
 ## 当前开发状态
-基线：`develop @ 97be369`（PR #127，schema **v13**，107 个 Tauri command）+ PDF.js 预览深化与 OFD / 7Z / ZIP 只读预览增量（schema 保持 **v13**，111 个 Tauri command）。
+基线：`develop @ 64c21cb`（PR #128，schema **v13**，111 个 Tauri command）+ UI v1.5 25 条界面规范落地与 PDF / OFD / 7Z 预览交互深化（schema 保持 **v13**，111 个 Tauri command）。
 
 - **后端已落地**：项目初始化/打开、资料导入与版本快照、SQL 脚本版本与人工运行记录、检查日志、异常事项与 7 态流转、证据关系、成果模板/草稿/来源快照、FTS5 全文检索、一致性备份与恢复、Office/WPS OOXML 只读预览、PDF.js 页面渲染与 OFD / 7Z / ZIP 只读解析。
 - **前端已接线**：桌面工作台、项目驾驶舱、个人资料/Word 导出、主题与显示设置，以及跨模块业务工作台（异常事项、SQL 版本、全文检索、成果草稿、备份恢复）与 Office 预览弹窗；项目列表缓存、驾驶舱任务、个人资料与显示偏好仍部分依赖 localStorage。
-- **当前阶段**：S0 集成收口 → S1 Windows 实机可用性已确认 → UI P1 / P2 / P3 → UI v1.4 统一界面设计标准适配 → S2 v9 链接版本绑定、中文正式分词、四项证据链健康度、侧车元数据导出与只读离线证据包 → S3 FR-5.5 矛盾登记卡与出具前未决矛盾清零门禁（91 command 全量接线）→ S3 FR-3.6 日志条目提升与 FR-3.7 知识库变更日志（97 command 全量接线）→ S3 FR-1.7 资料摘要页与变更日志埋点收口（schema v12，100 command 全量接线）→ S3 FR-4.3 疑点升级、FR-3.4 对象时间轴回溯与 FR-2.2 SQL 片段复用（schema v13，107 command 全量接线）→ S3 PDF.js 预览深化与 OFD / 7Z / ZIP 只读预览（111 command 全量接线）。**尚未达到稳定正式版标准**。
+- **当前阶段**：S0 集成收口 → S1 Windows 实机可用性已确认 → UI P1 / P2 / P3 → UI v1.4 统一界面设计标准适配 → S2 v9 链接版本绑定、中文正式分词、四项证据链健康度、侧车元数据导出与只读离线证据包 → S3 FR-5.5 矛盾登记卡与出具前未决矛盾清零门禁（91 command 全量接线）→ S3 FR-3.6 日志条目提升与 FR-3.7 知识库变更日志（97 command 全量接线）→ S3 FR-1.7 资料摘要页与变更日志埋点收口（schema v12，100 command 全量接线）→ S3 FR-4.3 疑点升级、FR-3.4 对象时间轴回溯与 FR-2.2 SQL 片段复用（schema v13，107 command 全量接线）→ S3 PDF.js 预览深化与 OFD / 7Z / ZIP 只读预览（111 command 全量接线）→ UI v1.5 分层圆角、间距对齐、信息层级与预览交互深化（111 command 全量接线）。**尚未达到稳定正式版标准**。
 
-请以 [路线图](docs/ROADMAP.md)、[数据模型](docs/DATA_MODEL.md)、[Office 预览矩阵](docs/OFFICE_PREVIEW_MATRIX.md)、[S3 日志提升与知识库变更日志](docs/S3_LOG_PROMOTION_AND_CHANGE_LOG.md)、[S3 资料摘要页与变更日志埋点](docs/S3_MATERIAL_SUMMARY_AND_CHANGE_LOG_INSTRUMENTATION.md)、[S3 疑点升级、对象时间轴与 SQL 片段复用](docs/S3_SUSPICION_TIMELINE_AND_SQL_SNIPPETS.md)、[PDF/OFD/7Z 只读预览](docs/S3_PDF_OFD_7Z_PREVIEW.md)、[已知问题](docs/KNOWN_ISSUES.md) 和 Actions 验证为准。
+请以 [路线图](docs/ROADMAP.md)、[数据模型](docs/DATA_MODEL.md)、[Office 预览矩阵](docs/OFFICE_PREVIEW_MATRIX.md)、[S3 日志提升与知识库变更日志](docs/S3_LOG_PROMOTION_AND_CHANGE_LOG.md)、[S3 资料摘要页与变更日志埋点](docs/S3_MATERIAL_SUMMARY_AND_CHANGE_LOG_INSTRUMENTATION.md)、[S3 疑点升级、对象时间轴与 SQL 片段复用](docs/S3_SUSPICION_TIMELINE_AND_SQL_SNIPPETS.md)、[PDF/OFD/7Z 只读预览](docs/S3_PDF_OFD_7Z_PREVIEW.md)、[UI v1.5 规范落地与预览深化](docs/UI_V15_PREVIEW_AND_LAYOUT.md)、[已知问题](docs/KNOWN_ISSUES.md) 和 Actions 验证为准。
 
 ## 测试安装包
 - Windows 滚动测试包（每次合并进 `develop` 自动重建并覆盖）：[test-build-latest](https://github.com/chase920/audit-project-manager/releases/tag/test-build-latest)。校验方式与测试范围见 [docs/TEST_BUILD.md](docs/TEST_BUILD.md)。

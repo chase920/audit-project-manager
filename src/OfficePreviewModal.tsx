@@ -46,7 +46,7 @@ function OfficeDocumentPreview({ projectPath, relativePath, title, onClose }: Pr
             <strong className="preview-title">{title}</strong>
             <small className="preview-subtitle">本地只读预览 · {preview?.format.toUpperCase() || "Office"}</small>
           </div>
-          <button className="icon-button" aria-label="关闭预览" onClick={onClose}><X size={18} /></button>
+          <button className="icon-button" aria-label="关闭预览" onClick={onClose}><X size={16} strokeWidth={1.75} /></button>
         </header>
         <div className="preview-body">
           {loading ? <p className="preview-hint">正在读取并解析 Office 文件…</p>
