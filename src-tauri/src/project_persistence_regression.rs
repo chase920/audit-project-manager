@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-const CURRENT_SCHEMA_VERSION: i64 = 12;
+const CURRENT_SCHEMA_VERSION: i64 = 13;
 
 fn temp_root(tag: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!(

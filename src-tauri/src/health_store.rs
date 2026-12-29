@@ -179,6 +179,13 @@ fn exists(connection: &Connection, entity_type: &str, id: &str) -> Result<bool, 
             }
             "SELECT 1 FROM material_summaries WHERE id = ?1"
         }
+        "suspicion" => {
+            if !table_exists(connection, "suspicion_items")? {
+                return Ok(false);
+            }
+            "SELECT 1 FROM suspicion_items WHERE id = ?1"
+        }
+        "sql_run" => "SELECT 1 FROM sql_run_records WHERE id = ?1",
         _ => return Ok(false),
     };
     connection

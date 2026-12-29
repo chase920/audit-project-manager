@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const CURRENT_SCHEMA_VERSION: i64 = 12;
+const CURRENT_SCHEMA_VERSION: i64 = 13;
 
 pub fn current_schema_version() -> i64 {
     CURRENT_SCHEMA_VERSION
@@ -423,6 +423,40 @@ const MIGRATIONS: &[(i64, &str)] = &[
         );
         CREATE INDEX IF NOT EXISTS idx_material_summaries_asset
             ON material_summaries(asset_id, status);",
+    ),
+    (
+        13,
+        "CREATE TABLE IF NOT EXISTS suspicion_items (
+            id TEXT PRIMARY KEY NOT NULL,
+            suspicion_no TEXT NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            source_run_id TEXT NOT NULL DEFAULT '',
+            source_script_id TEXT NOT NULL DEFAULT '',
+            source_version_id TEXT NOT NULL DEFAULT '',
+            source_version_no INTEGER NOT NULL DEFAULT 0,
+            source_sha256 TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT '待核实'
+                CHECK(status IN ('待核实', '已转异常', '已排除')),
+            raised_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_suspicion_items_status
+            ON suspicion_items(status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_suspicion_items_run
+            ON suspicion_items(source_run_id);
+        CREATE TABLE IF NOT EXISTS sql_snippets (
+            id TEXT PRIMARY KEY NOT NULL,
+            title TEXT NOT NULL UNIQUE,
+            dialect TEXT NOT NULL DEFAULT '标准 SQL',
+            category TEXT NOT NULL DEFAULT '通用',
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sql_snippets_category
+            ON sql_snippets(category, title);",
     ),
 
 ];

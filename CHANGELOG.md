@@ -1,5 +1,16 @@
 # 更新日志
 
+## [S3 · 疑点升级、对象时间轴与 SQL 片段复用] - 2026-12-29
+
+### 新增
+- S3 FR-4.3 疑点数据对象化与「疑点 → 异常」转化（schema v13）：新增 `suspicion_items` 表与 `suspicion_store.rs`，疑点由 SQL 人工运行记录派生并固化来源脚本版本与 SHA-256；一键升级为异常时在单个 Immediate 事务内分配 `APM-{:03}` 编号、建立 `suspicion → anomaly` 的 `derive` 与反向 `reference` 链接、追加 append-only 变更日志，并阻止重复登记与重复升级。
+- S3 FR-3.4 对象时间轴回溯：新增 `timeline_store.rs` 与「知识」视图时间轴分区，按脚本/SQL 运行/疑点/异常/日志/资料等 9 类对象聚合外键派生与两跳语义边关联的运行记录、疑点、日志、异常状态流转、证据链接与知识变更日志，按时间倒序回放。
+- S3 FR-2.2 SQL 片段复用：新增 `sql_snippets` 表与 `snippet_store.rs`，支持按标题 upsert、分类筛选、一键插入 SQL 编辑器与删除。
+- 新增 7 个 Tauri command，由 100 增至 **107** 个，全量接线。
+
+### 文档
+- 新增 `docs/S3_SUSPICION_TIMELINE_AND_SQL_SNIPPETS.md`。
+
 ## [S3 · 资料摘要页与变更日志埋点收口] - 2026-12-28
 
 ### 新增

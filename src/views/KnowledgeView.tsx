@@ -4,9 +4,10 @@ import { BookOpen, DatabaseBackup, ShieldCheck } from "lucide-react";
 import { useApp } from "../app/AppContext";
 import type { CompiledPage, KnowledgeChange } from "../app/AppContext";
 import Dropdown, { toOptions } from "../components/Dropdown";
+import ObjectTimelineWorkbench from "../workbenches/ObjectTimelineWorkbench";
 
 type Backup = { backupId: string; backupPath: string; manifestSha256: string; fileCount: number; totalBytes: number };
-const SECTIONS = ["备份与恢复", "决策记录", "知识变更日志", "编译知识页", "侧车与交接"] as const;
+const SECTIONS = ["备份与恢复", "决策记录", "知识变更日志", "编译知识页", "对象时间轴", "侧车与交接"] as const;
 const CHANGE_EVENT_TYPES = ["资料导入", "资料删除", "分类变更", "版本跳跃", "链接增删", "矛盾状态变更", "日志提升", "异常状态变更"];
 const COMPILED_STATUSES = ["待核实", "已确认", "已归档"];
 
@@ -205,6 +206,8 @@ export default function KnowledgeView() {
             </div>
           </> : <p className="list-empty">暂无编译知识页，可在「检查日志」中一键提升生成。</p>}
         </section>}
+
+        {section === "对象时间轴" && <ObjectTimelineWorkbench />}
 
         {section === "侧车与交接" && <section className="panel">
           <div className="panel-title"><h3>侧车元数据导出（00_知识库/sidecars/）</h3><span>单向只读视图</span></div>

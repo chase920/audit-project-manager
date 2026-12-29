@@ -59,7 +59,7 @@ type AssetDuplicateReference = { id: string; assetId: string; sourceName: string
 type AssetBatchResult = { total: number; imported: number; duplicates: number; referenced: number; failed: number; items: { sourcePath: string; error: string | null }[] };
 type SqlScriptRecord = { id: string; title: string; dialect: string; category: string; currentVersionId: string | null; updatedAt: string; currentVersionNo: number };
 type SqlScriptVersionRecord = { id: string; scriptId: string; versionNo: number; content: string; contentSha256: string; changeNote: string; createdAt: string };
-type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
+export type SqlRunRecord = { id: string; scriptId: string; scriptVersionId: string; runAt: string; executor: string; environment: string; outcome: string; summary: string; note: string };
 export type SqlDiagnostic = {
   code: string;
   severity: string;
@@ -97,6 +97,16 @@ export type MaterialSummaryInput = { assetId: string; title: string; documentTyp
 export type SummaryConfirmInput = { decision: string; actor: string; reason: string };
 export type MaterialSummary = { id: string; assetId: string; title: string; sourceSha256: string; sourcePath: string; documentType: string; keyFields: SummaryField[]; entities: string[]; period: string; amount: string; pageRefs: string[]; bodyMarkdown: string; status: string; confirmedBy: string; confirmedAt: string | null; createdAt: string; updatedAt: string };
 export type SummaryCreateResult = { summary: MaterialSummary; deriveLinkId: string; backLinkId: string; changeSeq: number | null };
+export type SuspicionInput = { title: string; description: string; sourceRunId: string; raisedBy: string; reason: string };
+export type SuspicionRecord = { id: string; suspicionNo: string; title: string; description: string; sourceRunId: string; sourceScriptId: string; sourceVersionId: string; sourceVersionNo: number; sourceSha256: string; status: string; raisedBy: string; anomalyId: string; createdAt: string; updatedAt: string };
+export type SuspicionCreateResult = { suspicion: SuspicionRecord; deriveLinkId: string; backLinkId: string; changeSeq: number | null };
+export type PromoteSuspicionInput = { title: string; category: string; description: string; occurrenceDate: string; assignedTo: string; actor: string; reason: string };
+export type PromoteSuspicionResult = { suspicionId: string; anomalyId: string; issueNumber: string; deriveLinkId: string; backLinkId: string; changeSeq: number | null };
+export type TimelineEvent = { id: string; occurredAt: string; eventType: string; entityType: string; entityId: string; title: string; summary: string; actor: string };
+export type SqlSnippet = { id: string; title: string; dialect: string; category: string; body: string; createdAt: string; updatedAt: string };
+export type SqlSnippetInput = { title: string; dialect: string; category: string; body: string };
+export const SUSPICION_STATUSES = ["待核实", "已转异常", "已排除"];
+export const TIMELINE_ENTITY_TYPES = ["script", "sql_run", "suspicion", "anomaly", "log", "asset", "deliverable", "compiled", "summary"] as const;
 type FontResolution = { requested: string; resolved: string; available: boolean; fallbackHint: string | null };
 export const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
@@ -636,6 +646,61 @@ function useAppState() {
       setNotice(`资料摘要页「${result.title}」已人工${result.status}（${result.confirmedBy}）。`);
       return result;
     } catch (error) { setNotice("人工确认资料摘要页失败：" + String(error)); return null; }
+  }
+
+  async function createSuspicionItem(input: SuspicionInput) {
+    if (!active?.folderPath) return null;
+    try {
+      const result = await invoke<SuspicionCreateResult>("create_suspicion_item", { projectPath: active.folderPath, input });
+      setNotice(`已登记疑点 ${result.suspicion.suspicionNo}「${result.suspicion.title}」，绑定来源 SQL 版本 v${result.suspicion.sourceVersionNo}；知识变更日志 #${result.changeSeq ?? "-"}。`);
+      return result;
+    } catch (error) { setNotice("登记疑点失败：" + String(error)); return null; }
+  }
+
+  async function listSuspicionItems(statusFilter = "") {
+    if (!active?.folderPath) return [];
+    try {
+      return await invoke<SuspicionRecord[]>("list_suspicion_items", { projectPath: active.folderPath, statusFilter });
+    } catch (error) { setNotice("读取疑点列表失败：" + String(error)); return []; }
+  }
+
+  async function promoteSuspicionToAnomaly(suspicionId: string, input: PromoteSuspicionInput) {
+    if (!active?.folderPath) return null;
+    try {
+      const result = await invoke<PromoteSuspicionResult>("promote_suspicion_to_anomaly", { projectPath: active.folderPath, suspicionId, input });
+      setNotice(`疑点已升级为异常 ${result.issueNumber}，自动建立 derive/reference 双向链接；知识变更日志 #${result.changeSeq ?? "-"}。`);
+      return result;
+    } catch (error) { setNotice("疑点升级为异常失败：" + String(error)); return null; }
+  }
+
+  async function getObjectTimeline(entityType: string, entityId: string) {
+    if (!active?.folderPath) return [];
+    try {
+      return await invoke<TimelineEvent[]>("get_object_timeline", { projectPath: active.folderPath, entityType, entityId });
+    } catch (error) { setNotice("读取对象时间轴失败：" + String(error)); return []; }
+  }
+
+  async function saveSqlSnippet(input: SqlSnippetInput) {
+    if (!active?.folderPath) return null;
+    try {
+      const result = await invoke<SqlSnippet>("save_sql_snippet", { projectPath: active.folderPath, input });
+      setNotice(`SQL 片段「${result.title}」已保存。`);
+      return result;
+    } catch (error) { setNotice("保存 SQL 片段失败：" + String(error)); return null; }
+  }
+
+  async function listSqlSnippets(categoryFilter = "") {
+    if (!active?.folderPath) return [];
+    try {
+      return await invoke<SqlSnippet[]>("list_sql_snippets", { projectPath: active.folderPath, categoryFilter });
+    } catch (error) { setNotice("读取 SQL 片段库失败：" + String(error)); return []; }
+  }
+
+  async function deleteSqlSnippet(snippetId: string) {
+    if (!active?.folderPath) return false;
+    try {
+      return await invoke<boolean>("delete_sql_snippet", { projectPath: active.folderPath, snippetId });
+    } catch (error) { setNotice("删除 SQL 片段失败：" + String(error)); return false; }
   }
 
   async function exportEvidencePack(deliverableId: string, title: string) {
@@ -1436,6 +1501,13 @@ function useAppState() {
     createMaterialSummary,
     listMaterialSummaries,
     confirmMaterialSummary,
+    createSuspicionItem,
+    listSuspicionItems,
+    promoteSuspicionToAnomaly,
+    getObjectTimeline,
+    saveSqlSnippet,
+    listSqlSnippets,
+    deleteSqlSnippet,
     chooseFolder,
     openProject,
     toggleAssetSelection,
