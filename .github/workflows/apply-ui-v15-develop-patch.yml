@@ -1,0 +1,38 @@
+name: Apply UI v1.5 patch on develop (one-shot)
+on:
+  push:
+    branches: [integration/ui-v15-preview-and-layout-develop-2026-12-29]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Restore parts from staging branch, verify and apply patch
+        run: |
+          set -euo pipefail
+          git fetch -q origin integration/ui-v15-preview-and-layout-2026-12-29
+          PARTS_COMMIT=$(git log --format=%H --diff-filter=A -- .patch-parts/q08.txt FETCH_HEAD | tail -n 1)
+          test -n "$PARTS_COMMIT"
+          git checkout "$PARTS_COMMIT" -- .patch-parts
+          test "$(ls .patch-parts/q*.txt | wc -l)" = "9"
+          cat .patch-parts/q*.txt | tr -d '[:space:]' > /tmp/patch.b64
+          ACTUAL_B64=$(sha256sum /tmp/patch.b64 | awk '{print $1}')
+          EXPECTED_B64="5f316506e201691c5140d1d79844c957ddd00132e94e342362930bbce546e540"
+          test "$ACTUAL_B64" = "$EXPECTED_B64"
+          base64 -d /tmp/patch.b64 | gunzip > /tmp/applied.patch
+          ACTUAL_PATCH=$(sha256sum /tmp/applied.patch | awk '{print $1}')
+          EXPECTED_PATCH="0382aa200bddc1df36d9a43e0fde1a56178d8aa52a78fb88d9ef35c53fb9dc95"
+          test "$ACTUAL_PATCH" = "$EXPECTED_PATCH"
+          git apply --check /tmp/applied.patch
+          git apply /tmp/applied.patch
+          git add -A
+          git rm -r -q -f .patch-parts .github/workflows/apply-ui-v15-develop-patch.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "feat: UI v1.5 25 条界面规范落地与 PDF/OFD/7Z 预览交互深化"
+          git push origin HEAD:"$GITHUB_REF_NAME"
