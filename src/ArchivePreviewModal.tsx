@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { FileArchive, Search, X } from "lucide-react";
@@ -78,6 +78,7 @@ export default function ArchivePreviewModal({
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const filterRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -92,7 +93,17 @@ export default function ArchivePreviewModal({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onClose(); }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        const target = event.target as HTMLElement | null;
+        if (target?.closest(".preview-search")) { setFilter(""); return; }
+        onClose();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        filterRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -149,7 +160,7 @@ export default function ArchivePreviewModal({
             <div className="archive-filter">
               <label className="preview-search" style={{ width: "100%" }}>
                 <Search size={ICON} strokeWidth={STROKE} />
-                <input type="search" value={filter} placeholder="筛选条目名称" aria-label="筛选压缩包条目"
+                <input ref={filterRef} type="search" value={filter} placeholder="筛选条目名称" aria-label="筛选压缩包条目"
                   onChange={(event) => setFilter(event.target.value)} style={{ width: "100%" }} />
               </label>
             </div>

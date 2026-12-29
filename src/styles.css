@@ -827,7 +827,20 @@ textarea { line-height: 1.65; resize: vertical; }
 .preview-workspace { display: flex; flex: 1; min-height: 0; }
 .preview-sidebar { width: 240px; flex: 0 0 240px; border-right: 1px solid var(--line); background: var(--surface-2); display: flex; flex-direction: column; min-height: 0; }
 .preview-sidebar-head { padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); font-size: var(--fs-14); font-weight: 700; display: flex; align-items: center; gap: var(--sp-2); }
+.preview-sidebar-tabs { display: flex; width: 100%; gap: var(--sp-1); padding: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); }
+.preview-sidebar-tabs .btn { flex: 1; height: var(--h-sm); border: 0; padding: 0 var(--sp-2); justify-content: center; }
+.preview-sidebar-tabs .btn[aria-selected="true"] { background: var(--brand-surface); color: var(--brand-ink); font-weight: 700; }
+.preview-sidebar-tabs .btn:disabled { opacity: .55; cursor: not-allowed; }
 .preview-sidebar-body { flex: 1; overflow: auto; padding: var(--sp-2); }
+.preview-thumb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); align-content: start; padding: var(--sp-3); }
+.preview-thumb { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-inset); background: var(--surface); color: var(--ink-2); cursor: pointer; box-shadow: var(--shadow-sm); }
+.preview-thumb:hover { border-color: var(--line-control); }
+.preview-thumb.active { border-color: var(--brand-ink); box-shadow: 0 0 0 1px var(--brand-ink); }
+.preview-thumb img { display: block; width: 100%; height: auto; border-radius: var(--r-control); background: var(--surface-2); }
+.preview-thumb-placeholder { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; border-radius: var(--r-control); background: var(--surface-2); color: var(--ink-3); font-size: var(--fs-14); }
+.preview-thumb-label { font-size: var(--fs-14); font-variant-numeric: tabular-nums; }
+.preview-thumb.active .preview-thumb-label { color: var(--brand-ink); font-weight: 700; }
+.preview-thumb-note { grid-column: 1 / -1; margin: 0; color: var(--ink-3); font-size: var(--fs-14); }
 .preview-outline-item { width: 100%; text-align: left; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); font-size: var(--fs-14); color: var(--ink-2); line-height: 1.45; }
 .preview-outline-item:hover { background: var(--surface); }
 .preview-outline-item.active { background: var(--brand-surface); color: var(--brand-ink); font-weight: 700; }
