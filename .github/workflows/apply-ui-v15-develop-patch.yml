@@ -16,7 +16,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch -q origin integration/ui-v15-preview-and-layout-2026-12-29 || { echo "::error::FETCH_FAILED"; exit 1; }
-          PARTS_COMMIT=$(git log --format=%H --diff-filter=A -- .patch-parts/q08.txt FETCH_HEAD | tail -n 1)
+          PARTS_COMMIT=$(git log --format=%H --diff-filter=A FETCH_HEAD -- .patch-parts/q08.txt | tail -n 1)
           echo "PARTS_COMMIT=$PARTS_COMMIT"
           test -n "$PARTS_COMMIT" || { echo "::error::PARTS_COMMIT_EMPTY"; exit 1; }
           git checkout "$PARTS_COMMIT" -- .patch-parts || { echo "::error::CHECKOUT_PARTS_FAILED"; exit 1; }
