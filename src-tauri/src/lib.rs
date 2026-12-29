@@ -6,6 +6,7 @@ mod backup_store;
 mod deliverable_store;
 mod font_compat;
 mod health_store;
+mod knowledge_store;
 mod office_preview;
 mod project_store;
 mod report_export;
@@ -13,6 +14,7 @@ mod report_templates;
 mod search_store;
 mod sidecar_store;
 mod sql_store;
+mod summary_store;
 
 #[cfg(test)]
 mod integration_tests;
@@ -676,6 +678,78 @@ fn export_evidence_pack(
 }
 
 #[tauri::command]
+fn promote_log_entry(
+    project_path: String,
+    input: knowledge_store::PromoteLogInput,
+) -> Result<knowledge_store::PromoteResult, String> {
+    knowledge_store::promote_log_entry(&project_path, &input)
+}
+
+#[tauri::command]
+fn list_compiled_pages(
+    project_path: String,
+    kind: String,
+) -> Result<Vec<knowledge_store::CompiledPage>, String> {
+    knowledge_store::list_compiled_pages(&project_path, &kind)
+}
+
+#[tauri::command]
+fn get_compiled_page(
+    project_path: String,
+    page_id: String,
+) -> Result<knowledge_store::CompiledPage, String> {
+    knowledge_store::get_compiled_page(&project_path, &page_id)
+}
+
+#[tauri::command]
+fn update_compiled_page(
+    project_path: String,
+    page_id: String,
+    input: knowledge_store::CompiledPageUpdate,
+) -> Result<knowledge_store::CompiledPage, String> {
+    knowledge_store::update_compiled_page(&project_path, &page_id, &input)
+}
+
+#[tauri::command]
+fn list_knowledge_changes(
+    project_path: String,
+    event_type: String,
+    limit: i64,
+) -> Result<Vec<knowledge_store::KnowledgeChange>, String> {
+    knowledge_store::list_knowledge_changes(&project_path, &event_type, limit)
+}
+
+#[tauri::command]
+fn export_knowledge_change_log_markdown(project_path: String) -> Result<String, String> {
+    knowledge_store::export_knowledge_change_log_markdown(&project_path)
+}
+
+#[tauri::command]
+fn create_material_summary(
+    project_path: String,
+    input: summary_store::MaterialSummaryInput,
+) -> Result<summary_store::SummaryCreateResult, String> {
+    summary_store::create_material_summary(&project_path, &input)
+}
+
+#[tauri::command]
+fn list_material_summaries(
+    project_path: String,
+    asset_id: String,
+) -> Result<Vec<summary_store::MaterialSummary>, String> {
+    summary_store::list_material_summaries(&project_path, &asset_id)
+}
+
+#[tauri::command]
+fn confirm_material_summary(
+    project_path: String,
+    summary_id: String,
+    input: summary_store::SummaryConfirmInput,
+) -> Result<summary_store::MaterialSummary, String> {
+    summary_store::confirm_material_summary(&project_path, &summary_id, &input)
+}
+
+#[tauri::command]
 fn list_anomaly_evidence(
     project_path: String,
     anomaly_id: String,
@@ -909,7 +983,16 @@ pub fn run() {
             upsert_contradiction_card,
             get_deliverable_contradiction_gate,
             export_sidecar_metadata,
-            export_evidence_pack
+            export_evidence_pack,
+            promote_log_entry,
+            list_compiled_pages,
+            get_compiled_page,
+            update_compiled_page,
+            list_knowledge_changes,
+            export_knowledge_change_log_markdown,
+            create_material_summary,
+            list_material_summaries,
+            confirm_material_summary
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");

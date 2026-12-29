@@ -839,6 +839,18 @@ pub fn create_sql_script_version(
             params![version_id, timestamp, script_id],
         )
         .map_err(|error| format!("更新 SQL 当前版本失败：{error}"))?;
+    crate::knowledge_store::append_change(
+        &transaction,
+        "版本跳跃",
+        "sql_script",
+        script_id,
+        &format!(
+            "SQL 脚本升级至 v{version_no}：{}",
+            change_note.trim().chars().take(120).collect::<String>()
+        ),
+        "",
+        change_note.trim(),
+    )?;
     transaction
         .commit()
         .map_err(|error| format!("提交 SQL 版本事务失败：{error}"))?;

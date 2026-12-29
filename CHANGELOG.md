@@ -1,5 +1,29 @@
 # 更新日志
 
+## [S3 · 资料摘要页与变更日志埋点收口] - 2026-12-28
+
+### 新增
+- S3 FR-1.7 资料摘要页（schema v12）：新增 `material_summaries` 表与 `summary_store.rs`，针对合同、报表、事实确认书生成事实结构化摘要页，记录来源指纹、关键字段、涉及主体/期间/金额与原文页码定位；仅事实提取与结构化，不下审计结论，须人工确认（已确认 / 已驳回）后生效，并与原件建立 `derive` 与 `reference` 双向互链。
+- 资料摘要页界面：「调阅资料」新增摘要页面板，标注「AI 生成 · 待人工确认」，支持关键字段逐行录入（字段名: 值 @ 页码）、原文页码定位、人工确认人与理由留痕。
+- S3 FR-3.7 变更日志埋点补齐：资料导入、分类变更（资料）、版本跳跃（SQL）、异常状态变更四类业务写入点接入 append-only `knowledge_change_log`；「资料删除」受控事件类型已预留，待资料删除能力上线后接入。
+- 新增 3 个 Tauri command（`create_material_summary`、`list_material_summaries`、`confirm_material_summary`），合计 100 个，全量接线。
+
+### 修复
+- Windows 测试目录清理：显式释放 SQLite 连接句柄，修复 `knowledge_store` 与 `summary_store` 测试在 Windows 上因 `os error 32` 导致的偶发清理失败。
+
+### 文档
+- 新增 `docs/S3_MATERIAL_SUMMARY_AND_CHANGE_LOG_INSTRUMENTATION.md`。
+
+## [S3 · 日志提升与知识库变更日志] - 2026-12-28
+
+### 新增
+- S3 FR-3.6 日志条目提升（schema v11）：检查日志一键提升为异常条目、问题卡片或稳定知识页，自动建立 `derive` 派生与反向 `reference` 互指链接，拒绝重复提升；新增 `compiled_pages` 表与编译页修订界面。
+- S3 FR-3.7 知识库变更日志：新增 append-only `knowledge_change_log` 表（SQLite 触发器禁止 UPDATE/DELETE），记录日志提升、链接增删、矛盾状态变更与编译页修订，含操作人与理由，支持筛选与 `log.md` Markdown 导出。
+- 新增 6 个 Tauri command（`promote_log_entry`、`list_compiled_pages`、`get_compiled_page`、`update_compiled_page`、`list_knowledge_changes`、`export_knowledge_change_log_markdown`），合计 97 个，全量接线。
+
+### 文档
+- 新增 `docs/S3_LOG_PROMOTION_AND_CHANGE_LOG.md`。
+
 ## [S3 · 矛盾登记卡与质检闭环] - 2026-12-27
 
 ### 新增

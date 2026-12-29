@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BookOpen, Eye, Link2, Pencil, Plus } from "lucide-react";
+import { ArrowUpRight, BookOpen, Eye, Link2, Pencil, Plus } from "lucide-react";
 import { useApp } from "../app/AppContext";
+import type { PromoteResult } from "../app/AppContext";
 import Dropdown, { toOptions } from "../components/Dropdown";
 import CodeEditor from "../components/CodeEditor";
 import type { WikiTarget } from "../components/CodeEditor";
 
 type AnomalyRow = { id: string; issueNumber: string; title: string };
+const PROMOTE_TARGETS = ["异常", "问题卡片", "稳定知识页"];
 
 function renderSafeMarkdown(body: string) {
   return body.split("\n").map((line, index) => {
@@ -28,6 +30,13 @@ export default function LogsView() {
   const app = useApp();
   const [anomalies, setAnomalies] = useState<AnomalyRow[]>([]);
   const [preview, setPreview] = useState(false);
+  const [promoteTarget, setPromoteTarget] = useState("异常");
+  const [promoteTitle, setPromoteTitle] = useState("");
+  const [promoteSummary, setPromoteSummary] = useState("");
+  const [promoteActor, setPromoteActor] = useState("");
+  const [promoteReason, setPromoteReason] = useState("");
+  const [promoteBusy, setPromoteBusy] = useState(false);
+  const [promoteReceipt, setPromoteReceipt] = useState<PromoteResult | null>(null);
 
   useEffect(() => {
     const projectPath = app.active?.folderPath;
@@ -38,6 +47,36 @@ export default function LogsView() {
       .catch(() => { if (!cancelled) setAnomalies([]); });
     return () => { cancelled = true; };
   }, [app.active?.folderPath]);
+
+  useEffect(() => {
+    setPromoteTitle(app.logTitle);
+    setPromoteReceipt(null);
+  }, [app.selectedLogId]);
+
+  const promoteCurrentLog = async () => {
+    if (!app.selectedLogId || promoteBusy) return;
+    setPromoteBusy(true);
+    try {
+      const result = await app.promoteLogEntry({
+        logId: app.selectedLogId,
+        target: promoteTarget,
+        title: promoteTitle.trim() || app.logTitle,
+        summary: promoteSummary.trim(),
+        actor: promoteActor.trim(),
+        reason: promoteReason.trim(),
+      });
+      if (result) {
+        setPromoteReceipt(result);
+        const projectPath = app.active?.folderPath;
+        if (projectPath) {
+          const rows = await invoke<AnomalyRow[]>("list_anomalies", { projectPath });
+          setAnomalies(rows || []);
+        }
+        const current = app.auditLogs.find(item => item.id === app.selectedLogId);
+        if (current) await app.selectAuditLog(current);
+      }
+    } finally { setPromoteBusy(false); }
+  };
 
   const wikiTargets = useMemo<WikiTarget[]>(() => [
     ...app.assets.map(a => ({ id: a.id, label: a.originalName, kind: "资料", insert: `[[asset:${a.id}|${a.originalName}]]` })),
@@ -130,6 +169,28 @@ export default function LogsView() {
               <div className="lr-t">来源日志</div><div className="lr-m mono">{link.sourceId}</div>
             </div>)}</div>
           </div>
+        </section>}
+
+        {app.selectedLogId && <section className="panel">
+          <div className="panel-title"><h3><ArrowUpRight size={16} /> 日志条目提升</h3><span>derive 派生 · 反向引用 · append-only 变更日志</span></div>
+          <p className="caption">将已保存日志提升为异常条目、问题卡片或稳定知识页；自动生成派生边与反向互指链接，并在知识库变更日志中留痕。</p>
+          <div className="form-grid">
+            <label>提升目标<Dropdown value={promoteTarget} ariaLabel="提升目标"
+              options={toOptions(PROMOTE_TARGETS)} onChange={setPromoteTarget} /></label>
+            <label>操作人<input value={promoteActor} onChange={e => setPromoteActor(e.target.value)} maxLength={60} placeholder="复核人姓名" /></label>
+            <label>标题<input value={promoteTitle} onChange={e => setPromoteTitle(e.target.value)} maxLength={120} placeholder="提升后的对象标题" /></label>
+            <label>摘要 / 结论<input value={promoteSummary} onChange={e => setPromoteSummary(e.target.value)} maxLength={1000} placeholder="一句话概括发现或口径" /></label>
+          </div>
+          <label className="field-label">提升理由</label>
+          <input className="wb-field" value={promoteReason} onChange={e => setPromoteReason(e.target.value)} maxLength={500} placeholder="说明为何需要沉淀为稳定对象" />
+          <div className="editor-toolbar">
+            <button type="button" className="btn btn-primary" disabled={promoteBusy || !(promoteTitle.trim() || app.logTitle)}
+              onClick={() => void promoteCurrentLog()}>
+              <ArrowUpRight size={14} />{promoteBusy ? "正在提升…" : `提升为${promoteTarget}`}
+            </button>
+            <span className="editor-hint">请先保存日志；提升仅新增对象，不改动原始日志正文。</span>
+          </div>
+          {promoteReceipt && <p className="caption">已生成 {promoteReceipt.targetLabel}（<code>{promoteReceipt.targetId}</code>） · 派生链接 <code>{promoteReceipt.deriveLinkId}</code> · 反向链接 <code>{promoteReceipt.backLinkId}</code> · 知识变更日志 #{promoteReceipt.changeSeq ?? "-"}</p>}
         </section>}
       </div>
     </main>
