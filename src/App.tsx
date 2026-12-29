@@ -156,7 +156,7 @@ function AppShell() {
 
         <div className="sidebar-foot">
           <div className="local-pill" title="本地优先 · 未联网"><span className="dot" /><span>本地优先 · 未联网</span></div>
-          <button type="button" className="nav-item" style={{ marginTop: 8 }} onClick={() => app.setShowSettings(true)}><Settings2 size={16} /><span>设置</span></button>
+          <button type="button" className="nav-item nav-item--sub" style={{ marginTop: 8 }} onClick={() => app.setShowSettings(true)}><Settings2 size={16} strokeWidth={1.75} /><span>设置</span></button>
           <div className="developer-attribution">审计部天津分部 杨骁</div>
         </div>
       </aside>

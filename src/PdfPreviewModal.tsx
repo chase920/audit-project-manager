@@ -2,21 +2,45 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import * as pdfjsLib from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { ChevronLeft, ChevronRight, RotateCw, Search, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListTree, Maximize2, RotateCw, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
 type DocumentBytes = { format: string; media_type: string; size_bytes: number; sha256: string; base64: string };
 type HighlightBox = { left: number; top: number; width: number; height: number };
+type OutlineItem = { title: string; dest?: string | unknown[]; url?: string; items?: OutlineItem[] };
+type FlatOutline = { level: number; title: string; page: number | null; key: string };
+type FitMode = "manual" | "width" | "actual";
 
 const SCALES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const MAX_SEARCH_PAGES = 60;
+const ICON = 16;
+const STROKE = 1.75;
 
 function decodeBase64(base64: string): Uint8Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function resolveOutlinePage(doc: pdfjsLib.PDFDocumentProxy, dest: string | unknown[] | null | undefined): Promise<number | null> {
+  if (!dest) return null;
+  try {
+    const resolved = typeof dest === "string" ? await doc.getDestination(dest) : dest;
+    if (!resolved || !resolved.length) return null;
+    const ref = resolved[0];
+    if (typeof ref !== "object" || ref === null || !("num" in ref)) return null;
+    return (await doc.getPageIndex(ref as { num: number; gen: number })) + 1;
+  } catch {
+    return null;
+  }
 }
 
 export default function PdfPreviewModal({
@@ -33,20 +57,32 @@ export default function PdfPreviewModal({
   onClose: () => void;
 }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const [meta, setMeta] = useState<DocumentBytes | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [doc, setDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
+  const [pageInput, setPageInput] = useState("1");
   const [scaleIndex, setScaleIndex] = useState(2);
+  const [fitMode, setFitMode] = useState<FitMode | "manual">("actual");
+  const [fitScale, setFitScale] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<number[]>([]);
   const [highlights, setHighlights] = useState<HighlightBox[]>([]);
+  const [outline, setOutline] = useState<FlatOutline[]>([]);
+  const [showOutline, setShowOutline] = useState(false);
+  const [pageSize, setPageSize] = useState<{ width: number; height: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textLayerRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
+  const textLayerTaskRef = useRef<pdfjsLib.TextLayer | null>(null);
   const textCacheRef = useRef<Map<number, string>>(new Map());
 
-  const scale = SCALES[scaleIndex];
+  const scale = fitMode === "width" ? fitScale : fitMode === "actual" ? 1 : SCALES[scaleIndex];
+  const zoomPercent = Math.round(scale * 100);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,14 +90,16 @@ export default function PdfPreviewModal({
     setError("");
     const load = async () => {
       if (dataBase64) {
-        return decodeBase64(dataBase64);
+        return { bytes: decodeBase64(dataBase64), meta: null };
       }
       if (!projectPath || !relativePath) throw new Error("缺少 PDF 文件路径");
       const result = await invoke<DocumentBytes>("read_project_document_bytes", { projectPath, relativePath });
-      return decodeBase64(result.base64);
+      return { bytes: decodeBase64(result.base64), meta: result };
     };
     load()
-      .then((buffer) => { if (!cancelled) setBytes(buffer); })
+      .then(({ bytes: buffer, meta: info }) => {
+        if (!cancelled) { setBytes(buffer); setMeta(info); }
+      })
       .catch((reason: unknown) => { if (!cancelled) setError(String(reason)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -75,14 +113,37 @@ export default function PdfPreviewModal({
     setLoading(true);
     task = pdfjsLib.getDocument({ data: bytes });
     task.promise
-      .then((loaded) => {
+      .then(async (loaded) => {
         if (cancelled) { void loaded.destroy(); return; }
         textCacheRef.current.clear();
         setDoc(loaded);
         setPageNumber(1);
+        setPageInput("1");
         setMatches([]);
         setQuery("");
+        setOutline([]);
+        setFitMode("actual");
         setLoading(false);
+        try {
+          const items = await loaded.getOutline();
+          if (cancelled || !items) return;
+          const flat: FlatOutline[] = [];
+          const visit = (nodes: OutlineItem[], level: number) => {
+            for (const node of nodes) {
+              if (flat.length >= 120) return;
+              flat.push({ level, title: node.title, page: null, key: `${flat.length}` });
+              if (node.items?.length) visit(node.items, level + 1);
+            }
+          };
+          visit(items as OutlineItem[], 0);
+          const resolved = await Promise.all(flat.map(async (item) => {
+            const index = items.find((n) => n.title === item.title);
+            return resolveOutlinePage(loaded, index?.dest);
+          }));
+          if (!cancelled) setOutline(flat.map((item, i) => ({ ...item, page: resolved[i] })));
+        } catch {
+          // 目录为可选能力，解析失败不影响正文预览
+        }
       })
       .catch((reason: unknown) => {
         if (!cancelled) { setError(`无法解析 PDF：${String(reason)}`); setLoading(false); }
@@ -96,9 +157,31 @@ export default function PdfPreviewModal({
   useEffect(() => {
     if (!doc) return;
     let cancelled = false;
+    const computeFit = async () => {
+      const container = bodyRef.current;
+      if (!container) return;
+      const page = await doc.getPage(pageNumber);
+      const base = page.getViewport({ scale: 1, rotation });
+      const available = Math.max(160, container.clientWidth - 48);
+      const next = Math.min(3, Math.max(0.25, available / base.width));
+      if (!cancelled) { setFitScale(next); setPageSize({ width: Math.round(base.width), height: Math.round(base.height) }); }
+    };
+    void computeFit();
+    const onResize = () => void computeFit();
+    window.addEventListener("resize", onResize);
+    return () => { cancelled = true; window.removeEventListener("resize", onResize); };
+  }, [doc, pageNumber, rotation, showOutline]);
+
+  useEffect(() => {
+    if (!doc) return;
+    let cancelled = false;
     if (renderTaskRef.current) {
       renderTaskRef.current.cancel();
       renderTaskRef.current = null;
+    }
+    if (textLayerTaskRef.current) {
+      textLayerTaskRef.current.cancel();
+      textLayerTaskRef.current = null;
     }
     const render = async () => {
       const page = await doc.getPage(pageNumber);
@@ -121,25 +204,31 @@ export default function PdfPreviewModal({
           setError(`PDF 页面渲染失败：${String(reason)}`);
         }
       }
-      if (!cancelled && query.trim()) {
-        const content = await page.getTextContent();
-        const keyword = query.trim().toLowerCase();
-        const boxes: HighlightBox[] = [];
-        for (const item of content.items) {
-          if (!("str" in item) || !item.str.toLowerCase().includes(keyword)) continue;
-          const transform = pdfjsLib.Util.transform(viewport.transform, item.transform);
-          const fontHeight = Math.hypot(transform[2], transform[3]);
-          boxes.push({
-            left: transform[4],
-            top: transform[5] - fontHeight,
-            width: Math.abs(item.width) * scale,
-            height: fontHeight,
-          });
-        }
-        if (!cancelled) setHighlights(boxes);
-      } else if (!cancelled) {
-        setHighlights([]);
+      if (cancelled) return;
+      const content = await page.getTextContent();
+      const layerContainer = textLayerRef.current;
+      if (layerContainer) {
+        layerContainer.textContent = "";
+        const layer = new pdfjsLib.TextLayer({ textContentSource: content, container: layerContainer, viewport });
+        textLayerTaskRef.current = layer;
+        try { await layer.render(); } catch { /* 文本层失败不影响画布渲染 */ }
       }
+      if (cancelled) return;
+      const keyword = query.trim().toLowerCase();
+      if (!keyword) { setHighlights([]); return; }
+      const boxes: HighlightBox[] = [];
+      for (const item of content.items) {
+        if (!("str" in item) || !item.str.toLowerCase().includes(keyword)) continue;
+        const transform = pdfjsLib.Util.transform(viewport.transform, item.transform);
+        const fontHeight = Math.hypot(transform[2], transform[3]);
+        boxes.push({
+          left: transform[4],
+          top: transform[5] - fontHeight,
+          width: Math.abs(item.width) * scale,
+          height: fontHeight,
+        });
+      }
+      setHighlights(boxes);
     };
     render().catch((reason: unknown) => {
       if (!cancelled) setError(`PDF 页面读取失败：${String(reason)}`);
@@ -150,8 +239,30 @@ export default function PdfPreviewModal({
         renderTaskRef.current.cancel();
         renderTaskRef.current = null;
       }
+      if (textLayerTaskRef.current) {
+        textLayerTaskRef.current.cancel();
+        textLayerTaskRef.current = null;
+      }
     };
   }, [doc, pageNumber, scale, rotation, query]);
+
+  const goToPage = (target: number) => {
+    if (!doc) return;
+    const next = Math.min(doc.numPages, Math.max(1, target));
+    setPageNumber(next);
+    setPageInput(String(next));
+  };
+
+  const commitPageInput = () => {
+    const parsed = Number.parseInt(pageInput, 10);
+    if (Number.isFinite(parsed)) goToPage(parsed);
+    else setPageInput(String(pageNumber));
+  };
+
+  const changeZoom = (delta: number) => {
+    setFitMode("manual");
+    setScaleIndex((index) => Math.min(SCALES.length - 1, Math.max(0, index + delta)));
+  };
 
   const runSearch = async (keyword: string) => {
     setQuery(keyword);
@@ -170,8 +281,27 @@ export default function PdfPreviewModal({
       if (text.toLowerCase().includes(target)) found.push(page);
     }
     setMatches(found);
-    if (found.length > 0 && !found.includes(pageNumber)) setPageNumber(found[0]);
+    if (found.length > 0 && !found.includes(pageNumber)) goToPage(found[0]);
   };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); onClose(); return; }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (event.key === "ArrowLeft" || event.key === "PageUp") { event.preventDefault(); goToPage(pageNumber - 1); }
+      if (event.key === "ArrowRight" || event.key === "PageDown") { event.preventDefault(); goToPage(pageNumber + 1); }
+      if (event.key === "+" || event.key === "=") { event.preventDefault(); changeZoom(1); }
+      if (event.key === "-") { event.preventDefault(); changeZoom(-1); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   return (
     <div className="overlay-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -179,53 +309,84 @@ export default function PdfPreviewModal({
         <header className="preview-header">
           <div className="preview-title-wrap">
             <strong className="preview-title">{title}</strong>
-            <small className="preview-subtitle">本地只读 · PDF.js 渲染 · {doc ? `第 ${pageNumber} / ${doc.numPages} 页` : "加载中"}</small>
+            <small className="preview-subtitle">本地只读 · PDF.js 渲染 · 文本可选择复制</small>
           </div>
-          <button className="icon-button" aria-label="关闭预览" onClick={onClose}><X size={18} /></button>
+          <button className="icon-button" aria-label="关闭预览" onClick={onClose}><X size={ICON} strokeWidth={STROKE} /></button>
         </header>
-        <div className="pdf-toolbar">
-          <button className="icon-button" aria-label="上一页" disabled={!doc || pageNumber <= 1} onClick={() => setPageNumber((p) => Math.max(1, p - 1))}><ChevronLeft size={18} /></button>
-          <span className="pdf-page-label">{pageNumber} / {doc?.numPages ?? "–"}</span>
-          <button className="icon-button" aria-label="下一页" disabled={!doc || pageNumber >= doc.numPages} onClick={() => setPageNumber((p) => Math.min(doc?.numPages ?? 1, p + 1))}><ChevronRight size={18} /></button>
-          <span className="pdf-tool-sep" />
-          <button className="icon-button" aria-label="缩小" disabled={scaleIndex <= 0} onClick={() => setScaleIndex((s) => Math.max(0, s - 1))}><ZoomOut size={18} /></button>
-          <span className="pdf-page-label">{Math.round(scale * 100)}%</span>
-          <button className="icon-button" aria-label="放大" disabled={scaleIndex >= SCALES.length - 1} onClick={() => setScaleIndex((s) => Math.min(SCALES.length - 1, s + 1))}><ZoomIn size={18} /></button>
-          <button className="icon-button" aria-label="旋转 90 度" disabled={!doc} onClick={() => setRotation((r) => (r + 90) % 360)}><RotateCw size={18} /></button>
-          <span className="pdf-tool-sep" />
-          <label className="pdf-search">
-            <Search size={15} />
-            <input
-              type="search"
-              value={query}
-              placeholder="搜索页面文本"
-              aria-label="搜索 PDF 文本"
-              onChange={(event) => void runSearch(event.target.value)}
-            />
+        <div className="preview-toolbar">
+          <button className="icon-button" aria-label="上一页" title="上一页（←）" disabled={!doc || pageNumber <= 1} onClick={() => goToPage(pageNumber - 1)}><ChevronLeft size={ICON} strokeWidth={STROKE} /></button>
+          <input className="preview-page-input" type="number" min={1} max={doc?.numPages ?? 1} value={pageInput} aria-label="跳转页码"
+            onChange={(event) => setPageInput(event.target.value)} onBlur={commitPageInput}
+            onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); commitPageInput(); } }} />
+          <span className="preview-status">/ {doc?.numPages ?? "–"} 页</span>
+          <button className="icon-button" aria-label="下一页" title="下一页（→）" disabled={!doc || pageNumber >= (doc?.numPages ?? 1)} onClick={() => goToPage(pageNumber + 1)}><ChevronRight size={ICON} strokeWidth={STROKE} /></button>
+          <span className="preview-tool-sep" />
+          <button className="icon-button" aria-label="缩小" title="缩小（-）" disabled={scaleIndex <= 0 && fitMode !== "width"} onClick={() => changeZoom(-1)}><ZoomOut size={ICON} strokeWidth={STROKE} /></button>
+          <div className="preview-segment" role="group" aria-label="缩放模式">
+            <button type="button" className="btn" aria-pressed={fitMode === "actual"} onClick={() => setFitMode("actual")} title="实际大小 100%">100%</button>
+            <button type="button" className="btn" aria-pressed={fitMode === "width"} onClick={() => setFitMode("width")} title="适配宽度"><Maximize2 size={ICON} strokeWidth={STROKE} />适宽</button>
+          </div>
+          <button className="icon-button" aria-label="放大" title="放大（+）" disabled={scaleIndex >= SCALES.length - 1 && fitMode !== "width"} onClick={() => changeZoom(1)}><ZoomIn size={ICON} strokeWidth={STROKE} /></button>
+          <span className="preview-status">{zoomPercent}%</span>
+          <button className="icon-button" aria-label="旋转 90 度" disabled={!doc} onClick={() => setRotation((r) => (r + 90) % 360)}><RotateCw size={ICON} strokeWidth={STROKE} /></button>
+          <span className="preview-tool-sep" />
+          <button className="icon-button" aria-label="显示文档目录" aria-pressed={showOutline} disabled={outline.length === 0} title={outline.length ? "文档目录" : "该 PDF 无书签目录"} onClick={() => setShowOutline((v) => !v)}><ListTree size={ICON} strokeWidth={STROKE} /></button>
+          <label className="preview-search">
+            <Search size={ICON} strokeWidth={STROKE} />
+            <input ref={searchRef} type="search" value={query} placeholder="搜索页面文本" aria-label="搜索 PDF 文本"
+              onChange={(event) => void runSearch(event.target.value)} />
           </label>
-          {matches.length > 0 && <span className="pdf-match-count">命中 {matches.length} 页</span>}
-          {query.trim() && matches.length === 0 && <span className="pdf-match-count">无匹配</span>}
+          {matches.length > 0 && <span className="preview-status">命中 {matches.length} 页</span>}
+          {query.trim() && matches.length === 0 && <span className="preview-status">无匹配</span>}
         </div>
         {matches.length > 0 && (
-          <div className="pdf-match-bar">
+          <div className="preview-match-bar">
             {matches.slice(0, 30).map((page) => (
-              <button key={page} type="button" className={`pdf-match-chip ${page === pageNumber ? "active" : ""}`} onClick={() => setPageNumber(page)}>第 {page} 页</button>
+              <button key={page} type="button" className={`preview-match-chip ${page === pageNumber ? "active" : ""}`} onClick={() => goToPage(page)}>第 {page} 页</button>
             ))}
           </div>
         )}
-        <div className="preview-body pdf-body">
-          {loading ? <p className="preview-hint">正在加载并渲染 PDF…</p>
-            : error ? <p role="alert" className="preview-error">{error}</p>
-            : doc ? (
-              <div className="pdf-stage">
-                <div className="pdf-page-wrap">
-                  <canvas ref={canvasRef} className="pdf-canvas" />
-                  {highlights.map((box, index) => (
-                    <span key={index} className="pdf-highlight" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} />
-                  ))}
-                </div>
+        <div className="preview-readout">
+          <div className="preview-meta">
+            {meta && <span>大小：<strong>{formatSize(meta.size_bytes)}</strong></span>}
+            {meta && <span>SHA-256：<strong className="mono">{meta.sha256.slice(0, 12)}…</strong></span>}
+            {pageSize && <span>页面：<strong>{pageSize.width} × {pageSize.height} pt</strong></span>}
+            {rotation > 0 && <span>旋转：<strong>{rotation}°</strong></span>}
+            {doc && doc.numPages > MAX_SEARCH_PAGES && <span>文本搜索覆盖前 {MAX_SEARCH_PAGES} 页</span>}
+          </div>
+          <span className="preview-status" style={{ marginLeft: "auto" }}>←/→ 翻页 · +/- 缩放 · Ctrl+F 搜索</span>
+        </div>
+        <div className="preview-workspace">
+          {showOutline && outline.length > 0 && (
+            <aside className="preview-sidebar" aria-label="PDF 文档目录">
+              <div className="preview-sidebar-head"><ListTree size={ICON} strokeWidth={STROKE} />文档目录 · {outline.length} 项</div>
+              <div className="preview-sidebar-body">
+                {outline.map((item) => (
+                  <button key={item.key} type="button" className={`preview-outline-item ${item.page === pageNumber ? "active" : ""}`}
+                    style={{ paddingLeft: `calc(var(--sp-3) + ${item.level} * var(--sp-3))` }}
+                    disabled={item.page === null}
+                    onClick={() => { if (item.page !== null) goToPage(item.page); }}>
+                    {item.title}
+                  </button>
+                ))}
               </div>
-            ) : null}
+            </aside>
+          )}
+          <div className="preview-body pdf-body" ref={bodyRef}>
+            {loading ? <p className="preview-hint">正在加载并渲染 PDF…</p>
+              : error ? <p role="alert" className="preview-error">{error}</p>
+              : doc ? (
+                <div className="pdf-stage">
+                  <div className="pdf-page-wrap">
+                    <canvas ref={canvasRef} className="pdf-canvas" />
+                    <div ref={textLayerRef} className="pdf-text-layer" aria-hidden="false" />
+                    {highlights.map((box, index) => (
+                      <span key={index} className="pdf-highlight" style={{ left: box.left, top: box.top, width: box.width, height: box.height }} />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+          </div>
         </div>
       </section>
     </div>

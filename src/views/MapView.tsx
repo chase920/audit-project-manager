@@ -296,9 +296,9 @@ export default function MapView() {
       <div className="list-scroll">
         <div className="nav-label">四种质检视图</div>
         <div className="wb-list">{QUALITY_VIEWS.map(view => <button type="button" key={view}
-          className={"nav-item " + (quality === view && tab === "质检视图" ? "active" : "")}
+          className={"nav-item nav-item--sub " + (quality === view && tab === "质检视图" ? "active" : "")}
           onClick={() => { setQuality(view); setTab("质检视图"); }}>
-          {view === "孤立节点" ? <Unlink2 size={15} /> : view === "断链" ? <Link2 size={15} /> : view === "未决矛盾" ? <AlertTriangle size={15} /> : <GitFork size={15} />}
+          {view === "孤立节点" ? <Unlink2 size={16} strokeWidth={1.75} /> : view === "断链" ? <Link2 size={16} strokeWidth={1.75} /> : view === "未决矛盾" ? <AlertTriangle size={16} strokeWidth={1.75} /> : <GitFork size={16} strokeWidth={1.75} />}
           <span>{view}</span>
         </button>)}</div>
         <p className="list-empty" style={{ marginTop: 16 }}>按六类对象着色、七类链接语义区分线型；点击任意对象在详情抽屉查看，不离开当前上下文。</p>

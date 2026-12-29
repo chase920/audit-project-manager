@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { FileArchive, X } from "lucide-react";
+import { FileArchive, Search, X } from "lucide-react";
 
 type ArchiveEntryPreview = {
   name: string;
@@ -28,11 +29,35 @@ type ArchivePreview = {
 
 const TEXT_FORMATS = new Set(["txt", "md", "csv", "json", "sql", "xml", "log"]);
 const IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
+const ICON = 16;
+const STROKE = 1.75;
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function extensionOf(name: string): string {
+  return name.split(".").pop()?.toLowerCase() ?? "";
+}
+
+function entryKind(entry: ArchiveEntryPreview): string {
+  if (entry.is_directory) return "目录";
+  const ext = extensionOf(entry.name);
+  if (ext === "pdf") return "PDF";
+  if (TEXT_FORMATS.has(ext)) return "文本";
+  if (IMAGE_FORMATS.has(ext)) return "图片";
+  return "其他";
+}
+
+function pathDepth(name: string): number {
+  return name.replace(/\\/g, "/").split("/").filter(Boolean).length - 1;
+}
+
+function cleanName(name: string): string {
+  const parts = name.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] || name;
 }
 
 export default function ArchivePreviewModal({
@@ -50,6 +75,7 @@ export default function ArchivePreviewModal({
 }) {
   const [preview, setPreview] = useState<ArchivePreview | null>(null);
   const [selected, setSelected] = useState("");
+  const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -63,6 +89,14 @@ export default function ArchivePreviewModal({
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [projectPath, relativePath]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); onClose(); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const openEntry = async (name: string) => {
     setSelected(name);
@@ -79,6 +113,13 @@ export default function ArchivePreviewModal({
     }
   };
 
+  const visibleEntries = useMemo(() => {
+    const term = filter.trim().toLowerCase();
+    const entries = preview?.entries ?? [];
+    return term ? entries.filter((entry) => entry.name.toLowerCase().includes(term)) : entries;
+  }, [preview, filter]);
+
+  const directoryCount = (preview?.entries ?? []).filter((entry) => entry.is_directory).length;
   const content = preview?.content;
   const isText = content && TEXT_FORMATS.has(content.format);
   const isImage = content && IMAGE_FORMATS.has(content.format);
@@ -92,25 +133,45 @@ export default function ArchivePreviewModal({
             <strong className="preview-title">{title}</strong>
             <small className="preview-subtitle">本地只读 · {preview?.format.toUpperCase() || "压缩包"} 包内清单 · 不写盘、不执行包内脚本</small>
           </div>
-          <button className="icon-button" aria-label="关闭预览" onClick={onClose}><X size={18} /></button>
+          <button className="icon-button" aria-label="关闭预览" onClick={onClose}><X size={ICON} strokeWidth={STROKE} /></button>
         </header>
+        <div className="preview-readout">
+          <div className="preview-meta">
+            <span><strong>{preview?.entry_count ?? 0}</strong> 个条目</span>
+            <span>目录 <strong>{directoryCount}</strong> · 文件 <strong>{(preview?.entry_count ?? 0) - directoryCount}</strong></span>
+            {filter.trim() && <span>筛选命中 <strong>{visibleEntries.length}</strong> / {preview?.entries.length ?? 0}</span>}
+          </div>
+          <span className="preview-status" style={{ marginLeft: "auto" }}>CRC32 已校验 · 仅预览</span>
+        </div>
         <div className="archive-layout">
           <aside className="archive-sidebar">
-            <div className="archive-sidebar-head"><FileArchive size={15} /> {preview?.entry_count ?? 0} 个条目</div>
+            <div className="archive-sidebar-head"><FileArchive size={ICON} strokeWidth={STROKE} />条目清单</div>
+            <div className="archive-filter">
+              <label className="preview-search" style={{ width: "100%" }}>
+                <Search size={ICON} strokeWidth={STROKE} />
+                <input type="search" value={filter} placeholder="筛选条目名称" aria-label="筛选压缩包条目"
+                  onChange={(event) => setFilter(event.target.value)} style={{ width: "100%" }} />
+              </label>
+            </div>
             <div className="archive-list">
-              {(preview?.entries ?? []).map((entry) => (
-                <button
-                  key={entry.name}
-                  type="button"
-                  className={`archive-entry ${selected === entry.name ? "active" : ""}`}
-                  disabled={entry.is_directory}
-                  onClick={() => void openEntry(entry.name)}
-                  title={`${entry.name} · ${formatSize(entry.size_bytes)}`}
-                >
-                  <span className="archive-entry-name">{entry.is_directory ? "📁 " : "📄 "}{entry.name}</span>
-                  <span className="archive-entry-size">{formatSize(entry.size_bytes)}</span>
-                </button>
-              ))}
+              {visibleEntries.length === 0 ? <p className="list-empty">{preview?.entries.length ? "没有匹配的条目" : "压缩包目录为空"}</p> :
+                visibleEntries.map((entry) => (
+                  <button
+                    key={entry.name}
+                    type="button"
+                    className={`archive-entry ${selected === entry.name ? "active" : ""}`}
+                    style={{ "--depth": Math.min(6, Math.max(0, pathDepth(entry.name))) } as CSSProperties}
+                    disabled={entry.is_directory}
+                    onClick={() => void openEntry(entry.name)}
+                    title={`${entry.name} · ${formatSize(entry.size_bytes)}`}
+                  >
+                    <span className="archive-entry-main">
+                      <span className="archive-entry-kind">{entryKind(entry)}</span>
+                      <span className="archive-entry-name">{cleanName(entry.name)}</span>
+                    </span>
+                    <span className="archive-entry-size">{entry.is_directory ? "—" : formatSize(entry.size_bytes)}</span>
+                  </button>
+                ))}
             </div>
           </aside>
           <div className="preview-body archive-body">
@@ -121,7 +182,7 @@ export default function ArchivePreviewModal({
                 <div className="archive-content">
                   <div className="archive-content-head">
                     <strong>{content.name}</strong>
-                    <span>{formatSize(content.size_bytes)} · {content.format.toUpperCase()} · CRC32 已校验</span>
+                    <span>{formatSize(content.size_bytes)} · {content.format.toUpperCase()} · CRC32 {preview?.entries.find((e) => e.name === content.name)?.crc32 || "已校验"}</span>
                   </div>
                   {isText ? <pre className="archive-text">{content.text}</pre>
                     : isImage ? <img className="archive-image" src={`data:${content.media_type};base64,${content.base64}`} alt={content.name} />
