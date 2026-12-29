@@ -1,0 +1,26 @@
+name: Fix table_exists visibility (one-shot)
+on:
+  push:
+    branches: [integration/s3-suspicion-timeline-snippets-2026-12-29]
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Make knowledge_store::table_exists pub(crate)
+        run: |
+          set -euo pipefail
+          f=src-tauri/src/knowledge_store.rs
+          grep -q '^fn table_exists(' "$f"
+          sed -i 's/^fn table_exists(/pub(crate) fn table_exists(/' "$f"
+          grep -q '^pub(crate) fn table_exists(' "$f"
+          git add "$f"
+          git rm -q -f .github/workflows/fix-table-exists-visibility.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "fix: expose knowledge_store::table_exists to crate (Windows CI)"
+          git push origin HEAD:"$GITHUB_REF_NAME"
