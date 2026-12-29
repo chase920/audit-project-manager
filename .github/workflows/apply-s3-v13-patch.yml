@@ -1,0 +1,37 @@
+name: Apply S3 v13 patch (one-shot)
+on:
+  push:
+    branches: [integration/s3-suspicion-timeline-snippets-2026-12-29]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Restore parts, verify and apply patch
+        run: |
+          set -euo pipefail
+          PARTS_COMMIT=$(git log --format=%H --diff-filter=A -- .patch-parts/q04.txt | tail -n 1)
+          test -n "$PARTS_COMMIT"
+          git checkout "$PARTS_COMMIT" -- .patch-parts
+          test "$(ls .patch-parts/q*.txt | wc -l)" = "6"
+          cat .patch-parts/q*.txt | tr -d '[:space:]' > /tmp/patch.b64
+          ACTUAL_B64=$(sha256sum /tmp/patch.b64 | awk '{print $1}')
+          EXPECTED_B64="c6df272b782ec06f18c9f419a5e90b82cf929d0a33a58389162350303880e531"
+          test "$ACTUAL_B64" = "$EXPECTED_B64"
+          base64 -d /tmp/patch.b64 | gunzip > /tmp/applied.patch
+          ACTUAL_PATCH=$(sha256sum /tmp/applied.patch | awk '{print $1}')
+          EXPECTED_PATCH="c8763f43657ad8f625c4ab7dfab57e458157cc7b41eca572a8e98870e36e3926"
+          test "$ACTUAL_PATCH" = "$EXPECTED_PATCH"
+          git apply --check /tmp/applied.patch
+          git apply /tmp/applied.patch
+          git add -A
+          git rm -r -q -f .patch-parts .github/workflows/apply-s3-v13-patch.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "feat: S3 suspicion promotion, object timeline and SQL snippets (schema v13)"
+          git push origin HEAD:"$GITHUB_REF_NAME"
