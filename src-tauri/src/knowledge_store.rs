@@ -67,7 +67,7 @@ fn project_db(project_path: &str) -> Result<Connection, String> {
     Ok(connection)
 }
 
-fn table_exists(connection: &Connection, name: &str) -> Result<bool, String> {
+pub(crate) fn table_exists(connection: &Connection, name: &str) -> Result<bool, String> {
     connection
         .query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
