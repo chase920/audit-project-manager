@@ -350,6 +350,18 @@ pub fn transition_anomaly_status(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![id("anomaly-history"), anomaly_id, current.0, input.to_status, input.actor.trim(), input.note.trim(), timestamp],
     ).map_err(|error| format!("记录状态变更历史失败：{error}"))?;
+    crate::knowledge_store::append_change(
+        &transaction,
+        "异常状态变更",
+        "anomaly",
+        anomaly_id,
+        &format!(
+            "异常事项状态由「{}」流转为「{}」",
+            current.0, input.to_status
+        ),
+        input.actor.trim(),
+        &input.note.trim().chars().take(500).collect::<String>(),
+    )?;
     transaction
         .commit()
         .map_err(|error| format!("提交状态变更失败：{error}"))?;

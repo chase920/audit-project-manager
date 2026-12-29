@@ -155,6 +155,7 @@ fn normalize_entity_type(entity_type: &str) -> &str {
         "material" => "asset",
         "entry" => "log",
         "page" | "compiled" => "compiled",
+        "material_summary" => "summary",
         other => other,
     }
 }
@@ -166,6 +167,18 @@ fn exists(connection: &Connection, entity_type: &str, id: &str) -> Result<bool, 
         "log" => "SELECT 1 FROM audit_logs WHERE id = ?1",
         "anomaly" => "SELECT 1 FROM anomalies WHERE id = ?1",
         "deliverable" => "SELECT 1 FROM deliverable_drafts WHERE id = ?1",
+        "compiled" => {
+            if !table_exists(connection, "compiled_pages")? {
+                return Ok(false);
+            }
+            "SELECT 1 FROM compiled_pages WHERE id = ?1"
+        }
+        "summary" => {
+            if !table_exists(connection, "material_summaries")? {
+                return Ok(false);
+            }
+            "SELECT 1 FROM material_summaries WHERE id = ?1"
+        }
         _ => return Ok(false),
     };
     connection
@@ -944,6 +957,18 @@ pub fn upsert_contradiction_card(
             params![input.status, input.link_id],
         )
         .map_err(|e| format!("同步矛盾边状态失败：{e}"))?;
+    crate::knowledge_store::append_change(
+        &transaction,
+        "矛盾状态变更",
+        "evidence_link",
+        &input.link_id,
+        &format!(
+            "矛盾登记卡更新为{}（{}冲突）",
+            input.status, input.conflict_type
+        ),
+        owner,
+        &conclusion.chars().take(500).collect::<String>(),
+    )?;
     let card_row = transaction
         .query_row(
             "SELECT c.id, c.link_id, c.conflict_type, c.status, c.conclusion, c.owner,

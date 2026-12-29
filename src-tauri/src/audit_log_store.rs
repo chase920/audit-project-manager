@@ -294,6 +294,7 @@ fn save_audit_log(
             [&log_id],
         )
         .map_err(|error| format!("更新日志链接失败：{error}"))?;
+    let link_count = links.len();
     for link in links {
         transaction.execute(
             "INSERT INTO evidence_links (id, source_type, source_id, target_type, target_id, relation_type, created_at)
@@ -301,6 +302,19 @@ fn save_audit_log(
             params![format!("link-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)), log_id, link.target_type, link.target_id, timestamp],
         ).map_err(|error| format!("保存日志链接失败：{error}"))?;
     }
+    crate::knowledge_store::append_change(
+        &transaction,
+        "链接增删",
+        "log",
+        &log_id,
+        &format!(
+            "检查日志「{}」保存，维护 {} 条引用链接",
+            input.title.trim(),
+            link_count
+        ),
+        "",
+        "",
+    )?;
     transaction
         .commit()
         .map_err(|error| format!("提交检查日志失败：{error}"))?;

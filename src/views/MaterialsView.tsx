@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Eye, FileText, Layers, Plus, ShieldCheck } from "lucide-react";
-import { useApp } from "../app/AppContext";
+import { useApp, type MaterialSummary, type SummaryField } from "../app/AppContext";
 import Dropdown from "../components/Dropdown";
 
 const CATEGORY_OPTIONS = [
@@ -10,11 +10,105 @@ const CATEGORY_OPTIONS = [
   { value: "专门", label: "专门资料" },
   { value: "专门资料", label: "专门资料" },
 ];
+const SUMMARY_TYPES = ["合同", "报表", "事实确认书", "其他"];
+
+function parseKeyFields(text: string): { fields: SummaryField[]; error: string } {
+  const fields: SummaryField[] = [];
+  for (const line of text.split(/\r?\n/).map(item => item.trim()).filter(Boolean)) {
+    const [main, pagePart] = line.split(/\s*@\s*/);
+    const splitAt = main.indexOf(":");
+    const fullColonAt = main.indexOf("：");
+    const index = splitAt >= 0 ? splitAt : fullColonAt;
+    if (index <= 0) {
+      return { fields: [], error: `关键字段「${line}」格式应为「字段名: 值 @ 页码」。` };
+    }
+    const label = main.slice(0, index).trim();
+    const value = main.slice(index + 1).trim();
+    if (!label || !value) {
+      return { fields: [], error: `关键字段「${line}」缺少字段名或值。` };
+    }
+    fields.push({ label, value, pageRef: (pagePart || "").trim() });
+  }
+  return { fields, error: "" };
+}
 
 export default function MaterialsView() {
   const app = useApp();
   const [categoryFilter, setCategoryFilter] = useState("全部");
+  const [summaryAssetId, setSummaryAssetId] = useState("");
+  const [summaryTitle, setSummaryTitle] = useState("");
+  const [summaryDocType, setSummaryDocType] = useState("合同");
+  const [summaryPeriod, setSummaryPeriod] = useState("");
+  const [summaryAmount, setSummaryAmount] = useState("");
+  const [summaryEntities, setSummaryEntities] = useState("");
+  const [summaryPageRefs, setSummaryPageRefs] = useState("");
+  const [summaryFieldsText, setSummaryFieldsText] = useState("");
+  const [summaryBody, setSummaryBody] = useState("");
+  const [summaryActor, setSummaryActor] = useState("");
+  const [summaryReason, setSummaryReason] = useState("");
+  const [confirmActor, setConfirmActor] = useState("");
+  const [confirmReason, setConfirmReason] = useState("");
+  const [summaries, setSummaries] = useState<MaterialSummary[]>([]);
+  const [summaryBusy, setSummaryBusy] = useState(false);
+  const [confirmingId, setConfirmingId] = useState("");
+  const [summaryError, setSummaryError] = useState("");
+
+  const effectiveSummaryAssetId = summaryAssetId || app.selectedAssetId || app.assets[0]?.id || "";
   const assets = app.assets.filter(item => categoryFilter === "全部" || item.category === categoryFilter || (categoryFilter === "公共资料" && item.category === "公共"));
+
+  async function loadSummaries(assetId: string) {
+    setSummaries(await app.listMaterialSummaries(assetId));
+  }
+
+  useEffect(() => {
+    if (effectiveSummaryAssetId && app.active?.folderPath) {
+      void loadSummaries(effectiveSummaryAssetId);
+    }
+  }, [effectiveSummaryAssetId, app.active?.folderPath]);
+
+  async function createSummary() {
+    if (!effectiveSummaryAssetId) return;
+    const parsed = parseKeyFields(summaryFieldsText);
+    if (parsed.error) { setSummaryError(parsed.error); return; }
+    setSummaryError("");
+    setSummaryBusy(true);
+    try {
+      const result = await app.createMaterialSummary({
+        assetId: effectiveSummaryAssetId,
+        title: summaryTitle,
+        documentType: summaryDocType,
+        keyFields: parsed.fields,
+        entities: summaryEntities.split(/[，,;；]/).map(item => item.trim()).filter(Boolean),
+        period: summaryPeriod,
+        amount: summaryAmount,
+        pageRefs: summaryPageRefs.split(/[，,;；]/).map(item => item.trim()).filter(Boolean),
+        bodyMarkdown: summaryBody,
+        actor: summaryActor,
+        reason: summaryReason,
+      });
+      if (result) {
+        setSummaryTitle("");
+        setSummaryFieldsText("");
+        setSummaryEntities("");
+        setSummaryPeriod("");
+        setSummaryAmount("");
+        setSummaryPageRefs("");
+        setSummaryBody("");
+        setSummaryReason("");
+        await loadSummaries(effectiveSummaryAssetId);
+      }
+    } finally { setSummaryBusy(false); }
+  }
+
+  async function confirmSummary(summary: MaterialSummary, decision: string) {
+    if (!confirmActor.trim()) { setSummaryError("请填写人工确认人。"); return; }
+    setSummaryError("");
+    setConfirmingId(summary.id);
+    try {
+      const result = await app.confirmMaterialSummary(summary.id, { decision, actor: confirmActor, reason: confirmReason });
+      if (result) await loadSummaries(effectiveSummaryAssetId);
+    } finally { setConfirmingId(""); }
+  }
 
   const openDrawer = (asset: typeof app.assets[number]) => {
     app.setDrawer(<>
@@ -169,6 +263,52 @@ export default function MaterialsView() {
           <label className="field-label">备注<textarea value={app.assetMetadataDraft.note} onChange={e => app.setAssetMetadataDraft(v => ({ ...v, note: e.target.value }))} rows={3} maxLength={2000} /></label>
           <button type="button" className="btn btn-secondary" onClick={() => void app.saveAssetMetadata()} disabled={app.savingAssetMetadata}>{app.savingAssetMetadata ? "正在保存…" : "保存资料元数据"}</button>
         </section>}
+        <section className="panel">
+          <div className="panel-title"><h3>资料摘要页（FR-1.7）</h3><span>AI 生成 · 待人工确认 · 仅事实提取与结构化</span></div>
+          <p className="caption">对高频资料（合同、报表、事实确认书）生成编译摘要页：记录来源指纹、关键字段、涉及主体/期间/金额与原文页码定位；<strong>不下审计结论，须人工确认后生效</strong>；摘要页与原件双向互链。</p>
+          <div className="inline-row">
+            <Dropdown value={effectiveSummaryAssetId} ariaLabel="选择摘要来源资料"
+              options={[{ value: "", label: "选择来源资料" }, ...app.assets.map(asset => ({ value: asset.id, label: `${asset.originalName}（SHA ${asset.sha256.slice(0, 8)}）` }))]}
+              onChange={value => { setSummaryAssetId(value); app.setSelectedAssetId(value); }} />
+            <button type="button" className="btn btn-secondary" disabled={!effectiveSummaryAssetId} onClick={() => void loadSummaries(effectiveSummaryAssetId)}>刷新摘要页</button>
+          </div>
+          <div className="form-grid">
+            <label>摘要页标题<input value={summaryTitle} onChange={e => setSummaryTitle(e.target.value)} maxLength={120} placeholder="例如：采购合同事实摘要" /></label>
+            <label>资料类型<Dropdown value={summaryDocType} ariaLabel="资料摘要类型"
+              options={SUMMARY_TYPES.map(type => ({ value: type, label: type }))}
+              onChange={setSummaryDocType} /></label>
+            <label>涉及期间<input value={summaryPeriod} onChange={e => setSummaryPeriod(e.target.value)} maxLength={100} placeholder="例如：2026 年度" /></label>
+            <label>涉及金额<input value={summaryAmount} onChange={e => setSummaryAmount(e.target.value)} maxLength={100} placeholder="例如：100 万元" /></label>
+            <label>涉及主体（逗号分隔）<input value={summaryEntities} onChange={e => setSummaryEntities(e.target.value)} placeholder="甲方公司，乙方公司" /></label>
+            <label>原文页码定位（逗号分隔）<input value={summaryPageRefs} onChange={e => setSummaryPageRefs(e.target.value)} placeholder="第1页，附件二第3页" /></label>
+            <label>录入人<input value={summaryActor} onChange={e => setSummaryActor(e.target.value)} maxLength={60} placeholder="操作人" /></label>
+            <label>录入理由<input value={summaryReason} onChange={e => setSummaryReason(e.target.value)} maxLength={500} placeholder="事实结构化来源说明" /></label>
+          </div>
+          <label className="field-label">关键字段（每行一条：字段名: 值 @ 页码）</label>
+          <textarea className="wb-field" rows={3} value={summaryFieldsText} onChange={e => setSummaryFieldsText(e.target.value)} placeholder={"合同金额: 100万元 @ 第2页\n签署日期: 2026-03-01 @ 第5页"} />
+          <label className="field-label">事实摘要正文（Markdown，仅记录事实与页码定位）</label>
+          <textarea className="wb-field" rows={5} value={summaryBody} onChange={e => setSummaryBody(e.target.value)} maxLength={8000} placeholder="仅记录可核对的事实字段与原文页码，不写审计判断或结论。" />
+          {summaryError && <p className="caption" role="alert">{summaryError}</p>}
+          <button type="button" className="btn btn-primary" disabled={summaryBusy || !effectiveSummaryAssetId || !summaryTitle.trim()} onClick={() => void createSummary()}>{summaryBusy ? "正在生成…" : "生成事实摘要页"}</button>
+          <div className="inline-row" style={{ marginTop: 12 }}>
+            <input value={confirmActor} onChange={e => setConfirmActor(e.target.value)} maxLength={60} placeholder="人工确认人" />
+            <input value={confirmReason} onChange={e => setConfirmReason(e.target.value)} maxLength={500} placeholder="确认或驳回理由" />
+          </div>
+          {summaries.length === 0 ? <p className="caption">该资料尚无摘要页。</p> :
+            <div className="row-list">{summaries.map(summary => <div className="row-item" key={summary.id}>
+              <div>
+                <div className="row-name">{summary.title} <span className="badge badge-muted">{summary.status}</span>{summary.status === "待人工确认" && <span className="badge badge-info">AI 生成 · 待人工确认</span>}</div>
+                <div className="row-meta">{summary.documentType} · 关键字段 {summary.keyFields.length} 项 · 主体 {summary.entities.join("、") || "无"} · 期间 {summary.period || "无"} · 金额 {summary.amount || "无"} · 页码 {summary.pageRefs.join("、") || "无"}</div>
+                <div className="row-meta">来源指纹 <span className="mono">{summary.sourceSha256}</span></div>
+                {summary.bodyMarkdown && <pre className="wb-diff-line" style={{ whiteSpace: "pre-wrap" }}>{summary.bodyMarkdown}</pre>}
+                {summary.confirmedAt && <div className="row-meta">人工{summary.status}：{summary.confirmedBy} · {summary.confirmedAt}</div>}
+              </div>
+              {summary.status === "待人工确认" && <div className="row-actions">
+                <button type="button" className="btn btn-primary" disabled={confirmingId === summary.id} onClick={() => void confirmSummary(summary, "已确认")}>确认事实准确</button>
+                <button type="button" className="btn btn-secondary" disabled={confirmingId === summary.id} onClick={() => void confirmSummary(summary, "已驳回")}>驳回</button>
+              </div>}
+            </div>)}</div>}
+        </section>
         <p className="caption" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 16 }}><ShieldCheck size={14} /> 预览为本地只读；不支持的旧版 OLE/WPS 格式请另存为 DOCX/XLSX/PPTX，不会静默降级。</p>
       </div>
     </main>

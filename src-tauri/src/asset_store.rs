@@ -280,11 +280,11 @@ pub fn update_asset_metadata(
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| format!("启动资料元数据事务失败：{error}"))?;
-    let existing: String = transaction
+    let (existing, old_category): (String, String) = transaction
         .query_row(
-            "SELECT metadata_json FROM assets WHERE id = ?1 AND deleted_at IS NULL",
+            "SELECT metadata_json, category FROM assets WHERE id = ?1 AND deleted_at IS NULL",
             [asset_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .map_err(|error| format!("读取原资料元数据失败：{error}"))?
@@ -329,6 +329,17 @@ pub fn update_asset_metadata(
         )
         .map_err(|error| format!("更新资料元数据失败：{error}"))?;
     refresh_asset_search_row(&transaction, asset_id)?;
+    if old_category != category {
+        crate::knowledge_store::append_change(
+            &transaction,
+            "分类变更",
+            "asset",
+            asset_id,
+            &format!("资料分类由「{}」调整为「{}」", old_category, category),
+            "",
+            "",
+        )?;
+    }
     transaction
         .commit()
         .map_err(|error| format!("提交资料元数据事务失败：{error}"))?;
@@ -1529,6 +1540,20 @@ pub fn import_asset(
         let _ = fs::remove_file(&destination);
         return Err(format!("建立资料搜索索引失败，原始文件已回滚：{error}"));
     }
+    crate::knowledge_store::append_change(
+        &transaction,
+        "资料导入",
+        "asset",
+        &id,
+        &format!(
+            "导入资料「{}」（{}，{} 字节）",
+            name.chars().take(80).collect::<String>(),
+            category,
+            size
+        ),
+        "",
+        "",
+    )?;
     transaction.commit().map_err(|e| {
         let _ = fs::remove_file(&destination);
         format!("提交资料导入事务失败，原始文件已回滚：{e}")

@@ -88,6 +88,15 @@ export type ContradictionCard = {
 };
 export type ContradictionCardInput = { linkId: string; conflictType: string; status: string; conclusion: string; owner: string };
 export type DeliverableContradictionGate = { deliverableId: string; canIssue: boolean; unresolvedCount: number; cards: ContradictionCard[] };
+export type PromoteLogInput = { logId: string; target: string; title: string; summary: string; actor: string; reason: string };
+export type PromoteResult = { targetType: string; targetId: string; targetLabel: string; deriveLinkId: string; backLinkId: string; changeSeq: number | null };
+export type CompiledPage = { id: string; kind: string; title: string; summary: string; bodyMarkdown: string; sourceLogId: string; status: string; createdAt: string; updatedAt: string };
+export type KnowledgeChange = { seq: number; eventType: string; entityType: string; entityId: string; summary: string; actor: string; reason: string; createdAt: string };
+export type SummaryField = { label: string; value: string; pageRef: string };
+export type MaterialSummaryInput = { assetId: string; title: string; documentType: string; keyFields: SummaryField[]; entities: string[]; period: string; amount: string; pageRefs: string[]; bodyMarkdown: string; actor: string; reason: string };
+export type SummaryConfirmInput = { decision: string; actor: string; reason: string };
+export type MaterialSummary = { id: string; assetId: string; title: string; sourceSha256: string; sourcePath: string; documentType: string; keyFields: SummaryField[]; entities: string[]; period: string; amount: string; pageRefs: string[]; bodyMarkdown: string; status: string; confirmedBy: string; confirmedAt: string | null; createdAt: string; updatedAt: string };
+export type SummaryCreateResult = { summary: MaterialSummary; deriveLinkId: string; backLinkId: string; changeSeq: number | null };
 type FontResolution = { requested: string; resolved: string; available: boolean; fallbackHint: string | null };
 export const SQL_DIALECTS = ["标准 SQL", "MySQL", "PostgreSQL", "Microsoft SQL Server (T-SQL)", "Oracle SQL / PL/SQL", "SQLite", "达梦 DM SQL", "人大金仓 KingbaseES", "GaussDB SQL", "Hive SQL", "Spark SQL", "ClickHouse SQL", "Snowflake SQL", "BigQuery SQL"];
 
@@ -593,6 +602,40 @@ function useAppState() {
       setSidecarReceipt(result);
       setNotice(`侧车元数据已导出：${result.objectCount} 个对象、${result.linkCount} 条链接、${result.fileCount} 个文件。`);
     } catch (error) { setNotice("导出侧车元数据失败：" + String(error)); }
+  }
+
+  async function promoteLogEntry(input: PromoteLogInput) {
+    if (!active?.folderPath) return null;
+    try {
+      const result = await invoke<PromoteResult>("promote_log_entry", { projectPath: active.folderPath, input });
+      setNotice(`已提升为${result.targetLabel}（${result.targetId}），建立派生与反向链接；知识变更日志 #${result.changeSeq ?? "-"}。`);
+      return result;
+    } catch (error) { setNotice("提升日志失败：" + String(error)); return null; }
+  }
+
+  async function createMaterialSummary(input: MaterialSummaryInput) {
+    if (!active?.folderPath) return null;
+    try {
+      const result = await invoke<SummaryCreateResult>("create_material_summary", { projectPath: active.folderPath, input });
+      setNotice(`已生成资料摘要页「${result.summary.title}」（待人工确认），并与原件建立双向互链；知识变更日志 #${result.changeSeq ?? "-"}。`);
+      return result;
+    } catch (error) { setNotice("生成资料摘要页失败：" + String(error)); return null; }
+  }
+
+  async function listMaterialSummaries(assetId = "") {
+    if (!active?.folderPath) return [];
+    try {
+      return await invoke<MaterialSummary[]>("list_material_summaries", { projectPath: active.folderPath, assetId });
+    } catch (error) { setNotice("读取资料摘要页失败：" + String(error)); return []; }
+  }
+
+  async function confirmMaterialSummary(summaryId: string, input: SummaryConfirmInput) {
+    if (!active?.folderPath) return null;
+    try {
+      const result = await invoke<MaterialSummary>("confirm_material_summary", { projectPath: active.folderPath, summaryId, input });
+      setNotice(`资料摘要页「${result.title}」已人工${result.status}（${result.confirmedBy}）。`);
+      return result;
+    } catch (error) { setNotice("人工确认资料摘要页失败：" + String(error)); return null; }
   }
 
   async function exportEvidencePack(deliverableId: string, title: string) {
@@ -1389,6 +1432,10 @@ function useAppState() {
     exportReportPackage,
     exportSidecars,
     exportEvidencePack,
+    promoteLogEntry,
+    createMaterialSummary,
+    listMaterialSummaries,
+    confirmMaterialSummary,
     chooseFolder,
     openProject,
     toggleAssetSelection,
