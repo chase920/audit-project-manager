@@ -6,6 +6,7 @@ import CodeEditor from "../components/CodeEditor";
 import { formatSql } from "../lib/sqlFormatter.js";
 import { resolveSqlDialect } from "../lib/sqlDialectMap";
 import SqlWorkbench from "../workbenches/SqlWorkbench";
+import SqlSnippetWorkbench from "../workbenches/SqlSnippetWorkbench";
 
 export default function SqlView() {
   const app = useApp();
@@ -150,6 +151,8 @@ export default function SqlView() {
             </div>}
           </section>
         </>}
+
+        <SqlSnippetWorkbench />
 
         <h3 className="section-title">版本差异、恢复与归档导出</h3>
         {app.active?.folderPath && <SqlWorkbench projectPath={app.active.folderPath} busy={busy} run={run} notify={notify} />}

@@ -13,8 +13,11 @@ mod report_export;
 mod report_templates;
 mod search_store;
 mod sidecar_store;
+mod snippet_store;
 mod sql_store;
 mod summary_store;
+mod suspicion_store;
+mod timeline_store;
 
 #[cfg(test)]
 mod integration_tests;
@@ -888,6 +891,61 @@ fn restore_project_backup(
     backup_store::restore_project(&backup_path, &destination_path)
 }
 
+#[tauri::command]
+fn create_suspicion_item(
+    project_path: String,
+    input: suspicion_store::SuspicionInput,
+) -> Result<suspicion_store::SuspicionCreateResult, String> {
+    suspicion_store::create_suspicion_item(&project_path, &input)
+}
+
+#[tauri::command]
+fn list_suspicion_items(
+    project_path: String,
+    status_filter: String,
+) -> Result<Vec<suspicion_store::SuspicionRecord>, String> {
+    suspicion_store::list_suspicion_items(&project_path, &status_filter)
+}
+
+#[tauri::command]
+fn promote_suspicion_to_anomaly(
+    project_path: String,
+    suspicion_id: String,
+    input: suspicion_store::PromoteSuspicionInput,
+) -> Result<suspicion_store::PromoteSuspicionResult, String> {
+    suspicion_store::promote_suspicion_to_anomaly(&project_path, &suspicion_id, &input)
+}
+
+#[tauri::command]
+fn get_object_timeline(
+    project_path: String,
+    entity_type: String,
+    entity_id: String,
+) -> Result<Vec<timeline_store::TimelineEvent>, String> {
+    timeline_store::get_object_timeline(&project_path, &entity_type, &entity_id)
+}
+
+#[tauri::command]
+fn save_sql_snippet(
+    project_path: String,
+    input: snippet_store::SnippetInput,
+) -> Result<snippet_store::SqlSnippet, String> {
+    snippet_store::save_sql_snippet(&project_path, &input)
+}
+
+#[tauri::command]
+fn list_sql_snippets(
+    project_path: String,
+    category_filter: String,
+) -> Result<Vec<snippet_store::SqlSnippet>, String> {
+    snippet_store::list_sql_snippets(&project_path, &category_filter)
+}
+
+#[tauri::command]
+fn delete_sql_snippet(project_path: String, snippet_id: String) -> Result<bool, String> {
+    snippet_store::delete_sql_snippet(&project_path, &snippet_id)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -992,7 +1050,14 @@ pub fn run() {
             export_knowledge_change_log_markdown,
             create_material_summary,
             list_material_summaries,
-            confirm_material_summary
+            confirm_material_summary,
+            create_suspicion_item,
+            list_suspicion_items,
+            promote_suspicion_to_anomaly,
+            get_object_timeline,
+            save_sql_snippet,
+            list_sql_snippets,
+            delete_sql_snippet
         ])
         .run(tauri::generate_context!())
         .expect("error while running Audit Project Manager");

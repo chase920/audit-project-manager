@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { useApp } from "../app/AppContext";
 import AnomalyWorkbench from "../workbenches/AnomalyWorkbench";
+import SuspicionWorkbench from "../workbenches/SuspicionWorkbench";
 
 const GUIDE = [
   { title: "分类文件夹", desc: "按异常数据类型归类，支持状态机流转与变更历史。" },
@@ -38,7 +39,8 @@ export default function AnomaliesView() {
           <div><h1>异常与证据</h1><p>每个异常条目可绑定多条证据与状态流转记录；证据来源与哈希全程可追溯。</p></div>
         </div>
         {app.active?.folderPath
-          ? <AnomalyWorkbench projectPath={app.active.folderPath} busy={busy} run={run} notify={notify} />
+          ? <><AnomalyWorkbench projectPath={app.active.folderPath} busy={busy} run={run} notify={notify} />
+              <SuspicionWorkbench /></>
           : <div className="empty-state"><h3>请先选择或创建项目</h3><p>异常与证据数据保存在当前项目数据库中。</p></div>}
       </div>
     </main>
