@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronLeft, ChevronRight, Maximize2, Search, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Maximize2, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 
 type OfdTextNode = { x_mm: number; y_mm: number; text: string };
 type OfdPagePreview = {
@@ -90,6 +90,15 @@ export default function OfdPreviewModal({
     else setPageInput(String(pageIndex + 1));
   };
 
+  const stepMatch = (delta: number) => {
+    if (matchPages.length === 0) return;
+    const current = matchPages.indexOf(pageIndex + 1);
+    const next = current === -1
+      ? (delta > 0 ? 0 : matchPages.length - 1)
+      : (current + delta + matchPages.length) % matchPages.length;
+    goToPage(matchPages[next] - 1);
+  };
+
   useEffect(() => {
     if (!page || !fitWidth) return;
     const container = bodyRef.current;
@@ -100,7 +109,13 @@ export default function OfdPreviewModal({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onClose(); return; }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        const target = event.target as HTMLElement | null;
+        if (target?.closest(".preview-search")) { setQuery(""); return; }
+        onClose();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
         searchRef.current?.focus();
@@ -156,9 +171,16 @@ export default function OfdPreviewModal({
                 const hits = preview.pages.filter((p) => p.paragraphs.some((line) => line.toLowerCase().includes(term))
                   || p.text_nodes.some((node) => node.text.toLowerCase().includes(term))).map((p) => p.index + 1);
                 if (hits.length > 0 && !hits.includes(pageIndex + 1)) goToPage(hits[0] - 1);
-              }} />
+              }}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); stepMatch(1); } }} />
           </label>
           {keyword && <span className="preview-status">{matchPages.length > 0 ? `命中 ${matchPages.length} 页` : "无匹配"}</span>}
+          {matchPages.length > 0 && (
+            <>
+              <button className="icon-button" aria-label="上一命中页" title="上一命中页" onClick={() => stepMatch(-1)}><ChevronUp size={ICON} strokeWidth={STROKE} /></button>
+              <button className="icon-button" aria-label="下一命中页" title="下一命中页（Enter）" onClick={() => stepMatch(1)}><ChevronDown size={ICON} strokeWidth={STROKE} /></button>
+            </>
+          )}
         </div>
         {matchPages.length > 0 && (
           <div className="preview-match-bar">
