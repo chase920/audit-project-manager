@@ -1,0 +1,35 @@
+name: Apply S3 v12 patch (one-shot)
+on:
+  push:
+    branches: [integration/s3-material-summary-change-log-2026-12-28]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - name: Restore parts, verify and apply patch
+        run: |
+          set -euo pipefail
+          PARTS_COMMIT=$(git log --format=%H --diff-filter=A -- .patch-parts/q06.txt | tail -n 1)
+          git checkout "$PARTS_COMMIT" -- .patch-parts
+          cat .patch-parts/q*.txt | tr -d '[:space:]' > /tmp/patch.b64
+          ACTUAL_B64=$(sha256sum /tmp/patch.b64 | awk '{print $1}')
+          EXPECTED_B64="0e674ebd51220ecdb8bf02914f61ef98427b00460b983c4109e455c145dc077c"
+          test "$ACTUAL_B64" = "$EXPECTED_B64"
+          base64 -d /tmp/patch.b64 | gunzip > /tmp/applied.patch
+          ACTUAL_PATCH=$(sha256sum /tmp/applied.patch | awk '{print $1}')
+          EXPECTED_PATCH="f1e66c14de3fd7d2c5d5f57a6e728a25936a647322913fd18fca7e66d451e183"
+          test "$ACTUAL_PATCH" = "$EXPECTED_PATCH"
+          git apply --check /tmp/applied.patch
+          git apply /tmp/applied.patch
+          git add -A
+          git rm -r -q -f .patch-parts .github/workflows/apply-s3-v12-patch.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "feat: S3 material summary pages and knowledge change log instrumentation (schema v12)"
+          git push origin HEAD:"$GITHUB_REF_NAME"
