@@ -150,7 +150,7 @@ export default function KnowledgeView() {
           <input className="wb-field" value={restoreDestination} onChange={e => setRestoreDestination(e.target.value)} placeholder="恢复到新项目目录（必须不存在）" />
           <button type="button" className="btn btn-danger" disabled={busy || !backupPath.trim() || !restoreDestination.trim()} onClick={restoreBackup}>校验并恢复</button>
 
-          {backup && <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={14} />备份 {backup.backupId} · {backup.fileCount} 个文件 · SHA-256 {backup.manifestSha256.slice(0, 16)}…</p>}
+          {backup && <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={16} strokeWidth={1.75} />备份 {backup.backupId} · {backup.fileCount} 个文件 · SHA-256 {backup.manifestSha256.slice(0, 16)}…</p>}
         </section>}
 
         {section === "决策记录" && <section className="panel">
@@ -218,7 +218,7 @@ export default function KnowledgeView() {
             <small>对象 {app.sidecarReceipt.objectCount} · 链接 {app.sidecarReceipt.linkCount} · 文件 {app.sidecarReceipt.fileCount}</small>
             {app.sidecarReceipt.warnings.length > 0 && <small>提示：{app.sidecarReceipt.warnings.join("；")}</small>}
           </div>}
-          <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={14} />面向复核人的只读离线证据包请从「项目成果」选中条目后导出；所有交接材料均不加密、需现场管控。</p>
+          <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={16} strokeWidth={1.75} />面向复核人的只读离线证据包请从「项目成果」选中条目后导出；所有交接材料均不加密、需现场管控。</p>
         </section>}
       </div>
     </main>

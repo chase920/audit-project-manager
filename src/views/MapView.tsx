@@ -290,7 +290,7 @@ export default function MapView() {
             placeholder="输入资料、日志、异常或成果关键词" style={{ width: "100%" }} />
         </div>
         <div className="filter-row">
-          <button type="button" className="btn btn-primary" onClick={search} disabled={busy || !query.trim() || !app.active?.folderPath}><Search size={14} />{busy ? "检索中…" : "重建索引并搜索"}</button>
+          <button type="button" className="btn btn-primary" onClick={search} disabled={busy || !query.trim() || !app.active?.folderPath}><Search size={16} strokeWidth={1.75} />{busy ? "检索中…" : "重建索引并搜索"}</button>
         </div>
       </div>
       <div className="list-scroll">
@@ -311,7 +311,7 @@ export default function MapView() {
           <div><h1>文件地图</h1><p>全局检索与 Cytoscape.js 关系图谱，联动四种质检视图；版本漂移基于 v9 链接版本绑定，未决矛盾由 v10 矛盾登记卡闭环管理。</p></div>
           {health && <div className="page-actions">
             <span className="caption">完整率 {health.evidenceCompleteness.toFixed(1)}% · 漂移 {health.versionDriftCount} · 断链/孤立 {health.brokenOrphanCount} · 未决矛盾 {health.unresolvedContradictionCount}</span>
-            <button type="button" className="btn btn-ghost" onClick={() => void reloadHealth()}><RefreshCw size={14} />刷新健康度</button>
+            <button type="button" className="btn btn-ghost" onClick={() => void reloadHealth()}><RefreshCw size={16} strokeWidth={1.75} />刷新健康度</button>
           </div>}
         </div>
 
@@ -326,7 +326,7 @@ export default function MapView() {
             <div className="drawer-head"><h3>{obj.kind}</h3></div>
             <div className="drawer-body"><dl className="kv"><dt>对象数量</dt><dd>{obj.count}</dd><dt>色标</dt><dd>{obj.icon}</dd></dl></div>
           </>)}>
-            <div className="label"><span className={"li-icon " + obj.icon} style={{ width: 20, height: 20, borderRadius: 5 }}><GitFork size={12} /></span>{obj.kind}</div>
+            <div className="label"><span className={"li-icon " + obj.icon} style={{ width: 24, height: 24, borderRadius: "var(--r-inset-sm)" }}><GitFork size={16} strokeWidth={1.75} /></span>{obj.kind}</div>
             <div className="value">{obj.count}</div>
             <div className="hint">点击查看详情 · {index < 5 ? "已落地" : "v9 模型预留"}</div>
           </button>)}
@@ -355,19 +355,19 @@ export default function MapView() {
                 <div><div className="row-name">{item.title}</div><div className="row-meta">{item.meta}</div></div>
                 {item.issue?.kind === "drift" && item.issue.currentSha256 && <button type="button"
                   className="btn btn-secondary quality-action" onClick={() => void rebinding(item.issue!)}>
-                  <RefreshCw size={14} />重新绑定当前版本
+                  <RefreshCw size={16} strokeWidth={1.75} />重新绑定当前版本
                 </button>}
                 {item.issue?.kind === "contradiction" && <div className="quality-actions">
                   {cards.find(card => card.linkId === item.issue?.linkId) && <button type="button"
                     className="btn btn-secondary quality-action"
                     onClick={() => openCardEditor(cards.find(card => card.linkId === item.issue?.linkId)!)}>
-                    <AlertTriangle size={14} />登记卡
+                    <AlertTriangle size={16} strokeWidth={1.75} />登记卡
                   </button>}
                   <button type="button" className="btn btn-secondary quality-action" onClick={() => void resolveContradiction(item.issue!, "已解释")}>
-                    <CheckCircle2 size={14} />标记已解释
+                    <CheckCircle2 size={16} strokeWidth={1.75} />标记已解释
                   </button>
                   <button type="button" className="btn btn-secondary quality-action" onClick={() => void resolveContradiction(item.issue!, "已定性")}>
-                    <CheckCircle2 size={14} />标记已定性
+                    <CheckCircle2 size={16} strokeWidth={1.75} />标记已定性
                   </button>
                 </div>}
               </div>)}</div>}
@@ -389,7 +389,7 @@ export default function MapView() {
                     </div>
                     <div className="quality-actions">
                       <button type="button" className="btn btn-secondary quality-action" onClick={() => openCardEditor(card)}>
-                        <AlertTriangle size={14} />登记 / 修订
+                        <AlertTriangle size={16} strokeWidth={1.75} />登记 / 修订
                       </button>
                     </div>
                   </div>;
@@ -401,7 +401,7 @@ export default function MapView() {
         {tab === "全文检索" && <>
           <h3 className="section-title">全文检索结果 <span className="caption">{searched ? `${hits.length} 条命中` : "输入关键词后检索"}</span></h3>
           <section className="card">
-            {!searched ? <p className="caption"><FileSearch size={14} /> 支持按资料、日志、异常或成果关键词检索；结果按对象类型分组。</p> :
+            {!searched ? <p className="caption"><FileSearch size={16} strokeWidth={1.75} /> 支持按资料、日志、异常或成果关键词检索；结果按对象类型分组。</p> :
               hits.length === 0 ? <p className="caption">无匹配结果。</p> :
                 <div className="wb-list">{hits.map(hit => <article className="wb-hit" key={hit.id} onClick={() => app.setDrawer(<>
                   <div className="drawer-head"><h3>{hit.title}</h3></div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  AlertTriangle, Archive, BookOpen, ChevronDown, Code2, Command, DatabaseBackup,
+  AlertTriangle, Archive, BookOpen, ChevronDown, Code2, DatabaseBackup,
   FileSearch, FileText, FolderKanban, FolderOpen, Home, LayoutDashboard,
   Minimize, Monitor, Moon, PanelLeft, Plus, Search, Settings2, ShieldCheck, SlidersHorizontal,
   Square, Sun, UserRound, X,
@@ -58,9 +58,9 @@ function WindowControls() {
     void getCurrentWindow()[action]().catch(() => undefined);
   };
   return <div className="win-controls" data-tauri-no-drag aria-label="窗口控制">
-    <button type="button" className="win-btn" title="最小化" aria-label="最小化" onClick={() => act("minimize")}><Minimize size={14} /></button>
-    <button type="button" className="win-btn" title="最大化 / 还原" aria-label="最大化或还原" onClick={() => act("toggleMaximize")}><Square size={13} /></button>
-    <button type="button" className="win-btn win-close" title="关闭" aria-label="关闭" onClick={() => act("close")}><X size={15} /></button>
+    <button type="button" className="win-btn" title="最小化" aria-label="最小化" onClick={() => act("minimize")}><Minimize size={16} strokeWidth={1.75} /></button>
+    <button type="button" className="win-btn" title="最大化 / 还原" aria-label="最大化或还原" onClick={() => act("toggleMaximize")}><Square size={16} strokeWidth={1.75} /></button>
+    <button type="button" className="win-btn win-close" title="关闭" aria-label="关闭" onClick={() => act("close")}><X size={16} strokeWidth={1.75} /></button>
   </div>;
 }
 
@@ -125,21 +125,21 @@ function AppShell() {
     <div className="body-row">
       <aside className="sidebar" aria-label="主导航">
         <div className="brand">
-          <div className="brand-mark"><ShieldCheck size={18} /></div>
+          <div className="brand-mark"><ShieldCheck size={16} strokeWidth={1.75} /></div>
           <div><strong>AuditLink</strong><small>审计项目管理器</small></div>
         </div>
         <button type="button" className="project-picker" title="切换项目" onClick={() => setProjectMenuOpen(v => !v)}>
-          <span>{app.active?.name || "选择项目"}</span><ChevronDown size={14} />
+          <span>{app.active?.name || "选择项目"}</span><ChevronDown size={16} strokeWidth={1.75} />
         </button>
         {projectMenuOpen && <div className="project-menu" role="menu">
           {app.projects.length === 0 ? <div className="caption" style={{ padding: "8px 10px" }}>暂无项目</div> :
             app.projects.map(p => <button type="button" key={p.id} role="menuitem" className={p.id === app.activeId ? "active" : ""}
               onClick={() => { app.setActiveId(p.id); app.setActiveModule("overview"); setProjectMenuOpen(false); }}>
-              <FolderKanban size={14} />{p.name}
+              <FolderKanban size={16} strokeWidth={1.75} />{p.name}
             </button>)}
           <div className="menu-sep" />
-          <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); app.setShowCreate(true); }}><Plus size={14} />新建项目</button>
-          <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); void app.openProject(); }}><FolderOpen size={14} />打开项目</button>
+          <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); app.setShowCreate(true); }}><Plus size={16} strokeWidth={1.75} />新建项目</button>
+          <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); void app.openProject(); }}><FolderOpen size={16} strokeWidth={1.75} />打开项目</button>
         </div>}
 
         <div className="nav-label">工作空间</div>
@@ -163,23 +163,23 @@ function AppShell() {
 
       <div className="main-col">
         <header className="topbar" data-tauri-drag-region>
-          <button type="button" className="btn btn-ghost" title="折叠 / 展开列表栏" onClick={() => app.setListPaneCollapsed(v => !v)}><PanelLeft size={16} /></button>
+          <button type="button" className="btn btn-ghost" title="折叠 / 展开列表栏" onClick={() => app.setListPaneCollapsed(v => !v)}><PanelLeft size={16} strokeWidth={1.75} /></button>
           <div className="crumb"><span>{app.active?.name || "工作空间"}</span><span className="sep">/</span><strong>{activeNav.name}</strong></div>
           <div className="topbar-right">
             <button type="button" className="search-trigger" onClick={() => app.setCommandOpen(true)}>
-              <Search size={14} />搜索或跳转<kbd><Command size={11} /> K</kbd>
+              <Search size={16} strokeWidth={1.75} />搜索或跳转<kbd>⌘ K</kbd>
             </button>
             <div className="theme-group" aria-label="切换主题">
               {THEME_OPTIONS.map(t => <button type="button" key={t.id} title={t.label} aria-label={t.label}
                 className={"theme-btn " + (app.theme === t.id ? "active" : "")} onClick={() => app.setTheme(t.id)}>
-                <t.icon size={14} />
+                <t.icon size={16} strokeWidth={1.75} />
               </button>)}
             </div>
             <HelpButton />
             <button type="button" className="avatar" title="个人资料" onClick={() => { app.setProfileDraft(app.profile); app.setShowProfile(true); }}>
-              {app.profile.name ? app.profile.name.slice(0, 1) : <UserRound size={16} />}
+              {app.profile.name ? app.profile.name.slice(0, 1) : <UserRound size={16} strokeWidth={1.75} />}
             </button>
-            <button type="button" className="btn btn-secondary" onClick={() => app.setShowCreate(true)}><Plus size={14} />新建项目</button>
+            <button type="button" className="btn btn-secondary" onClick={() => app.setShowCreate(true)}><Plus size={16} strokeWidth={1.75} />新建项目</button>
             <WindowControls />
           </div>
         </header>
@@ -241,7 +241,7 @@ function AppShell() {
         try { const saved = await invoke<typeof app.profile>("save_profile", { profile: next }); app.setProfile(saved); app.setProfileDraft(saved); setStoredValue(getStorage(), "apm-profile", JSON.stringify(saved)); app.setShowProfile(false); }
         catch (error) { app.setNotice("保存审计员资料失败：" + String(error)); }
       }}>
-        <div className="modal-top"><div className="modal-icon"><UserRound size={20} /></div><button type="button" className="btn btn-ghost" onClick={() => app.setShowProfile(false)}><X size={18} /></button></div>
+        <div className="modal-top"><div className="modal-icon"><UserRound size={16} strokeWidth={1.75} /></div><button type="button" className="btn btn-ghost" onClick={() => app.setShowProfile(false)}><X size={16} strokeWidth={1.75} /></button></div>
         <h2>个人资料</h2><p>用于自动代入项目成果和事实确认书的审计员信息。</p>
         <label className="field-label" htmlFor="profile-name">姓名</label><input id="profile-name" value={app.profileDraft.name} onChange={e => app.setProfileDraft(p => ({ ...p, name: e.target.value }))} placeholder="请输入姓名" />
         <label className="field-label" htmlFor="profile-no">员工号</label><input id="profile-no" value={app.profileDraft.employeeNo} onChange={e => app.setProfileDraft(p => ({ ...p, employeeNo: e.target.value }))} placeholder="请输入员工号" />
@@ -251,7 +251,7 @@ function AppShell() {
 
     {app.showSettings && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) app.setShowSettings(false); }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="界面显示设置">
-        <div className="modal-top"><div className="modal-icon"><SlidersHorizontal size={20} /></div><button type="button" className="btn btn-ghost" aria-label="关闭设置" onClick={() => app.setShowSettings(false)}><X size={18} /></button></div>
+        <div className="modal-top"><div className="modal-icon"><SlidersHorizontal size={16} strokeWidth={1.75} /></div><button type="button" className="btn btn-ghost" aria-label="关闭设置" onClick={() => app.setShowSettings(false)}><X size={16} strokeWidth={1.75} /></button></div>
         <h2>界面显示设置</h2><p>UI 主题与编辑器主题独立保存，调节即时生效。</p>
         <label className="field-label">外观主题</label>
         <Dropdown value={app.theme} options={THEME_ITEMS} onChange={value => app.setTheme(value as Theme)} ariaLabel="外观主题" />
@@ -276,12 +276,12 @@ function AppShell() {
 
     {app.showCreate && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) app.setShowCreate(false); }}>
       <form className="modal" onSubmit={app.createProject}>
-        <div className="modal-top"><div className="modal-icon"><FolderKanban size={20} /></div><button type="button" className="btn btn-ghost" aria-label="关闭新建项目" onClick={() => app.setShowCreate(false)}><X size={18} /></button></div>
+        <div className="modal-top"><div className="modal-icon"><FolderKanban size={16} strokeWidth={1.75} /></div><button type="button" className="btn btn-ghost" aria-label="关闭新建项目" onClick={() => app.setShowCreate(false)}><X size={16} strokeWidth={1.75} /></button></div>
         <h2>新建审计项目</h2><p>为本次审计建立独立的工作空间。</p>
         <label className="field-label" htmlFor="project-name">项目名称</label>
         <input id="project-name" autoFocus value={app.projectName} onChange={e => app.setProjectName(e.target.value)} placeholder="例如：2026 年度专项审计" maxLength={80} />
         <label className="field-label">项目文件夹</label>
-        <div className="folder-picker"><input readOnly value={app.folderPath} placeholder="请选择项目文件夹" /><button type="button" className="btn btn-secondary" onClick={() => void app.chooseFolder()}><FolderOpen size={15} />选择文件夹</button></div>
+        <div className="folder-picker"><input readOnly value={app.folderPath} placeholder="请选择项目文件夹" /><button type="button" className="btn btn-secondary" onClick={() => void app.chooseFolder()}><FolderOpen size={16} strokeWidth={1.75} />选择文件夹</button></div>
         <label className="field-label">审计期间</label>
         <input value={app.auditPeriod} onChange={e => app.setAuditPeriod(e.target.value)} placeholder="例如：2026-01-01 至 2026-12-31" />
         <label className="field-label">SQL 脚本方言</label>
@@ -289,7 +289,7 @@ function AppShell() {
         <label className="field-label">项目标签（逗号分隔）</label>
         <input value={app.tagsText} onChange={e => app.setTagsText(e.target.value)} placeholder="收入审计, 重点关注, 待复核" />
         <div className="tag-cloud">{app.tagsText.split(/[，,]/).map(t => t.trim()).filter(Boolean).map((t, i) => <span className={"tag tag-" + (i % 6)} key={t}>{t}</span>)}</div>
-        <div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={() => app.setShowCreate(false)}>取消</button><button type="submit" className="btn btn-primary" disabled={!app.projectName.trim() || !app.folderPath}><Plus size={16} />创建项目</button></div>
+        <div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={() => app.setShowCreate(false)}>取消</button><button type="submit" className="btn btn-primary" disabled={!app.projectName.trim() || !app.folderPath}><Plus size={16} strokeWidth={1.75} />创建项目</button></div>
       </form>
     </div>}
   </div>;

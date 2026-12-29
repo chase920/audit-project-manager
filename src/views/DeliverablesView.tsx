@@ -49,7 +49,7 @@ export default function DeliverablesView() {
           <div className="wb-list">{app.reportDrafts.map(draft => <button type="button" key={draft.id}
             className={"list-item " + (app.selectedReportDraftId === draft.id ? "active" : "")}
             onClick={() => void app.selectReportDraft(draft)}>
-            <span className="li-icon deliverable"><FileCheck2 size={16} /></span>
+            <span className="li-icon deliverable"><FileCheck2 size={16} strokeWidth={1.75} /></span>
             <span><span className="li-title">{draft.title}</span>
               <span className="li-meta">{DRAFT_STATUS_LABELS[draft.status] || draft.status} · 编制 {draft.preparedBy || "未填写"}</span>
               <span className="li-sub"><span className="badge badge-muted">SHA {draft.sha256.slice(0, 8)}</span></span>
@@ -73,13 +73,13 @@ export default function DeliverablesView() {
               <h4>上游来源 <span>{upstream.length} 项</span></h4>
               {upstream.length === 0 ? <p className="caption">尚无资料、脚本或日志</p> : upstream.map((item, i) => <button type="button" key={i} className="chain-node"
                 onClick={() => app.setDrawer(<><div className="drawer-head"><h3>{item.title}</h3></div><div className="drawer-body"><dl className="kv"><dt>类型</dt><dd>{item.kind}</dd><dt>摘要</dt><dd>{item.meta}</dd></dl></div></>)}>
-                <span className="cn-title"><GitBranch size={14} />{item.title}</span><span className="cn-meta mono">{item.meta}</span>
+                <span className="cn-title"><GitBranch size={16} strokeWidth={1.75} />{item.title}</span><span className="cn-meta mono">{item.meta}</span>
               </button>)}
             </div>
             <div className="chain-col current">
               <h4>当前对象 <span>{selectedDraft ? "已选成果" : "待选择"}</span></h4>
               {selectedDraft ? <div className="chain-node" style={{ cursor: "default" }}>
-                <span className="cn-title"><FileCheck2 size={14} />{selectedDraft.title}</span>
+                <span className="cn-title"><FileCheck2 size={16} strokeWidth={1.75} />{selectedDraft.title}</span>
                 <span className="cn-meta">{DRAFT_STATUS_LABELS[selectedDraft.status] || selectedDraft.status} · 编制 {selectedDraft.preparedBy || "未填写"}</span>
                 <span className="cn-meta mono">SHA-256 {selectedDraft.sha256.slice(0, 8)}</span>
               </div> : <p className="caption">请在左侧选择一份成果草稿。</p>}
@@ -89,7 +89,7 @@ export default function DeliverablesView() {
               <h4>下游引用 <span>{app.reportEvents.length} 条事件</span></h4>
               {app.reportEvents.length === 0 ? <p className="caption">保存草稿并记录复核事件后将在此展示。</p> :
                 app.reportEvents.slice(0, 6).map(event => <div className="chain-node" key={event.id} style={{ cursor: "default" }}>
-                  <span className="cn-title"><ArrowRight size={14} />{event.eventType}</span>
+                  <span className="cn-title"><ArrowRight size={16} strokeWidth={1.75} />{event.eventType}</span>
                   <span className="cn-meta">{event.actor || "未填写"} · {event.note || "无备注"}</span>
                 </div>)}
             </div>
@@ -116,7 +116,7 @@ export default function DeliverablesView() {
         {selectedDraft && <section className="panel" style={{ marginTop: 16 }}>
           <div className="panel-title"><h3>{selectedDraft.title}</h3><span className="badge badge-info">{DRAFT_STATUS_LABELS[selectedDraft.status] || selectedDraft.status}</span></div>
           {gate && !gate.canIssue && <div className="banner banner-warning">
-            <AlertTriangle size={16} />该成果关联 {gate.unresolvedCount} 项未决矛盾，出具前必须清零。
+            <AlertTriangle size={16} strokeWidth={1.75} />该成果关联 {gate.unresolvedCount} 项未决矛盾，出具前必须清零。
             <button type="button" onClick={() => { app.setQualityFocus("未决矛盾"); app.setActiveModule("map"); }}>前往矛盾登记卡</button>
           </div>}
           <label className="field-label">草稿正文（仅草稿状态可编辑，提交后冻结）</label>
@@ -147,7 +147,7 @@ export default function DeliverablesView() {
             <small>清单 SHA-256：{app.evidencePackReceipt.manifestSha256}</small>
             {app.evidencePackReceipt.warnings.length > 0 && <small>提示：{app.evidencePackReceipt.warnings.join("；")}</small>}
           </div>}
-          <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={14} />仅「复核通过」的草稿可导出成果包；只读证据包可用于任意草稿交接。导出目录必须在项目目录之外，且不得覆盖已有文件。</p>
+          <p className="caption" style={{ display: "flex", gap: 6, alignItems: "center" }}><ShieldCheck size={16} strokeWidth={1.75} />仅「复核通过」的草稿可导出成果包；只读证据包可用于任意草稿交接。导出目录必须在项目目录之外，且不得覆盖已有文件。</p>
         </section>}
 
         <h3 className="section-title">成果草稿与来源追溯 <span className="caption">外部标签式链接 · 不修改原 Word 内容</span></h3>

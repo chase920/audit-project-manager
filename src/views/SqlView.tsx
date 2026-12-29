@@ -43,7 +43,7 @@ export default function SqlView() {
           <div className="wb-list">{scripts.map(script => <button type="button" key={script.id}
             className={"list-item " + (app.selectedSqlScriptId === script.id ? "active" : "")}
             onClick={() => app.setSelectedSqlScriptId(script.id)}>
-            <span className="li-icon script"><Code2 size={16} /></span>
+            <span className="li-icon script"><Code2 size={16} strokeWidth={1.75} /></span>
             <span>
               <span className="li-title">{script.title}</span>
               <span className="li-meta">{script.dialect} · v{script.currentVersionNo} · {script.updatedAt}</span>
@@ -57,7 +57,7 @@ export default function SqlView() {
         <div className="page-head">
           <div><h1>SQL 工作台</h1><p>脚本按版本不可变保存，人工运行结果绑定到具体脚本版本并附 SHA-256。</p></div>
         </div>
-        <div className="banner banner-info"><ShieldAlert size={16} />本工具不建立数据库连接、不执行 SQL、不保存凭据。运行结果由审计人员在外部环境完成后手工登记。</div>
+        <div className="banner banner-info"><ShieldAlert size={16} strokeWidth={1.75} />本工具不建立数据库连接、不执行 SQL、不保存凭据。运行结果由审计人员在外部环境完成后手工登记。</div>
 
         <section className="panel">
           <div className="panel-title"><h3>新建脚本</h3><span>保存仅存储文本，不执行</span></div>
@@ -73,7 +73,7 @@ export default function SqlView() {
             onFormat={text => app.setSqlContent(formatSql(text))} jumpTo={jumpTo} />
           <div className="editor-toolbar">
             <button type="button" className="btn btn-secondary" onClick={() => app.setSqlContent(formatSql(app.sqlContent))}
-              disabled={!app.sqlContent.trim()} title="自动换行、缩进并整理关键字（Ctrl+Shift+F）"><Wand2 size={14} />格式化 SQL</button>
+              disabled={!app.sqlContent.trim()} title="自动换行、缩进并整理关键字（Ctrl+Shift+F）"><Wand2 size={16} strokeWidth={1.75} />格式化 SQL</button>
             <button type="button" className="btn btn-secondary" onClick={() => void app.validateSqlDraft()} disabled={app.validatingSql || !app.sqlContent.trim()}>{app.validatingSql ? "正在检查…" : "离线静态检查"}</button>
             <button type="button" className="btn btn-primary" onClick={() => void app.createSqlScript(dialect)} disabled={app.sqlBusy || !app.active?.folderPath || !app.sqlTitle.trim() || !app.sqlContent.trim()}>保存为新脚本</button>
             <button type="button" className="btn btn-secondary" onClick={() => void app.saveSqlVersion()} disabled={app.sqlBusy || !app.selectedSqlScriptId || !app.sqlContent.trim()}>保存新版本</button>
@@ -102,7 +102,7 @@ export default function SqlView() {
                   </span>
                   <span className="diag-loc">第 {diagnostic.line} 行第 {diagnostic.column} 列</span>
                   <button type="button" className="diag-locate" onClick={() => locate(diagnostic)}
-                    title="在编辑器中定位到该语句"><Crosshair size={14} />定位语句</button>
+                    title="在编辑器中定位到该语句"><Crosshair size={16} strokeWidth={1.75} />定位语句</button>
                 </div>
                 <p className="diag-message">{diagnostic.message}</p>
                 {diagnostic.snippet && <pre className="diag-snippet">{diagnostic.snippet}</pre>}

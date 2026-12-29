@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import * as pdfjsLib from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { ChevronLeft, ChevronRight, ListTree, Maximize2, RotateCw, Search, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, ListTree, Maximize2, RotateCw, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -68,6 +68,8 @@ export default function PdfPreviewModal({
   const [fitScale, setFitScale] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [query, setQuery] = useState("");
+  const [searchPending, setSearchPending] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [matches, setMatches] = useState<number[]>([]);
   const [highlights, setHighlights] = useState<HighlightBox[]>([]);
   const [outline, setOutline] = useState<FlatOutline[]>([]);
@@ -80,6 +82,9 @@ export default function PdfPreviewModal({
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
   const textLayerTaskRef = useRef<pdfjsLib.TextLayer | null>(null);
   const textCacheRef = useRef<Map<number, string>>(new Map());
+  const searchTimerRef = useRef<number | null>(null);
+  const searchSeqRef = useRef(0);
+  const copyTimerRef = useRef<number | null>(null);
 
   const scale = fitMode === "width" ? fitScale : fitMode === "actual" ? 1 : SCALES[scaleIndex];
   const zoomPercent = Math.round(scale * 100);
@@ -116,6 +121,8 @@ export default function PdfPreviewModal({
       .then(async (loaded) => {
         if (cancelled) { void loaded.destroy(); return; }
         textCacheRef.current.clear();
+        searchSeqRef.current += 1;
+        setSearchPending(false);
         setDoc(loaded);
         setPageNumber(1);
         setPageInput("1");
@@ -127,20 +134,17 @@ export default function PdfPreviewModal({
         try {
           const items = await loaded.getOutline();
           if (cancelled || !items) return;
-          const flat: FlatOutline[] = [];
+          const flat: Array<{ level: number; title: string; dest: string | unknown[] | null | undefined; key: string }> = [];
           const visit = (nodes: OutlineItem[], level: number) => {
             for (const node of nodes) {
               if (flat.length >= 120) return;
-              flat.push({ level, title: node.title, page: null, key: `${flat.length}` });
+              flat.push({ level, title: node.title, dest: node.dest ?? null, key: `${flat.length}` });
               if (node.items?.length) visit(node.items, level + 1);
             }
           };
           visit(items as OutlineItem[], 0);
-          const resolved = await Promise.all(flat.map(async (item) => {
-            const index = items.find((n) => n.title === item.title);
-            return resolveOutlinePage(loaded, index?.dest);
-          }));
-          if (!cancelled) setOutline(flat.map((item, i) => ({ ...item, page: resolved[i] })));
+          const resolved = await Promise.all(flat.map((item) => resolveOutlinePage(loaded, item.dest)));
+          if (!cancelled) setOutline(flat.map((item, i) => ({ level: item.level, title: item.title, page: resolved[i], key: item.key })));
         } catch {
           // 目录为可选能力，解析失败不影响正文预览
         }
@@ -264,29 +268,96 @@ export default function PdfPreviewModal({
     setScaleIndex((index) => Math.min(SCALES.length - 1, Math.max(0, index + delta)));
   };
 
-  const runSearch = async (keyword: string) => {
-    setQuery(keyword);
-    setHighlights([]);
-    if (!doc || !keyword.trim()) { setMatches([]); return; }
-    const target = keyword.trim().toLowerCase();
+  const performSearch = async (keyword: string) => {
+    if (!doc) return;
+    const seq = ++searchSeqRef.current;
+    const target = keyword.toLowerCase();
     const found: number[] = [];
     const maxPages = Math.min(doc.numPages, MAX_SEARCH_PAGES);
     for (let page = 1; page <= maxPages; page += 1) {
+      if (seq !== searchSeqRef.current) return;
       let text = textCacheRef.current.get(page);
       if (text === undefined) {
         const content = await (await doc.getPage(page)).getTextContent();
+        if (seq !== searchSeqRef.current) return;
         text = content.items.map((item) => ("str" in item ? item.str : "")).join(" ");
         textCacheRef.current.set(page, text);
       }
       if (text.toLowerCase().includes(target)) found.push(page);
     }
+    if (seq !== searchSeqRef.current) return;
+    setSearchPending(false);
     setMatches(found);
     if (found.length > 0 && !found.includes(pageNumber)) goToPage(found[0]);
   };
 
+  const runSearch = (keyword: string) => {
+    setQuery(keyword);
+    setHighlights([]);
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+    if (!doc || !keyword.trim()) {
+      searchSeqRef.current += 1;
+      setSearchPending(false);
+      setMatches([]);
+      return;
+    }
+    setSearchPending(true);
+    searchTimerRef.current = window.setTimeout(() => {
+      searchTimerRef.current = null;
+      void performSearch(keyword.trim());
+    }, 180);
+  };
+
+  const stepMatch = (delta: number) => {
+    if (matches.length === 0) return;
+    const current = matches.indexOf(pageNumber);
+    const next = current === -1
+      ? (delta > 0 ? 0 : matches.length - 1)
+      : (current + delta + matches.length) % matches.length;
+    goToPage(matches[next]);
+  };
+
+  const copyPageText = async () => {
+    if (!doc) return;
+    let text = textCacheRef.current.get(pageNumber);
+    if (text === undefined) {
+      const content = await (await doc.getPage(pageNumber)).getTextContent();
+      text = content.items.map((item) => ("str" in item ? item.str : "")).join(" ").trim();
+      textCacheRef.current.set(pageNumber, text);
+    }
+    if (!text.trim()) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      document.execCommand("copy");
+      document.body.removeChild(area);
+    }
+    setCopied(true);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  useEffect(() => () => {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    searchSeqRef.current += 1;
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onClose(); return; }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        const target = event.target as HTMLElement | null;
+        if (target?.closest(".preview-search")) { runSearch(""); return; }
+        onClose();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
         searchRef.current?.focus();
@@ -331,13 +402,23 @@ export default function PdfPreviewModal({
           <button className="icon-button" aria-label="旋转 90 度" disabled={!doc} onClick={() => setRotation((r) => (r + 90) % 360)}><RotateCw size={ICON} strokeWidth={STROKE} /></button>
           <span className="preview-tool-sep" />
           <button className="icon-button" aria-label="显示文档目录" aria-pressed={showOutline} disabled={outline.length === 0} title={outline.length ? "文档目录" : "该 PDF 无书签目录"} onClick={() => setShowOutline((v) => !v)}><ListTree size={ICON} strokeWidth={STROKE} /></button>
+          <button className="icon-button" aria-label="复制本页文本" title={copied ? "已复制本页文本" : "复制本页文本"} disabled={!doc} onClick={() => void copyPageText()}><Copy size={ICON} strokeWidth={STROKE} /></button>
+          {copied && <span className="preview-status">已复制</span>}
           <label className="preview-search">
             <Search size={ICON} strokeWidth={STROKE} />
             <input ref={searchRef} type="search" value={query} placeholder="搜索页面文本" aria-label="搜索 PDF 文本"
-              onChange={(event) => void runSearch(event.target.value)} />
+              onChange={(event) => void runSearch(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); stepMatch(1); } }} />
           </label>
           {matches.length > 0 && <span className="preview-status">命中 {matches.length} 页</span>}
-          {query.trim() && matches.length === 0 && <span className="preview-status">无匹配</span>}
+          {matches.length > 0 && (
+            <>
+              <button className="icon-button" aria-label="上一命中页" title="上一命中页" onClick={() => stepMatch(-1)}><ChevronUp size={ICON} strokeWidth={STROKE} /></button>
+              <button className="icon-button" aria-label="下一命中页" title="下一命中页（Enter）" onClick={() => stepMatch(1)}><ChevronDown size={ICON} strokeWidth={STROKE} /></button>
+            </>
+          )}
+          {searchPending && <span className="preview-status">搜索中…</span>}
+          {!searchPending && query.trim() && matches.length === 0 && <span className="preview-status">无匹配</span>}
         </div>
         {matches.length > 0 && (
           <div className="preview-match-bar">

@@ -155,9 +155,9 @@ export default function RelationGraph({ nodes, edges, onSelectNode, onSelectEdge
           ]}
           onChange={value => setLayout(value as "cose" | "breadthfirst" | "circle")} />
         <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="高亮节点名称" style={{ width: 150 }} />
-        <button type="button" className="btn btn-ghost" aria-label="放大" onClick={() => cy.current?.zoom(cy.current.zoom() * 1.2)}><ZoomIn size={15} /></button>
-        <button type="button" className="btn btn-ghost" aria-label="缩小" onClick={() => cy.current?.zoom(cy.current.zoom() / 1.2)}><ZoomOut size={15} /></button>
-        <button type="button" className="btn btn-ghost" aria-label="适配视图" onClick={() => cy.current?.fit(undefined, 40)}><Maximize2 size={15} /></button>
+        <button type="button" className="btn btn-ghost" aria-label="放大" onClick={() => cy.current?.zoom(cy.current.zoom() * 1.2)}><ZoomIn size={16} strokeWidth={1.75} /></button>
+        <button type="button" className="btn btn-ghost" aria-label="缩小" onClick={() => cy.current?.zoom(cy.current.zoom() / 1.2)}><ZoomOut size={16} strokeWidth={1.75} /></button>
+        <button type="button" className="btn btn-ghost" aria-label="适配视图" onClick={() => cy.current?.fit(undefined, 40)}><Maximize2 size={16} strokeWidth={1.75} /></button>
       </div>
     </div>
     <div className="graph-canvas" ref={host} aria-label="对象关系图谱" />

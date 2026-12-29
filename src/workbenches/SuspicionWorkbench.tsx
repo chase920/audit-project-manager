@@ -106,7 +106,7 @@ export default function SuspicionWorkbench() {
     <div className="inline-row">
       <input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="登记理由（写入变更日志）" />
       <button type="button" className="btn btn-primary" disabled={busy || !title.trim() || !projectPath} onClick={() => void createSuspicion()}>
-        <ListChecks size={14} />登记疑点
+        <ListChecks size={16} strokeWidth={1.75} />登记疑点
       </button>
     </div>
 
@@ -131,7 +131,7 @@ export default function SuspicionWorkbench() {
             <button type="button" className="btn btn-secondary" onClick={() => {
               setPromoteId(item.id === promoteId ? "" : item.id);
               setAnomalyTitle(item.title);
-            }}><ArrowUpRight size={14} />{item.id === promoteId ? "收起升级表单" : "升级为异常"}</button>
+            }}><ArrowUpRight size={16} strokeWidth={1.75} />{item.id === promoteId ? "收起升级表单" : "升级为异常"}</button>
           </div>}
           {item.status === "待核实" && promoteId === item.id && <div className="form-grid" style={{ marginTop: 10 }}>
             <label>异常标题<input value={anomalyTitle} onChange={e => setAnomalyTitle(e.target.value)} maxLength={120} /></label>
