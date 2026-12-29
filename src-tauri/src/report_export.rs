@@ -508,7 +508,7 @@ pub fn ofd_7z_assessment() -> Vec<(String, String)> {
     vec![
         (
             "OFD 导出".into(),
-            "当前版本不直接导出 OFD。可用 ZIP 成果包内的 DOCX/XLSX 交付；如需 OFD，请在 WPS/永中中打开 DOCX 后另存，人员需人工确认格式转换结果。".into(),
+            "当前版本支持 OFD 本地只读导入预览，但不直接导出 OFD。可用 ZIP 成果包内的 DOCX/XLSX 交付；如需 OFD，请在 WPS/永中中打开 DOCX 后另存，人员需人工确认格式转换结果。".into(),
         ),
         (
             "7z 压缩".into(),

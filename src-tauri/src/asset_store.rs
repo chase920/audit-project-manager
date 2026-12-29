@@ -65,6 +65,7 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         .unwrap_or("")
         .to_ascii_lowercase();
     let is_zip = prefix.starts_with(b"PK\x03\x04");
+    let is_7z = prefix.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]);
     let is_ole = prefix.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     let media = match extension.as_str() {
         "pdf" if prefix.starts_with(b"%PDF-") => "application/pdf",
@@ -92,12 +93,14 @@ fn detect_media_type(path: &Path, prefix: &[u8]) -> Result<&'static str, String>
         "wps" | "wpt" if is_ole || is_zip => "application/vnd.kingsoft.wps",
         "et" | "ett" if is_ole || is_zip => "application/vnd.kingsoft.et",
         "dps" | "dpt" if is_ole || is_zip => "application/vnd.kingsoft.dps",
+        "zip" if is_zip => "application/zip",
+        "ofd" if is_zip => "application/vnd.ofd-document",
+        "7z" if is_7z => "application/x-7z-compressed",
         "docx" | "dotx" | "docm" | "dotm" | "xlsx" | "xltx" | "xlsm" | "xltm" | "pptx" | "ppsx"
         | "potx" | "pptm" | "ppsm" | "potm" | "xlsb" | "doc" | "xls" | "ppt" | "pps" | "wps"
-        | "wpt" | "et" | "ett" | "dps" | "dpt" => {
+        | "wpt" | "et" | "ett" | "dps" | "dpt" | "ofd" | "7z" | "zip" => {
             return Err("办公文档扩展名与文件签名不匹配，文件可能已损坏或被伪装。".into());
         }
-        "zip" if is_zip => "application/zip",
         "txt" | "csv" | "sql" | "md" | "json" => {
             if prefix.contains(&0) || std::str::from_utf8(prefix).is_err() {
                 return Err("文本文件内容不是有效 UTF-8，或包含二进制空字节。".into());

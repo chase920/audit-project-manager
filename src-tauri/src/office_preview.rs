@@ -27,9 +27,13 @@ pub struct SheetPreview {
     pub truncated: bool,
 }
 
-fn resolve_office_path(
+pub(crate) fn resolve_project_file_path(
     project_path: &Path,
     relative_path: &str,
+    allowed_extensions: &[&str],
+    unsupported_message: &str,
+    max_bytes: u64,
+    size_error_message: &str,
 ) -> Result<(PathBuf, PathBuf), String> {
     if !project_path.is_absolute() {
         return Err("项目路径必须是绝对路径".into());
@@ -69,16 +73,8 @@ fn resolve_office_path(
         .extension()
         .and_then(|value| value.to_str())
         .unwrap_or("");
-    if ![
-        "doc", "dot", "docx", "dotx", "docm", "dotm", "xls", "xlsx", "xltx", "xlsm", "xltm",
-        "xlsb", "ppt", "pps", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "wps", "wpt", "et",
-        "ett", "dps", "dpt",
-    ]
-    .contains(&extension.to_ascii_lowercase().as_str())
-    {
-        return Err(
-            "当前仅支持本地 Office 预览格式（DOCX/XLSX/PPTX 及兼容的 WPS OOXML 容器）".into(),
-        );
+    if !allowed_extensions.contains(&extension.to_ascii_lowercase().as_str()) {
+        return Err(unsupported_message.into());
     }
 
     let mut current = root.clone();
@@ -112,10 +108,28 @@ fn resolve_office_path(
     if size == 0 {
         return Err("Office 文件为空".into());
     }
-    if size > MAX_OFFICE_FILE_BYTES {
-        return Err("Office 文件超过 30 MB 预览上限".into());
+    if size > max_bytes {
+        return Err(size_error_message.into());
     }
     Ok((root, canonical))
+}
+
+fn resolve_office_path(
+    project_path: &Path,
+    relative_path: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+    resolve_project_file_path(
+        project_path,
+        relative_path,
+        &[
+            "doc", "dot", "docx", "dotx", "docm", "dotm", "xls", "xlsx", "xltx", "xlsm", "xltm",
+            "xlsb", "ppt", "pps", "pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "wps", "wpt",
+            "et", "ett", "dps", "dpt",
+        ],
+        "当前仅支持本地 Office 预览格式（DOCX/XLSX/PPTX 及兼容的 WPS OOXML 容器）",
+        MAX_OFFICE_FILE_BYTES,
+        "Office 文件超过 30 MB 预览上限",
+    )
 }
 
 fn read_zip_entry(archive: &mut ZipArchive<File>, name: &str) -> Result<String, String> {
@@ -139,7 +153,7 @@ fn read_zip_entry(archive: &mut ZipArchive<File>, name: &str) -> Result<String, 
     String::from_utf8(bytes).map_err(|_| "Office XML 内容不是有效 UTF-8".into())
 }
 
-fn decode_xml(value: &str) -> String {
+pub(crate) fn decode_xml(value: &str) -> String {
     let mut output = String::with_capacity(value.len());
     let mut rest = value;
     while let Some(start) = rest.find('&') {
@@ -180,7 +194,7 @@ fn decode_xml(value: &str) -> String {
     output
 }
 
-fn find_opening_tag(xml: &str, tag: &str, from: usize) -> Option<usize> {
+pub(crate) fn find_opening_tag(xml: &str, tag: &str, from: usize) -> Option<usize> {
     let opening = format!("<{tag}");
     let mut offset = from;
     while let Some(relative) = xml[offset..].find(&opening) {
@@ -216,7 +230,7 @@ fn text_nodes(xml: &str, tag: &str) -> Vec<String> {
     values
 }
 
-fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
+pub(crate) fn elements<'a>(xml: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
     let closing = format!("</{tag}>");
     let mut result = Vec::new();
     let mut offset = 0usize;
@@ -248,7 +262,7 @@ fn blocks<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
         .collect()
 }
 
-fn attribute(tag: &str, name: &str) -> Option<String> {
+pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
     for quote in ['"', '\''] {
         let needle = format!("{name}={quote}");
         if let Some(start) = tag.find(&needle) {

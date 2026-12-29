@@ -127,7 +127,7 @@ export default function MaterialsView() {
         <div className="wb-actions">
           <button type="button" className="btn btn-secondary" onClick={() => void app.openAssetVersions(asset)}>查看版本历史</button>
           <button type="button" className="btn btn-secondary" onClick={() => void app.openAssetMetadata(asset)}>维护元数据</button>
-          {/\.(docx|xlsx|pptx)$/i.test(asset.originalName) && <button type="button" className="btn btn-secondary" onClick={() => app.setPreviewAsset(asset)}>在线预览</button>}
+          {/\.(docx|xlsx|pptx|pdf|ofd|7z|zip|txt|md|csv|json|sql)$/i.test(asset.originalName) && <button type="button" className="btn btn-secondary" onClick={() => app.setPreviewAsset(asset)}>在线预览</button>}
         </div>
         <div className="drawer-sec">双向链接语法</div>
         <p className="caption">在检查日志中写入 <code>{"[[asset:" + asset.id + "|" + asset.originalName + "]]"}</code> 即可建立双向引用。</p>
@@ -209,7 +209,7 @@ export default function MaterialsView() {
                 <div className="row-meta">{asset.mediaType || "未知类型"} · {(asset.sizeBytes / 1024).toFixed(1)} KB · {asset.category} · {asset.versionCount} 个版本 · {asset.duplicateReferenceCount} 条来源引用 · <span className="mono">SHA-256 {asset.sha256.slice(0, 12)}…</span></div>
               </div>
               <div className="row-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => app.setPreviewAsset(asset)} disabled={!/\.(docx|xlsx|pptx)$/i.test(asset.originalName)}>预览</button>
+                <button type="button" className="btn btn-secondary" onClick={() => app.setPreviewAsset(asset)} disabled={!/\.(docx|xlsx|pptx|pdf|ofd|7z|zip|txt|md|csv|json|sql)$/i.test(asset.originalName)}>预览</button>
                 <button type="button" className="btn btn-secondary" onClick={() => void app.openAssetMetadata(asset)}>维护信息</button>
                 <button type="button" className="btn btn-secondary" onClick={() => void app.openAssetVersions(asset)}>版本管理</button>
               </div>
@@ -309,7 +309,7 @@ export default function MaterialsView() {
               </div>}
             </div>)}</div>}
         </section>
-        <p className="caption" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 16 }}><ShieldCheck size={14} /> 预览为本地只读；不支持的旧版 OLE/WPS 格式请另存为 DOCX/XLSX/PPTX，不会静默降级。</p>
+        <p className="caption" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 16 }}><ShieldCheck size={14} /> 预览为本地只读，支持 Office / PDF / OFD / 7Z / ZIP / 文本；不支持的旧版 OLE/WPS 格式请另存为 DOCX/XLSX/PPTX，不会静默降级。</p>
       </div>
     </main>
   </>;
