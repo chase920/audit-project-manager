@@ -119,7 +119,7 @@ export default function Dropdown({ value, options, onChange, ariaLabel, classNam
         }
       }}>
       <span className="dropdown__value">{selected?.label ?? options[0]?.label ?? "请选择"}</span>
-      <ChevronDown size={16} className="dropdown__caret" aria-hidden="true" />
+      <ChevronDown size={16} className="dropdown__caret" aria-hidden="true" strokeWidth={1.75} />
     </button>
     {open && place && createPortal(
       <ul className={"dropdown__menu " + (place.up ? "dropdown__menu--up" : "dropdown__menu--down")}
@@ -135,7 +135,7 @@ export default function Dropdown({ value, options, onChange, ariaLabel, classNam
             onMouseDown={event => event.preventDefault()}
             onClick={() => commit(item.value)}>
             <span>{item.label}</span>
-            {isSelected && <Check size={15} className="check" aria-hidden="true" />}
+            {isSelected && <Check size={16} className="check" aria-hidden="true" strokeWidth={1.75} />}
           </li>;
         })}
       </ul>,

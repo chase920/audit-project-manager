@@ -94,7 +94,7 @@ export default function LogsView() {
           <input value={app.logSearch} onChange={e => app.setLogSearch(e.target.value)} placeholder="搜索标题、正文或标签" style={{ width: "100%" }} />
         </div>
         <div className="filter-row">
-          <button type="button" className="btn btn-secondary" onClick={app.resetAuditLogDraft}><Plus size={14} />新建日志</button>
+          <button type="button" className="btn btn-secondary" onClick={app.resetAuditLogDraft}><Plus size={16} strokeWidth={1.75} />新建日志</button>
         </div>
       </div>
       <div className="list-scroll">
@@ -102,7 +102,7 @@ export default function LogsView() {
           <div className="wb-list">{app.auditLogs.map(record => <button type="button" key={record.id}
             className={"list-item " + (app.selectedLogId === record.id ? "active" : "")}
             onClick={() => void app.selectAuditLog(record)}>
-            <span className="li-icon entry"><BookOpen size={16} /></span>
+            <span className="li-icon entry"><BookOpen size={16} strokeWidth={1.75} /></span>
             <span><span className="li-title">{record.title}</span><span className="li-meta">{record.logDate} · {record.category}</span>
               <span className="li-sub">{record.tags.map(t => <span className="tag" key={t}>{t}</span>)}</span>
             </span>
@@ -141,7 +141,7 @@ export default function LogsView() {
           <div className="editor-head-row">
             <label className="field-label">日志正文（Markdown + 双向链接）</label>
             <button type="button" className="btn btn-ghost" onClick={() => setPreview(v => !v)}>
-              {preview ? <><Pencil size={14} />返回编辑</> : <><Eye size={14} />安全预览</>}
+              {preview ? <><Pencil size={16} strokeWidth={1.75} />返回编辑</> : <><Eye size={16} strokeWidth={1.75} />安全预览</>}
             </button>
           </div>
           {preview ? <div className="editor-surface safe-preview" aria-label="日志安全预览">
@@ -159,7 +159,7 @@ export default function LogsView() {
         </section>
 
         {app.selectedLogId && <section className="panel">
-          <div className="panel-title"><h3><Link2 size={16} /> 双向链接</h3><span>本篇引用 {app.logLinks.length} · 反链 {app.logBacklinks.length}</span></div>
+          <div className="panel-title"><h3><Link2 size={16} strokeWidth={1.75} /> 双向链接</h3><span>本篇引用 {app.logLinks.length} · 反链 {app.logBacklinks.length}</span></div>
           <div className="log-link-summary">
             <div><b>本篇引用（{app.logLinks.length}）</b>{app.logLinks.map(link => <button type="button" key={link.targetType + link.targetId} className="link-row"
               onClick={() => app.setDrawer(<><div className="drawer-head"><h3>关联对象</h3></div><div className="drawer-body"><dl className="kv"><dt>类型</dt><dd>{link.targetType}</dd><dt>对象 ID</dt><dd className="mono">{link.targetId}</dd><dt>关系</dt><dd>{link.relationType}</dd></dl></div></>)}>
@@ -172,7 +172,7 @@ export default function LogsView() {
         </section>}
 
         {app.selectedLogId && <section className="panel">
-          <div className="panel-title"><h3><ArrowUpRight size={16} /> 日志条目提升</h3><span>derive 派生 · 反向引用 · append-only 变更日志</span></div>
+          <div className="panel-title"><h3><ArrowUpRight size={16} strokeWidth={1.75} /> 日志条目提升</h3><span>derive 派生 · 反向引用 · append-only 变更日志</span></div>
           <p className="caption">将已保存日志提升为异常条目、问题卡片或稳定知识页；自动生成派生边与反向互指链接，并在知识库变更日志中留痕。</p>
           <div className="form-grid">
             <label>提升目标<Dropdown value={promoteTarget} ariaLabel="提升目标"
@@ -186,7 +186,7 @@ export default function LogsView() {
           <div className="editor-toolbar">
             <button type="button" className="btn btn-primary" disabled={promoteBusy || !(promoteTitle.trim() || app.logTitle)}
               onClick={() => void promoteCurrentLog()}>
-              <ArrowUpRight size={14} />{promoteBusy ? "正在提升…" : `提升为${promoteTarget}`}
+              <ArrowUpRight size={16} strokeWidth={1.75} />{promoteBusy ? "正在提升…" : `提升为${promoteTarget}`}
             </button>
             <span className="editor-hint">请先保存日志；提升仅新增对象，不改动原始日志正文。</span>
           </div>

@@ -61,7 +61,7 @@ export default function SqlSnippetWorkbench() {
     <textarea value={body} onChange={e => setBody(e.target.value)} rows={4} maxLength={20000} placeholder="粘贴需要复用的 SQL 片段，或留空保存上方编辑器中的脚本正文" />
     <div className="inline-row">
       <button type="button" className="btn btn-primary" disabled={busy || !title.trim() || (!body.trim() && !app.sqlContent.trim())} onClick={() => void save()}>
-        <BookmarkPlus size={14} />保存片段
+        <BookmarkPlus size={16} strokeWidth={1.75} />保存片段
       </button>
       <button type="button" className="btn btn-ghost" onClick={() => setBody(app.sqlContent)} disabled={!app.sqlContent.trim()}>载入当前脚本正文</button>
     </div>
@@ -79,8 +79,8 @@ export default function SqlSnippetWorkbench() {
             <button type="button" className="btn btn-secondary" onClick={() => {
               app.setSqlContent(app.sqlContent.trim() ? `${app.sqlContent.trimEnd()}\n\n${snippet.body}` : snippet.body);
               app.setNotice(`已将片段「${snippet.title}」追加到编辑器。`);
-            }}><Plus size={14} />插入编辑器</button>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void remove(snippet)}><Trash2 size={14} />删除</button>
+            }}><Plus size={16} strokeWidth={1.75} />插入编辑器</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void remove(snippet)}><Trash2 size={16} strokeWidth={1.75} />删除</button>
           </div>
         </div>
       </article>)}</div>}

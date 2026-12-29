@@ -12,7 +12,7 @@ const TOUR_STEPS = [
 export function HelpButton() {
   const app = useApp();
   return <button type="button" className="help-btn" aria-label="帮助" onClick={() => app.setHelpOpen(true)}>
-    <HelpCircle size={15} aria-hidden="true" />帮助
+    <HelpCircle size={16} aria-hidden="true" strokeWidth={1.75} />帮助
   </button>;
 }
 
@@ -83,8 +83,8 @@ export default function OnboardingLayer() {
     {app.helpOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) app.setHelpOpen(false); }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="帮助">
         <div className="modal-top">
-          <div className="modal-icon"><HelpCircle size={20} /></div>
-          <button type="button" className="btn btn-ghost" aria-label="关闭帮助" onClick={() => app.setHelpOpen(false)}><X size={18} /></button>
+          <div className="modal-icon"><HelpCircle size={16} strokeWidth={1.75} /></div>
+          <button type="button" className="btn btn-ghost" aria-label="关闭帮助" onClick={() => app.setHelpOpen(false)}><X size={16} strokeWidth={1.75} /></button>
         </div>
         <h2>使用帮助</h2>
         <p>审计项目管理器 · 本地优先的证据链知识管理工具，不联网、不执行 SQL。</p>

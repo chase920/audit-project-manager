@@ -66,13 +66,13 @@ export default function ObjectTimelineWorkbench() {
     </div>}
     <div className="inline-row">
       <button type="button" className="btn btn-primary" disabled={busy || !entityId.trim() || !projectPath} onClick={() => void load()}>
-        <Search size={14} />加载时间轴
+        <Search size={16} strokeWidth={1.75} />加载时间轴
       </button>
       <span className="caption">{events.length} 条事件</span>
     </div>
     {events.length === 0 ? <p className="list-empty">选择对象后加载其时间轴；无事件时表示当前对象尚无关联记录。</p> :
       <div className="row-list">{events.map(event => <article key={event.id} className="tl-item">
-        <History size={15} />
+        <History size={16} strokeWidth={1.75} />
         <div className="tl-body">
           <strong>{event.occurredAt} · {event.eventType}</strong>
           <div className="caption">{event.title} · {TYPE_LABELS[event.entityType] || event.entityType}:{event.entityId}{event.actor ? ` · ${event.actor}` : ""}</div>

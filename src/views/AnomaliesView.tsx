@@ -26,7 +26,7 @@ export default function AnomaliesView() {
       <div className="list-head"><h2>异常与证据</h2><p className="caption" style={{ margin: "4px 0 0" }}>分类 · 状态机 · 证据链</p></div>
       <div className="list-scroll">
         <div className="wb-list">{GUIDE.map((item, index) => <div className="list-item" key={item.title}>
-          <span className="li-icon anomaly">{index === 0 ? <AlertTriangle size={16} /> : <ShieldCheck size={16} />}</span>
+          <span className="li-icon anomaly">{index === 0 ? <AlertTriangle size={16} strokeWidth={1.75} /> : <ShieldCheck size={16} strokeWidth={1.75} />}</span>
           <span><span className="li-title">{item.title}</span><span className="li-meta">{item.desc}</span></span>
         </div>)}</div>
         <p className="list-empty" style={{ marginTop: 16 }}>状态机：待核实 → 核实中 → 待整改 → 整改中 → 待复核 → 已关闭；支持暂缓。每次流转均写入只追加历史。</p>

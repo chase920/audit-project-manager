@@ -146,7 +146,7 @@ export default function MaterialsView() {
           <input value={app.assetQuery} onChange={e => app.setAssetQuery(e.target.value)} placeholder="检索资料（2 字起）" aria-label="检索资料" style={{ width: "100%" }} />
         </div>
         <div className="filter-row">
-          <button type="button" className="btn btn-primary" onClick={() => void app.importAssets()} disabled={app.importingAssets || !app.active?.folderPath}><Plus size={14} />{app.importingAssets ? "导入中…" : "导入文件"}</button>
+          <button type="button" className="btn btn-primary" onClick={() => void app.importAssets()} disabled={app.importingAssets || !app.active?.folderPath}><Plus size={16} strokeWidth={1.75} />{app.importingAssets ? "导入中…" : "导入文件"}</button>
           <button type="button" className="btn btn-secondary" onClick={() => void app.importAssetDirectory()} disabled={app.importingAssets || !app.active?.folderPath}>导入目录</button>
         </div>
       </div>
@@ -155,11 +155,11 @@ export default function MaterialsView() {
           <div className="wb-list">{assets.map(asset => <div key={asset.id} className={"list-item " + (app.selectedAssetId === asset.id ? "active" : "")}>
             <input type="checkbox" aria-label={"选择资料 " + asset.originalName} checked={app.selectedAssetIds.includes(asset.id)} onChange={e => app.toggleAssetSelection(asset.id, e.target.checked)} />
             <button type="button" style={{ flex: 1, minWidth: 0, textAlign: "left" }} onClick={() => void app.openAssetVersions(asset)}>
-              <span className="li-title"><FileText size={14} />{asset.originalName}</span>
+              <span className="li-title"><FileText size={16} strokeWidth={1.75} />{asset.originalName}</span>
               <span className="li-meta">{asset.category} · {(asset.sizeBytes / 1024).toFixed(1)} KB · {asset.versionCount} 个版本</span>
               <span className="li-sub"><span className="badge badge-muted">SHA {asset.sha256.slice(0, 8)}</span></span>
             </button>
-            <button type="button" className="btn btn-ghost" title="查看资料详情" onClick={() => openDrawer(asset)}><Eye size={14} /></button>
+            <button type="button" className="btn btn-ghost" title="查看资料详情" onClick={() => openDrawer(asset)}><Eye size={16} strokeWidth={1.75} /></button>
           </div>)}</div>}
       </div>
     </section>
@@ -170,7 +170,7 @@ export default function MaterialsView() {
           <div><h1>调阅资料</h1><p>原始文件按 SHA-256 保存；相同内容识别为重复资料，不重复复制。支持公共 / 专门归类与版本追溯。</p></div>
           <div className="page-actions">
             <button type="button" className="btn btn-secondary" onClick={() => void app.rebuildSearchIndex()} disabled={app.rebuildingIndex || !app.active?.folderPath}>{app.rebuildingIndex ? "正在重建…" : "重建检索索引"}</button>
-            <button type="button" className="btn btn-secondary" onClick={() => void app.exportAssetCatalog()} disabled={app.assets.length === 0}><Download size={14} />导出资料清单</button>
+            <button type="button" className="btn btn-secondary" onClick={() => void app.exportAssetCatalog()} disabled={app.assets.length === 0}><Download size={16} strokeWidth={1.75} />导出资料清单</button>
           </div>
         </div>
 
@@ -217,7 +217,7 @@ export default function MaterialsView() {
         </section>
 
         {app.selectedAssetId && <section className="panel">
-          <div className="panel-title"><h3><Layers size={16} /> 版本历史：{app.assets.find(item => item.id === app.selectedAssetId)?.originalName || ""}</h3>
+          <div className="panel-title"><h3><Layers size={16} strokeWidth={1.75} /> 版本历史：{app.assets.find(item => item.id === app.selectedAssetId)?.originalName || ""}</h3>
             <button type="button" className="btn btn-ghost" onClick={() => { app.setSelectedAssetId(""); app.setAssetVersions([]); app.setAssetReferences([]); }}>收起</button>
           </div>
           {app.loadingAssetVersions ? <p className="caption">正在读取版本历史…</p> : app.assetVersions.length === 0 ? <p className="caption">尚无版本记录。</p> :
@@ -309,7 +309,7 @@ export default function MaterialsView() {
               </div>}
             </div>)}</div>}
         </section>
-        <p className="caption" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 16 }}><ShieldCheck size={14} /> 预览为本地只读，支持 Office / PDF / OFD / 7Z / ZIP / 文本；不支持的旧版 OLE/WPS 格式请另存为 DOCX/XLSX/PPTX，不会静默降级。</p>
+        <p className="caption" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 16 }}><ShieldCheck size={16} strokeWidth={1.75} /> 预览为本地只读，支持 Office / PDF / OFD / 7Z / ZIP / 文本；不支持的旧版 OLE/WPS 格式请另存为 DOCX/XLSX/PPTX，不会静默降级。</p>
       </div>
     </main>
   </>;
