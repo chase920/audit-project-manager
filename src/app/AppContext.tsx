@@ -1277,6 +1277,10 @@ function useAppState() {
   }, [drawer]);
 
   useEffect(() => {
+    setDrawer(null);
+  }, [activeModule]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
