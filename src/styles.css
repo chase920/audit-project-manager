@@ -117,7 +117,7 @@
 :root[data-fontsize="lg"] { --text-scale: 1.11; }
 :root[data-fontsize="xl"] { --text-scale: 1.22; }
 
-:root[data-theme="dark"], :root[data-theme="graphite"] {
+:root[data-theme="dark"] {
   --brand-600: #C22F43;
   --brand-ink: #F28B9A;
   --brand-surface: #28191C;
@@ -163,6 +163,54 @@
   --shadow: 0 6px 18px rgba(0, 0, 0, .24);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, .32);
   --overlay: rgba(0, 0, 0, .68);
+}
+
+:root[data-theme="graphite"] {
+  --brand-600: #B83A4E;
+  --brand-ink: #F09AA7;
+  --brand-surface: #382A2E;
+  --page: #252930;
+  --surface: #2F343D;
+  --surface-2: #383E49;
+  --bg-rice: #2B3038;
+  --bg-blush: #382A2E;
+  --line: #464D59;
+  --line-control: #6E7685;
+  --ink: #EEF1F5;
+  --ink-2: #CFD5DE;
+  --ink-3: #A4AEBC;
+  --success: #52C4A0;
+  --warning: #E5B060;
+  --danger: #F09AA7;
+  --success-soft: #223832;
+  --warning-soft: #3B3222;
+  --danger-soft: #382A2E;
+  --accent-on: #FFFFFF;
+  --info: #78B2EB;
+  --info-soft: #243342;
+  --t-script: #ACA5EA;
+  --t-entry: #6ECDC0;
+  --script-soft: #2E2B42;
+  --entry-soft: #223835;
+  --chart-1: #F09AA7;
+  --chart-2: #78B2EB;
+  --chart-3: #F5C37A;
+  --chart-4: #ACA5EA;
+  --chart-5: #6ECDC0;
+  --chart-6: #EAA2C1;
+  --chart-7: #F4AA8E;
+  --chart-8: #84CCF0;
+  --chart-9: #A2D38B;
+  --chart-10: #C3AEED;
+  --chart-11: #F0D578;
+  --chart-12: #94B6D2;
+  --chart-other: #C4BDB6;
+  --chart-grid: #464D59;
+  --chart-axis: #5E6775;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .20);
+  --shadow: 0 6px 18px rgba(0, 0, 0, .24);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, .32);
+  --overlay: rgba(15, 18, 22, .62);
 }
 
 /* 编辑器独立主题：仅覆盖编辑器表面，不触碰 UI 主题 */
@@ -579,6 +627,20 @@ textarea { line-height: 1.65; resize: vertical; }
 /* 业务工作台组件 */
 .wb-section { display: grid; gap: var(--sp-4); }
 .wb-field { width: 100%; }
+.dropdown.wb-field { padding: 0; border: 0; background: transparent; min-height: 0; }
+.wb-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.wb-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+.wb-grid-3 label, .wb-grid-4 label { display: grid; gap: var(--sp-1); font-size: var(--fs-14); color: var(--ink-2); min-width: 0; }
+.wb-grid-3 input, .wb-grid-4 input, .wb-grid-3 .dropdown, .wb-grid-4 .dropdown { width: 100%; min-width: 0; }
+.wb-span-2 { grid-column: span 2; }
+.wb-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); align-items: center; }
+@media (max-width: 1199px) {
+  .wb-grid-4, .wb-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 719px) {
+  .wb-grid-3, .wb-grid-4 { grid-template-columns: 1fr; }
+  .wb-span-2 { grid-column: span 1; }
+}
 .wb-button { min-height: var(--h-md); padding: 0 var(--sp-3); border: 1px solid var(--line-control); border-radius: var(--r-control); background: var(--surface); color: var(--ink); cursor: pointer; font-size: var(--fs-14); }
 .wb-button:hover { background: var(--surface-2); }
 .wb-button:disabled { opacity: .5; cursor: not-allowed; }
