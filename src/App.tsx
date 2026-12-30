@@ -55,7 +55,7 @@ const IS_TAURI = typeof window !== "undefined" && "__TAURI_INTERNALS__" in windo
 function WindowControls() {
   if (!IS_TAURI) return null;
   const act = (action: "minimize" | "toggleMaximize" | "close") => {
-    void getCurrentWindow()[action]().catch(() => undefined);
+    void getCurrentWindow()[action]().catch(error => console.error(`window ${action} failed:`, error));
   };
   return <div className="win-controls" data-tauri-no-drag aria-label="窗口控制">
     <button type="button" className="win-btn" title="最小化" aria-label="最小化" onClick={() => act("minimize")}><Minimize size={16} strokeWidth={1.75} /></button>
@@ -164,7 +164,7 @@ function AppShell() {
       <div className="main-col">
         <header className="topbar" data-tauri-drag-region>
           <button type="button" className="btn btn-ghost" title="折叠 / 展开列表栏" onClick={() => app.setListPaneCollapsed(v => !v)}><PanelLeft size={16} strokeWidth={1.75} /></button>
-          <div className="crumb"><span>{app.active?.name || "工作空间"}</span><span className="sep">/</span><strong>{activeNav.name}</strong></div>
+          <div className="crumb" data-tauri-drag-region><span data-tauri-drag-region>{app.active?.name || "工作空间"}</span><span className="sep" data-tauri-drag-region>/</span><strong data-tauri-drag-region>{activeNav.name}</strong></div>
           <div className="topbar-right">
             <button type="button" className="search-trigger" onClick={() => app.setCommandOpen(true)}>
               <Search size={16} strokeWidth={1.75} />搜索或跳转<kbd>⌘ K</kbd>
